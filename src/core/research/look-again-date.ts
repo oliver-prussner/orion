@@ -29,7 +29,8 @@ function inYear(year: string | undefined, from: PlainDate, at: (year: number) =>
 
 export function lookAgainDate(words: string, lookedOn: PlainDate): PlainDate | null {
   const found: PlainDate[] = [];
-  let rest = words;
+  // When something already happened, or a rule began: never what is waited for.
+  let rest = words.replace(new RegExp(`\\b(?:ran (?:to|until)|filed(?: on)?|since|dated) (?:\\d{1,2} )?${MONTH}(?: \\d{1,2}(?!\\d))?${YEAR}`, "g"), " ; ");
   // Each kind takes its words out, so "18 January" is not read again as "January".
   const take = (pattern: string, read: (groups: readonly (string | undefined)[]) => PlainDate | null) => {
     rest = rest.replace(new RegExp(pattern, "g"), (_all, ...args: unknown[]) => {
@@ -46,7 +47,14 @@ export function lookAgainDate(words: string, lookedOn: PlainDate): PlainDate | n
 
   // A span counts from its end, "July to September 2027"; "January and April" is two dates.
   rest = rest.replace(new RegExp(`\\b${MONTH}${YEAR} (?:to|or) (?=${MONTH})`, "g"), "");
-  take(`\\b(\\d{1,2}) ${MONTH}${YEAR}`, ([d, m, y]) => day(d!, m!, y));
+  // The last or first day of a half year is when loans fall due and rules begin; news of it comes later, so any other date says more.
+  const edges: PlainDate[] = [];
+  take(`\\b(\\d{1,2}) ${MONTH}${YEAR}`, ([d, m, y]) => {
+    const on = day(d!, m!, y);
+    if (!on || !/-(12-31|01-01|06-30|07-01)$/.test(on)) return on;
+    edges.push(on);
+    return null;
+  });
   take(`\\b${MONTH} (\\d{1,2})(?!\\d)${YEAR}`, ([m, d, y]) => day(d!, m!, y));
   // A quarter is named by its last month and reported after it. Any other date in the words says more.
   const quarters: PlainDate[] = [];
@@ -64,7 +72,7 @@ export function lookAgainDate(words: string, lookedOn: PlainDate): PlainDate | n
 
   // A date before the look is history ("the deal ran to 1 December").
   const ahead = (dates: readonly PlainDate[]) => dates.filter((d) => d >= lookedOn).sort()[0];
-  return ahead(found) ?? ahead(quarters) ?? null;
+  return ahead(found) ?? ahead(quarters) ?? ahead(edges) ?? null;
 }
 
 export interface DatedLook {

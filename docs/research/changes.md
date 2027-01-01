@@ -2,6 +2,14 @@
 
 Newest first. Each says what should get better, so the weekly review can tell whether it did. A change that made things no better is undone. Small changes to wording, limits, sources and order are made by the weekly review itself. Changes to the 43% bar, the scores, the evidence labels, data, security or anything near trading are proposed to ollie first.
 
+## 2 January 2027: what the first run showed
+- The value calculator refused every number when called through the connector. Fixed, so values need no script of their own.
+- A company came back because of a date that was already history in its own words. Loan due dates and rule start dates now give way to the day the news is due.
+- The unread ASX list offered funds and packaged loans. Now companies only.
+- Full cases that were never queued now show in the daily and deep views (`notQueued`).
+- About 20 sites found barred in December were missing from sources.md. They are in it now, and Orion refuses most by itself.
+- **Should improve:** fewer wasted steps, and a daily run well under US$10. **Check on:** 10 January.
+
 ## 2 January 2027: one pipeline instead of four conversations (D-182)
 - **Was:** four conversations running day and night: two searching the same market, one checking every claim, one writing up US companies. Each reread its whole history at every step. Names were handed from one to another, and the same companies were noted in Orion, in about 130 note files and in an 844 KB log.
 - **Now:** one register in Orion, four stages, short fresh sessions, budgets with warnings, checks in proportion, 60% Australian, a source on every name.

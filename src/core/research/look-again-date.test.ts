@@ -29,6 +29,11 @@ describe("the date a look waits for (D-162)", () => {
     ["Orders grow through 2027 with a margin above 24%", null],
     ["Debt may fall below US$2bn", null],
     ["A takeover bid", null],
+    ["The office loan due 1 January 2027 is repaid, and net worth holds in the late February result", "2027-02-28"],
+    ["February 2027 results show the 31 December loan limit was met", "2027-02-28"],
+    ["A building contract is announced (early works deal ran to 31 December 2026)", null],
+    ["The court rules on the appeal filed 14 December 2026", null],
+    ["The sale closes by 30 June 2027", "2027-06-30"],
     ["A result on 31 February 2027", null],
     ["Settled on 29 February 2027", "2027-02-28"],
   ])("reads %s", (words, expected) => {

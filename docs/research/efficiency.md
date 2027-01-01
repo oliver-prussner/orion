@@ -26,6 +26,9 @@ Figures are Claude's own estimates at list prices. They come out of ollie's plan
 - Orion warns when a week or a run goes over, three daily runs find nothing, a company costs too much, the market split drifts or costs are missing. Act on a warning in the same session.
 - Spare budget is not a target. Stop when what is left is not promising.
 
+## First run of the new way (2 January 2027)
+About US$6.40: 29 new names, 12 screened, 1 valued, none worth a full case. Part of it went on faults that are now fixed. One run proves nothing about quality.
+
 ## What saves most
 1. **Short sessions.** Never keep one conversation going for days, and never wake an old one to do new work. The register carries everything over.
 2. Ask the cheapest question that can end it: price, then news, then one results release, then the rough value.

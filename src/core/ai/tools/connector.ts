@@ -1,6 +1,6 @@
 import type { McpServer, ServerOptions } from "@modelcontextprotocol/server";
 import { ORION_TOOLS } from "./orion-tools";
-import { outcomeText, runTool } from "./run";
+import { outcomeText, runParsedTool } from "./run";
 import type { ToolContext } from "./types";
 
 export const CONNECTOR_NAME = "orion";
@@ -39,10 +39,10 @@ export function registerOrionTools(server: McpServer, contextFor: (authExtra: Re
         inputSchema: tool.input,
         annotations: { title: tool.title, readOnlyHint: tool.readOnly, destructiveHint: false, idempotentHint: tool.readOnly, openWorldHint: false },
       },
-      async (args: unknown, extra: { http?: { authInfo?: { extra?: Record<string, unknown> } } }) => {
+      async (args: Record<string, unknown>, extra: { http?: { authInfo?: { extra?: Record<string, unknown> } } }) => {
         const ctx = contextFor(extra.http?.authInfo?.extra);
         if (!ctx) return { content: [{ type: "text" as const, text: "Not signed in to Orion." }], isError: true };
-        const outcome = await runTool(tool, ctx, args);
+        const outcome = await runParsedTool(tool, ctx, args);
         return { content: [{ type: "text" as const, text: outcomeText(outcome) }], isError: !outcome.ok };
       },
     );

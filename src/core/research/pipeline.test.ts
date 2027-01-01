@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { FirstLook } from "./first-looks";
-import { asxToSweep, costByStage, costPerQualified, goesStraightToDeep, knownCompanies, marketSplit, newestLeads, pipelineWarnings, PRIORITY_WEIGHTS, priorityOf, sourceYields, stageCounts, waitingAfter, whyNotAgain, type PriorityScores, type ResearchLead, type ResearchRun } from "./pipeline";
+import { asxToSweep, costByStage, costPerQualified, goesStraightToDeep, isOperatingCompany, knownCompanies, marketSplit, newestLeads, pipelineWarnings, PRIORITY_WEIGHTS, priorityOf, sourceYields, stageCounts, waitingAfter, whyNotAgain, type PriorityScores, type ResearchLead, type ResearchRun } from "./pipeline";
 
 // Made-up companies.
 const TODAY = plainDate("2027-02-01");
@@ -92,6 +92,14 @@ describe("measuring", () => {
     expect(pipelineWarnings(many(20, "NYSE"), [], TODAY, NOW)).toEqual([expect.stringContaining("0% of companies screened")]);
     expect(pipelineWarnings([lead({ stage: "assessment", outcome: "advance" })], [run({ kind: "deep", costUsd: toDecimal("40") }), run({ kind: "deep", costUsd: toDecimal("20") })], TODAY, NOW)).toEqual([expect.stringContaining("about US$60 over the last month")]);
     expect(pipelineWarnings([], Array.from({ length: 4 }, () => run({ kind: "deep", costUsd: null, tokens: null })), TODAY, NOW)).toEqual([expect.stringContaining("no cost on record")]);
+  });
+  it("tells companies from funds, packaged loans and temporary codes", () => {
+    const kept = ["Made Up Limited", "Made Up Property Trust", "Made Up Group Trust 1", "Made Up Bond Exchange Holdings Limited", "Made Up Funds Management Limited", "3D Made Up Limited"];
+    const left = ["Made Up Auto Trust 2025-1", "Made Up Global Shares ETF", "Made Up Credit Income Trust", "Made Up Gold Fund Limited", "Series 2024-1 Made Trust", "Made Up RMBS Trust No.6"];
+    const company = (name: string) => isOperatingCompany({ ticker: "MUP", name });
+    expect(kept.filter(company)).toEqual(kept);
+    expect(left.filter(company)).toEqual([]);
+    expect(isOperatingCompany({ ticker: "MUPDA", name: "Ordinary Fully Paid Deferred Settlement" })).toBe(false);
   });
   it("goes through unread ASX companies, others each day, without skipping any", () => {
     const listed = Array.from({ length: 30 }, (_, i) => ({ ticker: `A${String(i).padStart(2, "0")}` }));

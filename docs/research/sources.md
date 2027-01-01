@@ -5,7 +5,7 @@
 ## Where names come from
 | Source (code) | How | So far |
 | --- | --- | --- |
-| Unread ASX companies (`asx_sweep`) | 15 a day in the daily view; about 1,700 have never been read | New. ASX looks passed five times as often as others |
+| Unread ASX companies (`asx_sweep`) | 15 a day in the daily view; about 1,450 companies have never been read | New. ASX looks passed five times as often as others |
 | Results and guidance (`results`) | Web search by industry and month; `list_recent_filings`; company pages | New as a source |
 | Contracts and funding (`contract`) | Web search ("awarded", "grant", "ARENA", "Defence"); Orion's AusTender reading | AusTender found no ASX company yet: contracts are signed by units under other names |
 | Approvals, trials, policy (`regulator`) | TGA, FDA, ClinicalTrials, mining leases, budget papers | One ASX hint so far |
@@ -16,16 +16,19 @@
 | Sharp falls (`price_fall`) | News of the day | Not recorded by source; large US falls gave very little |
 | Look again (`look_again`) | Prices and dates that have come, in the daily view | Cheapest of all: most of the work is done |
 
-ollie's CommSec alert emails reach Orion and may be read there. smallcaps.com.au and kalkinemedia.com allow reading; treat both as second hand.
+ollie's CommSec alert emails reach Orion and may be read there. smallcaps.com.au and kalkinemedia.com allow reading; treat both as second hand. Smallcaps sector pages show no dates: check how old a headline is before screening it.
 
 ## Where figures come from
 - **ASX:** the company's own website and PDFs (`read_web_page`, `read_report_pages`); `get_asx_closes` for prices of about 300 companies and share counts of about 750. Many of the smallest have no allowed price source: use a dated news story or the company's own page, or say there is none.
 - **US:** `get_us_fact_sheets`, `check_share_count_and_debt`, `get_company_guidance`, sec.gov, `get_us_closes`, MarketCrew. Alpha Vantage 25 calls a day, FMP 250; both are US only.
-- FinancialFilings is nearly out of free credits: no calls.
+- **Small ASX companies:** 6ix.com has prices for many (1 to 16 days old, so give the date; its terms say nothing against programs), kalkinemedia.com has quarterly cash and share counts. Both are second hand: a figure the answer rests on needs the company's own report at assessment.
+- FinancialFilings: no calls from a session. Its free credits renew on the first of each month, and Orion's hourly job needs them to read the announcements of followed ASX companies by itself.
 
 ## Never open
 Their terms forbid programs, or the terms could not be read. Read a new site's terms before first use and add it here if they do.
 
-asx.com.au and announcements.asx.com.au, stockanalysis.com, marketindex.com.au, gloom.sh, finsee.ai, finance.yahoo.com, quartr.com, fool.com, fool.com.au, grafa.com, stockwirex.com, fnarena.com, stocktitan.net, webull.com, tradingview.com, shorted.com.au, allmind.ai, itiger.com, sgx.com, listedcompany.com, minichart.com.sg, aol.com, earningswhispers.com, tradingkey.com, 247wallst.com, dripcalc.com, futureplc.com, investegate.co.uk, investormeetcompany.com, fca.org.uk, cov.com and its blogs, asktraders.com, biospace.com, virginiabusiness.com, investorpa.com, markitdigital.com, sina.com.cn, guancha.cn.
+Refused by `read_web_page` and `read_report_pages` too (the list in `src/core/sources/polite-fetch.ts`; change both together), subdomains included: asx.com.au, markitdigital.com, fnarena.com, stockanalysis.com, marketindex.com.au, gloom.sh, finsee.ai, quartr.com, itiger.com, listedcompany.com, stocktitan.net, finance.yahoo.com, 247wallst.com, tradingview.com, shorted.com.au, allmind.ai, dripcalc.com, fool.com.au, fool.com, grafa.com, stockwirex.com, earningswhispers.com, aol.com, tradingkey.com, chartmill.com, substack.com, businessnewsaustralia.com, avisonyoung.us, fxcintel.com, insurancejournal.com, claimsjournal.com, ir.flagstar.com, futureplc.com, investegate.co.uk, investormeetcompany.com, fca.org.uk, asktraders.com, globes.co.il, calcalistech.com, calcalist.co.il, jpost.com, weblink.com.au, equibles.com, gold.org, kpmg.com, eqs-news.com, bloomburton.com, singjupost.com, insideretail.com.au, scidevltd.com, botanixpharma.com, insurancebusinessmag.com, sequoia.com.au, nvidia.com, eqvista.com, police.gov.sg, analyticsindiamag.com, cov.com, covingtonblogs.com, globalpolicywatch.com, insideglobaltech.com, insidegovernmentcontracts.com.
+
+Also leave alone, because the terms could not be read or the site turns Claude away: webull.com, sgx.com, biospace.com, minichart.com.sg, virginiabusiness.com, investorpa.com, sina.com.cn, guancha.cn, cbc.ca, pwc.com, igfmining.org, metal.com, mediaweek.com.au, mi-3.com.au, adnews.com.au, marketbeat.com, gurufocus.com, tipranks.com.
 
 A search result that quotes one of these may be read as a hint. Find the fact elsewhere before using it.

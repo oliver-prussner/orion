@@ -271,6 +271,16 @@ export function pipelineWarnings(leads: readonly ResearchLead[], runs: readonly 
   return out;
 }
 
+/**
+ * ASX's list holds funds, packaged loans and temporary codes beside companies.
+ * Told apart by name, because the list has no kind: property groups stay in.
+ */
+export function isOperatingCompany(s: { readonly ticker: string; readonly name: string }): boolean {
+  if (s.ticker.length !== 3) return false;
+  if (/\b(ETF|Index|RMBS|Series|Deferred|Rights|Notes?|Bonds?)\b|\b(19|20)\d\d-\d/.test(s.name.replace("Bond Exchange", ""))) return false;
+  return !/\b(Fund|Trust)\b/.test(s.name) || /\b(Property|Group|Centres|Casino|REIT)\b/.test(s.name);
+}
+
 /** A few ASX companies nobody has read, a different handful each day, so the whole market is covered in turn. */
 export function asxToSweep<T extends { readonly ticker: string }>(listed: readonly T[], known: ReadonlyMap<string, unknown>, today: PlainDate, count: number): T[] {
   const unread = listed.filter((s) => !known.has(`ASX:${s.ticker}`)).sort((a, b) => a.ticker.localeCompare(b.ticker));

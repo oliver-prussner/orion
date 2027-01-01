@@ -33,11 +33,12 @@ These signs came from a search for cheap companies. They say little about early-
 - **Miners:** a middling commodity price, and what is still to be funded.
 - **Contractors:** work in hand against sales each quarter, and cash against profit. A contract's size says nothing without its margin.
 - **Lenders and property owners:** the worst loans, and the date eased terms end. With debt over half of value, test a 10% fall in profit first.
-- **Companies under their cash:** who controls it, what it is promised to, and how fast it goes.
+- **Companies under or near their cash:** who controls it, what it is promised to, and how fast it goes. Take off two years of spending and put odds on a sale before counting assets in the ground.
 - **Built by purchases:** growth without the purchases.
 - **New listings:** the day locked-up shares can be sold, and options from before.
 
 ## Checking
+- In `lookAgainWhen` write only the day the news is due. An older date in the words brings the company back too soon.
 - Quote the sentence that proves the exact claim. Claims that join two events go wrong most.
 - A claim can match its source and still be old. Look for newer guidance, court cases and bids.
 - "I could not check" is a prompt to check: the top-20 holders, the pay report and the notes at the back hold most answers.
