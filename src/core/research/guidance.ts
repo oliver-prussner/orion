@@ -56,6 +56,12 @@ const NOT_A_COST = /\bexclud|\bbefore\b|depreciation|^selling\b/i;
 const CASH = /\bfree cash flow\b/i;
 const PROFIT = /\badj(\.|usted)? ebitda\b/i;
 
+/** A forecast set out line by line, as "Forecasted capital expenditures | (215)". Not "Expected volatility", which values staff options. */
+const FORECAST_ROW = /^(forecasted|projected|expected|estimated) (full[- ]year )?((net )?cash (flows? )?(provided|from)|(adjusted )?free cash|operating cash|capital expenditures?|(net )?(sales|revenues?|income)|adj|ebitda|(diluted )?earnings)/i;
+/** The result held against an old guide, as "at the top of its previously issued guidance range": not a guide. */
+const AGAINST_OLD_GUIDE = /\b(previously (issued|announced|provided|given|communicated)|prior|earlier|exceed\w*|surpass\w*|(above|within|at|near|beat|topped|ahead of|in line with|(top|high|low|upper|lower|mid)\w*([- ]?(end|half|point))? of)( \w+){0,3})\b.{0,60}\bguidance\b/i;
+const LOOKS_AHEAD = /\b(expects?|expecting|(is|are|be) expected|anticipat\w+|forecasts?|projects|targets|reaffirm\w*|rais(e|es|ed|ing)|lower(s|ed|ing)|narrow(s|ed|ing)|tighten\w*|updat(es?|ed|ing)|increas(es|ed|ing) (its|our|the)|reduc(es|ed|ing) (its|our|the)|will)\b/i;
+
 /** A section title set in capitals, as "CAPITAL ALLOCATION". */
 const isCapitals = (line: string) => /[A-Z]{3}.* .*[A-Z]{3}/.test(line) && !/[a-z]{2}/.test(line);
 
@@ -116,6 +122,7 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
       continue;
     }
     if (isGuideRow(line)) for (const l of tableFrom(lines, i)) guide.add(clip(l));
+    if (isRow(line) && FORECAST_ROW.test(line) && digits(line) > 1) guide.add(clip(line));
     // A title naming the guide, with figures soon after it, opens its section.
     if (!isRow(line) && isGuideHeading(line)) {
       const section: string[] = [];
@@ -129,7 +136,7 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
     // The table that ends in free cash flow, from the profit or the operating cash it starts with.
     if (isRow(line) && CASH.test(line.split(" | ")[0]!)) {
       const before = lines.slice(Math.max(0, i - 22), i);
-      const start = before.findLastIndex((l) => /^(adj(\.|usted)? ebitda|net cash (provided|from|\(used)|(net )?cash (flows? )?(provided|from) (by )?operat|operating cash flow)/i.test(l) && isRow(l));
+      const start = before.findLastIndex((l) => /^((forecasted|projected|expected|estimated) )?(adj(\.|usted)? ebitda|net cash (provided|from|\(used)|(net )?cash (flows? )?(provided|from) (by )?operat|operating cash flow)/i.test(l) && isRow(l));
       if (start !== -1) for (const l of [...before.slice(start), line]) if (isRow(l)) cash.add(clip(l));
     }
     const cells = line.split(" | ");
@@ -144,6 +151,7 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
       const m = FIGURE.exec(said);
       if (!m) continue;
       if (nextYear.test(said) && EXPECTS.test(said)) next.add(aroundMatch(said, m.index));
+      else if (AGAINST_OLD_GUIDE.test(said) && !LOOKS_AHEAD.test(said)) continue;
       else if (!quoted && EXPECTS.test(said) && PERIOD.test(said) && (GUIDE.test(said) || /\bexpects?\b|\banticipat/i.test(said))) guide.add(aroundMatch(said, m.index));
       if (ONE_OFF.test(said) && (EXPECTS.test(said) || PROFIT.test(said))) costs.add(aroundMatch(said, m.index));
     }

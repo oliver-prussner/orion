@@ -19,6 +19,8 @@ const DAYS_READ = 6;
 /** A company that reports each quarter has newer results than this. */
 const OLD_RESULTS_DAYS = 110;
 const LATER_READ = 3;
+/** Earlier results opened to find the guide before the newest. */
+const BEFORE_READ = 3;
 /** A results release and the accounts are often two filings of one day. */
 const SAME_DAY_READ = 3;
 /** Less text than this is a set of pictures. */
@@ -49,12 +51,21 @@ export function loadGuidance(companies: SecCompanies, securities: readonly strin
     const all = (await reading.paced(() => fetchSecFilings(reading.sec, cik, addDays(today, -PAST_DAYS)))).data;
     const filings = all.filter((f) => f.form === "8-K");
     const results = filings.filter((f) => f.items.includes("2.02"));
-    const [newest, before] = results;
+    const newest = results[0];
     if (!newest) return foreignGuidance(security, all.filter((f) => f.form === "6-K"), today, reading);
     const later = filings.filter((f) => f.filingDate > newest.filingDate && f.items.some((i) => i === "7.01" || i === "8.01")).slice(0, LATER_READ);
 
     const now = await readSource(newest, ALL, reading);
-    const old = before ? await readSource(before, ["guide"], reading) : null;
+    // A results filing can be an early look with no guide in it: then the guide to compare with is one further back.
+    let old: GuidanceSource | null = null;
+    for (const f of results.slice(1, 1 + BEFORE_READ)) {
+      const source = await readSource(f, ["guide"], reading);
+      old ??= source;
+      if (source.documents.some((d) => d.guide?.some((l) => GUIDE_FIGURE.test(l)))) {
+        old = source;
+        break;
+      }
+    }
     const since: GuidanceSource[] = [];
     for (const f of later) since.push(await readSource(f, ["guide", "nextYear"], reading));
     return assemble(security, now, old, since);

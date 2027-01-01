@@ -42,6 +42,12 @@ describe("filedSituations", () => {
     expect(companies.map((c) => [c.cik, c.filings])).toEqual([["12345", 1]]);
   });
 
+  it("leaves a person's trust out of new listings, and keeps property companies and business trusts", async () => {
+    const names = ["Made Up Person Life Estate & Trust", "The Made Up Family Trust", "Made Up Real Estate & Trust Co", "Made Up Hotel Properties Trust"];
+    const { companies } = await run("spin_off_registered", async () => answer(names.map((name, i) => hit({ n: i + 1, form: "10-12B", cik: String(i + 1), names: [`${name}  (CIK 000000000${i + 1})`] }))));
+    expect(companies.map((c) => c.cik).toSorted()).toEqual(["3", "4"]);
+  });
+
   it("ignores words found only in an attached contract", async () => {
     const { companies } = await run("spin_off_planned", async () => answer([hit({ n: 1, type: "EX-10.1" }), hit({ n: 2, type: "EX-99.1", cik: "7" })]));
     expect(companies.map((c) => c.cik)).toEqual(["7"]);

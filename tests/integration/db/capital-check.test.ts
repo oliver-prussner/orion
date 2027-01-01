@@ -74,6 +74,23 @@ describe("capital check figures (D-171)", () => {
     expect(numbers(afterBalanceDay)).toEqual(["Stock issued during period shares new issues: 5000000"]);
   });
 
+  it("leaves out the terms of a loan with nothing owing, and keeps those of an undrawn bank line", () => {
+    const of = (name: string) => ({ members: [`mkup:${name}Member`, "mkup:GuaranteedMember"] });
+    const repaid = parseSecInstance(
+      instance([
+        ["us-gaap:LongTermDebt", "0", "USD", "2026-09-30", of("NotesDue2027")],
+        ["us-gaap:DebtInstrumentFaceAmount", "297000000", "USD", "2026-09-30", of("NotesDue2027")],
+        ["us-gaap:DebtInstrumentInterestRateStatedPercentage", "0.06694", "pure", "2026-09-30", of("NotesDue2027")],
+        ["us-gaap:LongTermDebtCurrent", "0", "USD", "2026-09-30", of("NotesDue2030")],
+        ["us-gaap:LongTermDebtNoncurrent", "440000000", "USD", "2026-09-30", of("NotesDue2030")],
+        ["us-gaap:DebtInstrumentFaceAmount", "444000000", "USD", "2026-09-30", of("NotesDue2030")],
+        ["us-gaap:LineOfCredit", "0", "USD", "2026-09-30", of("Revolver")],
+        ["us-gaap:LineOfCreditFacilityMaximumBorrowingCapacity", "750000000", "USD", "2026-09-30", of("Revolver")],
+      ]),
+    );
+    expect(capitalFigures(repaid, BALANCE).groups.loanTerms.map((l) => l.value.toString())).toEqual(["444000000", "750000000"]);
+  });
+
   it("sees bills sold to a bank, but not what selling them cost", () => {
     const sold = parseSecInstance(
       instance([

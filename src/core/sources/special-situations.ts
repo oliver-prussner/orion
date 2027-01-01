@@ -78,6 +78,8 @@ export interface SituationCompany {
   readonly filings: number;
 }
 
+/** A person's own trust or estate now and then files the form for a new listing. Property companies and business trusts stay. */
+const FAMILY_TRUST = /\blife estate\b|(?<!\breal )\bestate (&|and) trust\b|\bestate of\b|\b(family|living|revocable|irrevocable) trust\b/i;
 const PARTY = /^(.*?)\s*(?:\(([^()]+)\)\s*)?\(CIK \d+\)$/;
 
 /** "EXAMPLE CO  (EXC, EXCW)  (CIK 0000012345)" taken apart. */
@@ -110,7 +112,7 @@ export async function filedSituations(kind: FiledSituation, from: string, to: st
         if (rule.noticeOnly && /^EX-(?!99)/.test(s.file_type ?? "")) continue;
         // The company comes first, then whoever filed about it.
         const [about, ...others] = s.display_names.map(party);
-        if (!about || (!rule.unlisted && about.tickers.length === 0)) continue;
+        if (!about || (!rule.unlisted && about.tickers.length === 0) || FAMILY_TRUST.test(about.name)) continue;
         if (filings.has(s.adsh)) continue;
         filings.set(s.adsh, { cik: String(Number(s.ciks[0])), name: about.name, tickers: about.tickers, filed: s.file_date, form, items, url: filingUrl(_id, s.ciks[0]!, s.adsh), by: others.map((o) => o.name) });
       }

@@ -51,6 +51,23 @@ describe("guidance lines (D-173)", () => {
     expect(found.oneOffCosts).toEqual(["Restructuring costs | 4 | 6", "We expect to record restructuring charges of $5 million in the fourth quarter of 2026."]);
   });
 
+  it("reads a forecast of free cash flow set out line by line, and not the guesses behind staff options", () => {
+    const rows = ["Forecasted Net Cash Provided by Operating Activities | $ | 815", "Forecasted Capital Expenditures | (215)", "Forecasted Free Cash Flow | $ | 600"];
+    const found = guidanceLines(["Reconciliation of Forecasted Net Cash Provided by Operating Activities to Forecasted Free Cash Flow | 2026", ...rows, "About the numbers", "Expected volatility | 45%"], 2026);
+    expect(found.guide).toEqual(rows);
+    expect(found.profitToCash).toEqual(rows);
+  });
+
+  it("takes no guide from results held against an old one, and keeps a raised one", () => {
+    const raised = "We are raising our full-year 2026 revenue guidance to $600 million, above our prior guidance of $580 million.";
+    expect(
+      guidanceLines(
+        ["Third quarter 2026 revenue was $182.8 million, landing at the top of its previously issued $181-183 million guidance range.", "Adjusted EBITDA was $43.2 million, exceeding the high end of its guidance for the quarter of $41-43 million.", raised],
+        2026,
+      ).guide,
+    ).toEqual([raised]);
+  });
+
   it("tells next year from this one, and leaves legal words out", () => {
     const found = guidanceLines(
       ["For fiscal 2026 we expect sales of $400 million.", "In 2027 we expect interest to fall by about $5 million.", "Forward-looking statements such as our 2026 guidance of $400 million may prove wrong."],
@@ -124,6 +141,17 @@ describe("get_company_guidance", () => {
     });
     // The early guide for 2027 is a word on next year.
     expect(r.result.companies[0]!.notFound).toEqual(["a table from profit or operating cash to free cash flow", "one-off costs"]);
+  });
+
+  it("looks further back when the results before hold no guide", async () => {
+    const kept = filings;
+    filings = [["8-K", "2026-11-05", "2.02,9.01"], ["8-K", "2026-10-20", "2.02,9.01"], ["10-Q", "2026-08-05", ""], ["8-K", "2026-08-05", "2.02,9.01"]];
+    const was = { ...pages };
+    Object.assign(pages, { "0000000011-26-000000-index.htm": index([["q3.htm", "EX-99.1"]]), "0000000011-26-000001-index.htm": index([["look.htm", "EX-99.1"]]), "look.htm": page(p("Third quarter 2026 sales were $99 million, at the top of our previously issued guidance range.")) });
+    const r = await call({ securities: ["NASDAQ:MKUP"] });
+    expect(r).toMatchObject({ result: { companies: [{ newest: { filedOn: "2026-11-05" }, before: { filedOn: "2026-08-05", documents: [{ guide: ["2026 Outlook", "Sales | $390 to $400 million"] }] } }] } });
+    filings = kept;
+    Object.assign(pages, was);
   });
 
   it("finds a foreign company's results among its other notices by their first words", async () => {
