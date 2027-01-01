@@ -32,6 +32,7 @@
  *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
  *   capital-check What list_share_count_and_debt answers for well-known US companies (SEC_USER_AGENT)
  *   fact-sheets   What get_us_fact_sheets answers for well-known US companies, and how long 25 take (SEC_USER_AGENT)
+ *   fact-tags     Which tags banks, property trusts and a foreign company use for the lines they name differently (SEC_USER_AGENT)
  *   fact-gaps     How often get_us_fact_sheets leaves a figure out, over 200 listed US companies taken at even steps: counts and tag names only (SEC_USER_AGENT)
  *   recent-filings  What list_recent_filings and the share count tool answer for well-known US and foreign companies (SEC_USER_AGENT)
  *   guidance     What get_company_guidance answers for well-known US companies (SEC_USER_AGENT)
@@ -59,7 +60,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "asx-share-changes", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "fact-gaps", "guidance", "recent-filings", "xbrl-filings"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "asx-share-changes", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "fact-gaps", "fact-tags", "guidance", "recent-filings", "xbrl-filings"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -298,6 +299,16 @@ async function main(): Promise<void> {
       const { InMemoryRawResponseStore } = await import("../../src/core/marketdata/index.ts");
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const r = await loadAsxShareChanges({ store: new InMemoryRawResponseStore() }, plainDate(isoDate(today)));
+      // How many companies the daily job would tell of (D-183), if it followed them all.
+      const { monthAgoDay, shareMoves } = await import("../../src/core/marketdata/asx-share-counts.ts");
+      const { latestAsicShortPositions } = await import("../../src/core/marketdata/index.ts");
+      const store = new InMemoryRawResponseStore();
+      const day = plainDate(isoDate(today));
+      const [newest, older] = [await latestAsicShortPositions({ store }, day, 12), await latestAsicShortPositions({ store }, monthAgoDay(day), 12)];
+      if (newest && older) {
+        const moves = shareMoves(newest.data.positions.map((p) => p.code), newest.data, older.data, new Map());
+        log({ provider: "asic", from: older.data.tradeDate, to: newest.data.tradeDate, moved: moves.length, up: moves.filter((m) => m.change.greaterThan(0)).length, large: moves.filter((m) => m.large).length, splits: moves.filter((m) => m.split).length });
+      }
       // A day whose layout Orion cannot read is passed over in silence by the tool, so count how common that is.
       const { fetchAsicShortPositions } = await import("../../src/core/marketdata/index.ts");
       const unread: Record<string, string> = {};
@@ -389,7 +400,7 @@ async function main(): Promise<void> {
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const userAgent = process.env.SEC_USER_AGENT ?? "";
       const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
-      const tickers = ["KO", "GOOGL", "MSFT", "F", "GM", "CVNA", "SNAP", "PLUG", "MARA", "NKE", "DIS", "T", "JPM", "BRK-B", "UPS", "COST", "NFLX", "SHOP", "SAP", "TSM", "NVO", "BABA", "SPOT", "GE", "TSLA", "HLT"];
+      const tickers = ["KO", "GOOGL", "MSFT", "F", "GM", "CVNA", "SNAP", "PLUG", "MARA", "NKE", "DIS", "T", "JPM", "BRK-B", "UPS", "COST", "SAP", "TSM", "NVO", "BABA", "SPOT", "GE", "TSLA", "HLT", "WFC", "USB", "O", "SPG", "PLD", "PG"];
       const companies = tickers.map((ticker) => ({ cik: String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str), ticker, exchange: "NYSE" }));
       const started = Date.now();
       const sheets = await loadFactSheets(companies, companies.map((c) => `NYSE:${c.ticker.replace("-", ".")}`), plainDate(isoDate(today)), { secUserAgent: userAgent });
@@ -398,6 +409,21 @@ async function main(): Promise<void> {
         results.push(!("problem" in sheet));
       }
       log({ provider: "sec-edgar", companies: tickers.length, ms: Date.now() - started });
+      break;
+    }
+    case "fact-tags": {
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const ciks = { JPM: 19617, WFC: 72971, USB: 36104, O: 726728, SPG: 1063761, PLD: 1045609, PG: 80424, SPOT: 1639920 };
+      const wanted = /Deposits|^PreferredStockValue|MinorityInterest|NoncontrollingInterests?$|PaymentsTo(Acquire|Develop|Purchase)\w*(Real|Propert|Productive)|PurchaseOfInvestmentProperty|CashAndDue|NoninterestIncome$|^InterestIncomeExpenseNet$|^Revenues(NetOfInterestExpense)?$|RealEstateInvestmentPropertyNet|FinanceCosts|InterestExpense$|(Current|Shortterm)\w*(Investments|FinancialAssets)\w*$|Depreciation\w*Expense$|Amorti[sz]ation\w*Expense$|^Adjustments\w*(Depreciation|Amortisation)|^(Notes|Loans|Secured|Unsecured|LongTerm|ShortTerm|LineOf)\w*(Debt|Payable|Borrowings?|Credit|Notes)$/;
+      for (const [ticker, cik] of Object.entries(ciks)) {
+        const body = JSON.parse((await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, "0")}.json`, { "User-Agent": userAgent })).text) as { facts: Record<string, Record<string, { units: Record<string, { start?: string; end: string; val: number; form: string }[]> }>> };
+        const tags = Object.entries(body.facts).filter(([t]) => t !== "dei").flatMap(([, all]) => Object.entries(all)).filter(([tag]) => wanted.test(tag)).flatMap(([tag, { units }]) => {
+          const last = Object.values(units).flat().filter((f) => /^(10|20)-/.test(f.form)).reduce<{ start?: string; end: string; val: number } | null>((a, f) => (!a || f.end >= a.end ? f : a), null);
+          return last && last.end >= "2025-12-01" ? [`${tag} ${last.start ? `${last.start}..` : ""}${last.end} ${Math.round(last.val / 1e6)}`] : [];
+        });
+        log({ provider: "sec-edgar", ticker, tags });
+      }
+      results.push(true);
       break;
     }
     case "fact-gaps": {

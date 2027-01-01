@@ -83,15 +83,18 @@ export function debtOf(lines: SecYear["lines"], shortLoans: Decimal | null = nul
 
 /** Why the debt figure may not be all there is; null when nothing points to that. */
 function debtDoubt(facts: SecTrailing): "notFound" | "partly" | "interest" | "international" | null {
+  // A bank lends what it borrows, so its debt says little.
+  if (facts.deposits) return null;
   const debt = debtOf(facts.lines, facts.shortLoans);
   if (!debt) return "notFound";
-  const interest = facts.from ? facts.lines.get("interest_expense")?.value.abs() : undefined;
+  const interest = facts.from && facts.interestIs !== "allFinanceCosts" ? facts.lines.get("interest_expense")?.value.abs() : undefined;
   if (interest?.greaterThan(debt.debt.times(MOST_INTEREST))) return "interest";
   if (debt.partly) return "partly";
   // Bonds often stand beside the bank loans there, under a tag of their own.
   return facts.international ? "international" : null;
 }
 
+const INTEREST_IS = { paid: "paid in cash, not the expense", net: "after interest earned", allFinanceCosts: "all finance costs, which can hold losses on currencies and on its own notes" } as const;
 const millions = (v: Decimal | null | undefined, places = 1) => (v ? v.dividedBy(1_000_000).toFixed(places) : null);
 const sum = (...values: (Decimal | undefined)[]) => values.reduce<Decimal | undefined>((a, v) => (a && v ? a.plus(v) : (a ?? v)), undefined);
 
@@ -110,11 +113,15 @@ function writeDowns(lines: SecYear["lines"], all: readonly Decimal[]): { writeDo
 export function factSheetView(sheet: FactSheet) {
   const { facts, cover, newest } = sheet;
   const at = (code: string) => facts.lines.get(code)?.value;
-  const debt = debtOf(facts.lines, facts.shortLoans);
+  const found = facts.deposits ? null : debtOf(facts.lines, facts.shortLoans);
   const doubt = debtDoubt(facts);
-  const year = debt || !facts.years[0] || !debtOf(facts.years[0].lines) ? null : facts.years[0];
+  // One part that cannot explain the interest is not the debt: a number there would be taken for all of it.
+  const onlyPart = doubt === "interest" && found?.partly ? found.debt : null;
+  const debt = onlyPart ? null : found;
+  const year = facts.deposits || debt || !facts.years[0] || !debtOf(facts.years[0].lines) ? null : facts.years[0];
   const cash = at("operating_cash_flow");
   const spent = sum(at("capital_expenditure"), at("other_capital_expenditure"));
+  const free = cash && spent ? millions(cash.minus(spent)) : null;
   const interest = at("interest_expense")?.abs();
   const beyond = sheet.figuresBehind ? null : sharesBeyondCover(cover, facts.averageBasic);
   // A company that gives its count by class has only old counts there, from before it did.
@@ -148,14 +155,16 @@ export function factSheetView(sheet: FactSheet) {
       cash: millions(at("cash")),
       shortTermInvestments: millions(at("short_term_investments")),
       debt: millions(debt?.debt),
+      ...(onlyPart ? { partOfDebtFound: millions(onlyPart) } : {}),
+      ...(facts.deposits ? { bank: true, deposits: millions(facts.deposits) } : {}),
       ...(debt?.partly ? { debtPartlyFound: true } : {}),
       ...(year ? { debtAtYearEnd: `${millions(debtOf(year.lines)!.debt)} on ${year.end}` } : {}),
       ...(facts.debtHoldsLeases ? { debtHoldsFinanceLeases: true } : {}),
-      ...(doubt === "interest" || (doubt === "notFound" && facts.from && interest?.greaterThan(0)) ? { debtMayBeMissing: true } : {}),
+      ...(doubt === "interest" || (doubt === "notFound" && facts.from && facts.interestIs !== "allFinanceCosts" && interest?.greaterThan(0)) ? { debtMayBeMissing: true } : {}),
       ...(sheet.loans.length > 0 ? { loansInTheReport: sheet.loans.slice(0, MOST_LOANS).map((l) => `${l.what}${l.of ? ` (${l.of})` : ""}: ${millions(l.value)}${l.unit === facts.currency ? "" : ` ${l.unit}`}`) } : {}),
       ...(facts.international ? {} : { financeLeases: millions(at("finance_leases")) }),
       ...(facts.international ? { leases: millions(facts.operatingLeases) } : { operatingLeases: millions(facts.operatingLeases) }),
-      outsideOwnersAndPreferred: millions(at("other_equity_claims")),
+      outsideOwnersAndPreferred: millions(facts.otherClaims),
     },
     lastTwelveMonths: facts.from
       ? {
@@ -167,10 +176,10 @@ export function factSheetView(sheet: FactSheet) {
           depreciation: millions(at("depreciation_amortization")),
           ...writeDowns(facts.lines, []),
           interest: millions(interest),
-          ...(facts.interestIs ? { interestIs: facts.interestIs === "paid" ? "paid in cash, not the expense" : "after interest earned" } : {}),
+          ...(facts.interestIs ? { interestIs: INTEREST_IS[facts.interestIs] } : {}),
           cashFromOperations: millions(cash),
           capitalSpending: millions(spent),
-          freeCashFlow: cash && spent ? millions(cash.minus(spent)) : null,
+          ...(facts.propertyTrust ? { propertyBought: millions(facts.propertyTrust.bought), freeCashFlowBeforePropertyBought: free } : { freeCashFlow: facts.deposits ? null : free }),
           sharePay: millions(facts.sharePay),
           ...(facts.restated ? { restated: true } : {}),
         }
