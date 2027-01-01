@@ -1241,3 +1241,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Data sites (most forbid programs, and their counts are old). `check_share_count_and_debt` in brief (20 companies, but no sales, profit or history, and it reads far larger files). Storing every company's facts (the daily search already stores what it needs, D-078).
 - **Trade-offs:** Company facts hold only standard tags for the whole company, so when debt is missing, partial or too small for the interest paid, the loans are listed from the report itself, not added up. Foreign companies are read once a year; international tags are read as the US tags that mean the same. It is a screen: the other tools are read before a value is given.
 - **Date:** 2027-01-01. **Status:** Decided (free and easy to change; builds on D-171).
+
+## D-179 A company is listed in its exchange's currency, whatever currency a look at it was in
+- **Decision:** `save_first_looks` lists a company abroad in the currency its exchange trades in, except in London, where the look's currency stands, and for Toronto codes ending in .U, which are dollar lines. A look in another currency is kept as written, and the answer says that Orion cannot watch its price. Migration 0081 corrects companies saved before, where no price, trade or valuation rests on the currency yet.
+- **Why:** On 1 January 2027 a Canadian company was valued from its US-traded shares. Orion then took US dollars for its Toronto listing, so its Canadian closes would have been stored as US dollars and the look-again alert would have come late.
+- **Alternatives:** Converting each close into the look's currency (the two listings can also part ways, and a look in the right currency is easy to save). Refusing the look (a dollar price is often the only one a writer can find).
+- **Trade-offs:** A real foreign-currency line on another exchange without a mark in its code would be listed in the usual currency; the check against the looked-up price does not see it.
+- **Date:** 2027-01-01. **Status:** Decided (free and easy to change; builds on D-167).

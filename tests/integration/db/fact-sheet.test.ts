@@ -17,6 +17,7 @@ const REPORTS = {
   before: { accn: "0000000021-25-000003", form: "10-Q", fy: 2025, fp: "Q3", filed: "2025-11-04" },
   now: { accn: "0000000021-26-000003", form: "10-Q", fy: 2026, fp: "Q3", filed: "2026-11-04" },
 };
+const PRETAX = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest";
 const YEAR = "2025-12-31";
 const DAY = "2026-09-30";
 const rows: Record<keyof typeof REPORTS, Row[]> = {
@@ -84,6 +85,34 @@ describe("twelve months from company facts (D-178)", () => {
     expect(at("depreciation_amortization")).toBeUndefined();
   });
 
+  it("joins two tags for one line only when they once gave the same amount (made up)", () => {
+    const joined = parseSecTrailing(companyFacts({ gaap: {
+      year: [...rows.year, ["PaymentsToAcquireProductiveAssets", 20, YEAR, "2025-01-01"]],
+      before: rows.before,
+      now: [...rows.now.filter(([tag]) => tag !== "PaymentsToAcquirePropertyPlantAndEquipment"), ["PaymentsToAcquireProductiveAssets", 18, DAY, "2026-01-01"], ["PaymentsToAcquireProductiveAssets", 14, "2025-09-30", "2025-01-01"]],
+    } }))!;
+    expect(joined.lines.get("capital_expenditure")!.value.dividedBy(M).toString()).toBe("24");
+    const apart = parseSecTrailing(companyFacts({ gaap: { year: [...rows.year, ["DepreciationAndAmortization", 9, "2024-12-31", "2024-01-01"], ["DepreciationDepletionAndAmortization", 15, "2024-12-31", "2024-01-01"]], before: rows.before, now: [...rows.now, ["DepreciationAndAmortization", 12, DAY, "2026-01-01"], ["DepreciationAndAmortization", 11, "2025-09-30", "2025-01-01"]] } }))!;
+    expect(apart.lines.has("depreciation_amortization")).toBe(false);
+  });
+
+  it("takes a write-down in this year only, and works out the profit before tax when the tag holds something else (made up)", () => {
+    const odd = parseSecTrailing(companyFacts({ gaap: {
+      year: [...rows.year, ["NetIncomeLoss", 20, YEAR, "2025-01-01"], ["IncomeTaxExpenseBenefit", 6, YEAR, "2025-01-01"], [PRETAX, 26, YEAR, "2025-01-01"]],
+      before: [...rows.before, ["NetIncomeLoss", 15, "2025-09-30", "2025-01-01"], ["IncomeTaxExpenseBenefit", 4, "2025-09-30", "2025-01-01"], [PRETAX, 80, "2025-09-30", "2025-01-01"]],
+      now: [...rows.now, ["NetIncomeLoss", -60, DAY, "2026-01-01"], ["IncomeTaxExpenseBenefit", 3, DAY, "2026-01-01"], [PRETAX, 95, DAY, "2026-01-01"], ["GoodwillImpairmentLoss", 73, DAY, "2026-01-01"]],
+    } }))!;
+    // 20 - 60 - 15 after tax, 6 + 3 - 4 of tax; the tag would say 41.
+    expect(["pretax_income", "impairment"].map((c) => odd.lines.get(c)!.value.dividedBy(M).toString())).toEqual(["-50", "73"]);
+  });
+
+  it("gives what it knows of interest and short loans, and says what it is (made up)", () => {
+    const without = { ...rows, year: rows.year.filter(([t]) => t !== "InterestExpense"), now: rows.now.filter(([t]) => t !== "InterestExpense") };
+    const facts = parseSecTrailing(companyFacts({ gaap: { ...without, year: [...without.year, ["InterestIncomeExpenseNonoperatingNet", -5, YEAR, "2025-01-01"]], before: [...rows.before, ["InterestIncomeExpenseNonoperatingNet", -4, "2025-09-30", "2025-01-01"]], now: [...without.now, ["InterestIncomeExpenseNonoperatingNet", -6, DAY, "2026-01-01"], ["ShortTermBorrowings", 9, DAY]] } }))!;
+    expect([facts.interestIs, facts.lines.get("interest_expense")!.value.dividedBy(M).toString()]).toEqual(["net", "7"]);
+    expect(facts.lines.has("current_debt") ? facts.lines.get("current_debt")!.value.dividedBy(M).toString() : facts.shortLoans!.dividedBy(M).toString()).toBe("9");
+  });
+
   it("uses the year itself after an annual report, and gives no twelve months without one", () => {
     const year = parseSecTrailing(companyFacts({ gaap: { ...rows, now: [], before: [] } }))!;
     expect([year.from, year.lines.get("revenue")!.value.dividedBy(M).toString(), year.restated]).toEqual(["2025-01-01", "400", false]);
@@ -98,7 +127,7 @@ describe("twelve months from company facts (D-178)", () => {
     const eur = (...facts: unknown[]) => ({ units: { EUR: facts } });
     const body = (more: object) => JSON.stringify({ cik: 22, entityName: "Abroad Example", facts: { "ifrs-full": { Assets: { units: { EUR: [{ ...on, val: 900 * M }, { ...on, end: "2024-12-31", val: 800 * M }], USD: [{ ...on, val: 990 * M }] } }, CurrentAssets: eur({ ...on, val: 300 * M }), CurrentLiabilities: eur({ ...on, val: 100 * M }), Revenue: eur({ ...over, val: 500 * M }), ProfitLossFromOperatingActivities: eur({ ...over, val: 50 * M }), CashFlowsFromUsedInOperatingActivities: eur({ ...over, val: 70 * M }), LeaseLiabilities: eur({ ...on, val: 12 * M }), ...more } } });
     const abroad = parseSecTrailing(body({ LongtermBorrowings: eur({ ...on, val: 40 * M }) }))!;
-    expect([abroad.currency, abroad.international, abroad.from, ...["revenue", "operating_income", "long_term_debt"].map((c) => abroad.lines.get(c)!.value.dividedBy(M).toString()), abroad.operatingLeases!.dividedBy(M).toString(), abroad.years.length]).toEqual(["EUR", true, "2025-01-01", "500", "50", "40", "12", 2]);
+    expect([abroad.currency, abroad.international, abroad.from, ...["revenue", "operating_income", "long_term_debt"].map((c) => abroad.lines.get(c)!.value.dividedBy(M).toString()), abroad.operatingLeases!.dividedBy(M).toString(), abroad.years.length]).toEqual(["EUR", true, "2025-01-01", "500", "50", "40", "12", 1]);
     expect(parseSecTrailing(body({}))!.lines.has("long_term_debt")).toBe(false);
   });
 });
@@ -171,6 +200,12 @@ describe("the tools", () => {
     const r = await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] });
     expect(r).toMatchObject({ result: { companies: [{ shares: { millions: "60.000", byClass: ["Common class A: 20.000", "Common class B: 40.000"] } }] } });
     expect(asked).toContain("q3_htm.xml");
+  });
+
+  it("does not take profit before tax for operating profit, nor a sold business's write-down for this one's (made up)", async () => {
+    const all = (v: number, tag: string): Row => [tag, v, YEAR, "2025-01-01"];
+    body = companyFacts({ gaap: { ...rows, year: [...rows.year, all(40, PRETAX), all(900, "GoodwillImpairmentLoss")] } });
+    expect(await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] })).toMatchObject({ result: { companies: [{ years: [{ to: YEAR, operatingProfit: null, profitBeforeTax: "40.0", writeDownsOutsideProfit: "900.0" }, { operatingProfit: "30.0" }] }] } });
   });
 
   it("marks a jump in the count that is likely a split", async () => {

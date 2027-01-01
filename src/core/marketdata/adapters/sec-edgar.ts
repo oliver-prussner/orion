@@ -50,7 +50,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T22:58:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2027-01-01T21:08:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -58,7 +58,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "operating_income", label: "Operating income", concepts: ["OperatingIncomeLoss"] },
   // Filled below: several tags, and the depreciation line can already hold it.
   { statement: "income", code: "impairment", label: "Write-downs of assets (impairments)", concepts: [] },
-  { statement: "income", code: "interest_expense", label: "Interest expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense"] },
+  { statement: "income", code: "interest_expense", label: "Interest expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense", "InterestExpenseOperating"] },
   {
     statement: "income",
     code: "pretax_income",
@@ -112,7 +112,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
       ["Depreciation", "AmortizationOfIntangibleAssets"],
     ],
   },
-  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment"] },
+  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment", "PaymentsToAcquireMachineryAndEquipment", "PaymentsToAcquireOilAndGasPropertyAndEquipment", "PaymentsToExploreAndDevelopOilAndGasProperties"] },
   // Filled below, only beside the property tag: the other capital expenditure tags can already include software.
   { statement: "cash_flow", code: "other_capital_expenditure", label: "Capitalized software and other intangible assets", concepts: [] },
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
@@ -140,14 +140,14 @@ const CASH_TOTAL_LABEL = "Cash, from the cash flow statement (may hold some rest
 
 /** Interest a company paid during the year, from its cash flow notes; read only when it gives no interest expense (D-103). */
 const INTEREST_PAID_TAGS = ["InterestPaidNet", "InterestPaid"] as const;
-const INTEREST_PAID_LABEL = "Interest paid in cash (no interest expense is given)";
+export const INTEREST_PAID_LABEL = "Interest paid in cash (no interest expense is given)";
 
 const PRETAX_WORKED_OUT_LABEL = "Income before income taxes (worked out by Orion from the parts the company gives)";
 
 const NO_BORROWINGS_LABEL = "None reported (nothing in the accounts points to borrowings)";
 
 /** Tags for write-downs of a company's own assets (D-107). One can be the total of others, so only the largest is read. */
-const IMPAIRMENT_TAGS = [
+export const IMPAIRMENT_TAGS = [
   "GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss", "AssetImpairmentCharges", "ImpairmentOfLongLivedAssetsHeldForUse", "ImpairmentOfIntangibleAssetsExcludingGoodwill",
   "ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill", "ImpairmentOfIntangibleAssetsFinitelived", "OperatingLeaseImpairmentLoss",
 ] as const;
@@ -249,6 +249,8 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
         for (const [end, f] of latestByPeriod) {
           const current = sums.get(end);
           const value = toDecimal(String(f.val));
+          // Some tag one amount twice: as loans due within a year, and as the part of long-term debt due then.
+          if (line.code === "current_debt" && current?.value.equals(value)) continue;
           sums.set(end, { start: current?.start ?? f.start ?? end, value: current ? current.value.plus(value) : value });
         }
       }

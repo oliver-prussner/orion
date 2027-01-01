@@ -75,6 +75,12 @@ describe("a full case on an exchange Orion does not follow", () => {
     expect(await research({ exchange: "ASX", code: "MUD", name: "Made-up Dollar Fund", currency: "USD" })).toMatchObject({ ok: false });
   });
 
+  it("lists shares in their exchange's currency when a look is priced from its US-traded shares (D-179)", async () => {
+    const look = { name: "Made-up Gold", lookedOn: "2027-01-01", price: "1.90", priceDate: "2026-12-31", currency: "USD", bear: "1", base: "2", bull: "3", verdict: "on_hold", reason: "Made-up: waits for a court.", lookAgainBelow: "1.56" };
+    expect(await call("save_first_looks", { looks: [{ ...look, security: "TSXV:MUG" }, { ...look, security: "LSE:MUG" }, { ...look, security: "TSX:MUG.U" }] }, new Date("2027-01-02T01:00:00Z"))).toMatchObject({ ok: true, result: { priceNotWatched: expect.stringMatching(/^TSXV:MUG: /) } });
+    expect([(await held("TSXV", "MUG"))!.currency, (await held("LSE", "MUG"))!.currency, (await held("TSX", "MUG.U"))!.currency]).toEqual(["CAD", "USD", "USD"]);
+  });
+
   it("has every exchange in the database, in its usual currency", async () => {
     for (const exchange of LISTING_EXCHANGE_CODES) {
       const s = await securityMasterRepository(db).ensure({ exchangeCode: exchange, ticker: "MUX", name: "Made-up Everywhere", type: "stock", currency: LISTING_EXCHANGES[exchange] }, ALICE, "test");
