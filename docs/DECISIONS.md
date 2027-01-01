@@ -1248,3 +1248,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Converting each close into the look's currency (the two listings can also part ways, and a look in the right currency is easy to save). Refusing the look (a dollar price is often the only one a writer can find).
 - **Trade-offs:** A real foreign-currency line on another exchange without a mark in its code would be listed in the usual currency; the check against the looked-up price does not see it.
 - **Date:** 2027-01-01. **Status:** Decided (free and easy to change; builds on D-167).
+
+## D-180 ASX share counts come from ASIC's daily short selling file
+- **Decision:** `get_asx_closes` also gives each company's listed share count, the count about a year before and the market value. The counts are the "total product in issue" column of the daily short position file Orion already reads (issue #199). The older count comes from the file before the first of the same month a year ago, so one file serves a whole month.
+- **Why:** On 1 January 2027 the research session said that an ASX company's share count was among its slowest steps, since most sites with one forbid programs. ASIC publishes the file free under CC BY 4.0. The file of 23 December 2026 held about 750 companies.
+- **Alternatives:** The ASX website and data sites (their terms forbid programs). Share counts in stored annual accounts (up to a year old, and an average). FinancialFilings (its free credits are used up).
+- **Trade-offs:** A company without a short position is not in the file. Shares not quoted on the ASX, options and rights are not counted, so the tool says to read those in the report.
+- **Date:** 2027-01-01. **Status:** Decided (free and easy to change; builds on D-175).

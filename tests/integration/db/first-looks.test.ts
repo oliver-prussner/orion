@@ -200,11 +200,12 @@ describe("first looks (D-155)", () => {
 
   it("gives dated ASX closes from Orion's prices and iShares' lists, and names what neither has (D-175)", async () => {
     const list = (rows: string) => `Fund Holdings as of,"08-Jan-2027"\nTicker,Name,Price,Exchange,Currency\n${rows}`;
-    vi.stubGlobal("fetch", async (url: string) => (url.endsWith("robots.txt") ? new Response("") : new Response(list(url.includes("ISO_") ? '"SMLX","SMALL EXAMPLE","0.40","ASX - All Markets","AUD"' : '"BIGX","BIG EXAMPLE","12.30","ASX - All Markets","AUD"'))));
+    const shorts = (day: string) => (day === "20270106" || day === "20251231" ? new Response(`Product,Product Code,Reported Short Positions,Total Product in Issue,% of Total Product in Issue Reported as Short Positions\r\nBIG EXAMPLE ORDINARY,BIGX,1000,${day === "20270106" ? 20_000_000 : 18_000_000},.005\r\n`) : new Response("", { status: 404 }));
+    vi.stubGlobal("fetch", async (url: string) => (url.includes("asic.gov.au") ? shorts(/RR(\d+)/.exec(url)![1]!) : url.endsWith("robots.txt") ? new Response("") : new Response(list(url.includes("ISO_") ? '"SMLX","SMALL EXAMPLE","0.40","ASX - All Markets","AUD"' : '"BIGX","BIG EXAMPLE","12.30","ASX - All Markets","AUD"'))));
     try {
       expect(await call("get_asx_closes", { securities: ["ASX:SMLX", "ASX:BIGX", "ASX:TINYX"] })).toMatchObject({
         ok: true,
-        result: { closes: [{ security: "ASX:SMLX", close: "0.4", on: "2027-01-08", rounded: true }, { security: "ASX:BIGX", close: "12.3" }], notFound: ["ASX:TINYX"], credit: expect.stringContaining("BlackRock") },
+        result: { closes: [{ security: "ASX:SMLX", close: "0.4", on: "2027-01-08", rounded: true }, { security: "ASX:BIGX", close: "12.3" }], notFound: ["ASX:TINYX"], credit: expect.stringContaining("BlackRock"), shares: [{ security: "ASX:BIGX", millions: "20.000", on: "2027-01-06", yearBefore: "18.000 on 2025-12-31", marketValue: "246.0" }], sharesNotFound: ["ASX:SMLX", "ASX:TINYX"] },
       });
       expect(await call("get_asx_closes", { securities: ["NYSE:BIGX"] })).toMatchObject({ ok: false });
       // A passed-over company there is compared at that price too, once the list is newer than the look.
