@@ -1,4 +1,4 @@
-import { addDays, type PlainDate } from "@/core/finance";
+import { addDays, daysBetween, type PlainDate } from "@/core/finance";
 import { fetchSecDocument, fetchSecFilings, type SecFiling } from "@/core/marketdata";
 import { htmlText } from "@/core/sources/html-text";
 import { filingExhibits, guidanceLines, type GuidanceLines } from "./guidance";
@@ -19,6 +19,10 @@ const DAYS_READ = 6;
 /** A company that reports each quarter has newer results than this. */
 const OLD_RESULTS_DAYS = 110;
 const LATER_READ = 3;
+/** Results of two quarters are never this near each other. */
+const LEAST_APART_DAYS = 45;
+/** A quarter's results move about this much from one year to the next. */
+const NEAR_DAYS = 14;
 /** Earlier results opened to find the guide before the newest. */
 const BEFORE_READ = 3;
 /** A results release and the accounts are often two filings of one day. */
@@ -81,6 +85,15 @@ const hasGuide = (s: GuidanceSource): boolean =>
 const GUIDE_FIGURE = /\d\s?%|(\$|€|£|¥)\s?\d|\b(million|billion)\b/i;
 const LONG_LINE = 300;
 
+/** Older filings, those about one quarter back first, then half a year back, for companies that report twice a year. */
+function nearestResults(filings: readonly SecFiling[], day: PlainDate): SecFiling[] {
+  const off = (f: SecFiling) => {
+    const ago = daysBetween(f.filingDate, day);
+    return Math.min(Math.abs(ago - 91), Math.abs(ago - 182) + NEAR_DAYS);
+  };
+  return filings.filter((f) => daysBetween(f.filingDate, day) >= LEAST_APART_DAYS).toSorted((a, b) => off(a) - off(b));
+}
+
 /** A foreign company's results, found by their first words; everything it filed on those days is read. */
 async function foreignGuidance(security: string, filings: readonly SecFiling[], today: PlainDate, reading: SecReading): Promise<CompanyGuidance | SecProblem> {
   const readDay = async (day: PlainDate): Promise<GuidanceSource> => {
@@ -89,12 +102,19 @@ async function foreignGuidance(security: string, filings: readonly SecFiling[], 
     return { filedOn: day, documents };
   };
   const read: GuidanceSource[] = [];
-  for (const f of filings.slice(0, FOREIGN_OPENED)) {
-    if (read.length === DAYS_READ || read.filter(hasGuide).length === 2) break;
-    if (read.some((s) => s.filedOn === f.filingDate)) continue;
-    const { opensWith, attachments } = await announcement(f, true, reading, FOREIGN_WORDS);
-    if (looksLikeResults(opensWith ?? attachments?.[0]?.opensWith ?? "")) read.push(await readDay(f.filingDate));
-  }
+  /** Opens announcements one by one until this many days hold a guide. */
+  const look = async (among: readonly SecFiling[], guides: number) => {
+    for (const f of among.slice(0, FOREIGN_OPENED)) {
+      if (read.length >= DAYS_READ || read.filter(hasGuide).length >= guides) return;
+      if (read.some((s) => s.filedOn === f.filingDate)) continue;
+      const { opensWith, attachments } = await announcement(f, true, reading, FOREIGN_WORDS);
+      if (looksLikeResults(opensWith ?? attachments?.[0]?.opensWith ?? "")) read.push(await readDay(f.filingDate));
+    }
+  };
+  await look(filings, 1);
+  const newest = read.find(hasGuide);
+  // A company can file something every day, so the guide before is looked for around the day it was due.
+  if (newest) await look(nearestResults(filings, newest.filedOn), 2);
   if (read.length === 0) return { security, problem: "No results announcement found at SEC in the last seven months. For a foreign company look through list_recent_filings, or its own website." };
   // First words that name a quarter can belong to other news, and full accounts follow the results weeks later. The ones with a guide are the results.
   const at = Math.max(read.findIndex(hasGuide), 0);
