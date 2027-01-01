@@ -1,4 +1,6 @@
-import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
+import { Listing, listingNames, today } from "./listings";
+import { getResearchPipeline, saveLeads, saveResearchRun } from "./research-pipeline-tools";
+import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
 import { companyHref } from "@/lib/company-links";
@@ -116,7 +118,6 @@ const SecurityRef = z
   .max(24)
   .describe('Ticker, optionally with its exchange: "WA1", "ASX:WA1", "NASDAQ:MSFT" or "LSE:XYZ". A bare ticker means ASX.');
 
-const today = (ctx: ToolContext) => dateInTimeZone(ctx.now, "Australia/Sydney");
 
 /** Finds one active listing from "CODE" or "EXCHANGE:CODE". */
 export async function resolveSecurity(ctx: ToolContext, ref: string): Promise<SecurityRow & { exchangeCode: string }> {
@@ -2048,28 +2049,8 @@ const suggestCompany = defineTool({
   },
 });
 
-const Listing = z.string().overwrite(ownListing).regex(new RegExp(`^(${LISTING_EXCHANGE_CODES.join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), `Give the exchange too: "ASX:WA1", "NASDAQ:MSFT" or "LSE:JZCP". Exchanges: ${LISTING_EXCHANGE_CODES.join(", ")}.`);
 const Amount = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, "A plain amount a share, such as 12.40.");
 const MAX_LOOKS = 40;
-
-/** Names of listings, from the companies Orion holds, else from SEC's list. */
-async function listingNames(ctx: ToolContext, listings: readonly string[]): Promise<Map<string, string>> {
-  const names = new Map<string, string>();
-  const master = securityMasterRepository(ctx.db);
-  for (const exchange of FOLLOWED_EXCHANGES) {
-    const tickers = [...new Set(listings.filter((l) => l.startsWith(`${exchange}:`)).map((l) => l.slice(exchange.length + 1)))];
-    for (const [ticker, s] of await master.findActive(exchange, tickers)) names.set(`${exchange}:${ticker}`, s.name);
-    if (exchange === "ASX") continue;
-    for (const ticker of tickers.filter((t) => !names.has(`${exchange}:${t}`))) {
-      const company = (await universeRepository(ctx.db).searchListed(ticker, 5)).find((c) => {
-        const listing = universeListing(c);
-        return listing?.exchangeCode === exchange && listing.ticker === ticker;
-      });
-      if (company) names.set(`${exchange}:${ticker}`, company.name);
-    }
-  }
-  return names;
-}
 
 const saveFirstLooks = defineTool({
   name: "save_first_looks",
@@ -2836,5 +2817,8 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listAsxShareChanges,
   saveSectors,
   withdrawDraft,
+  getResearchPipeline,
+  saveLeads,
+  saveResearchRun,
 ] as unknown as readonly OrionTool[];
 

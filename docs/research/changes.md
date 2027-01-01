@@ -1,0 +1,10 @@
+# Changes to how research works
+
+Newest first. Each says what should get better, so the weekly review can tell whether it did. A change that made things no better is undone. Small changes to wording, limits, sources and order are made by the weekly review itself. Changes to the 43% bar, the scores, the evidence labels, data, security or anything near trading are proposed to ollie first.
+
+## 2 January 2027: one pipeline instead of four conversations (D-182)
+- **Was:** four conversations running day and night: two searching the same market, one checking every claim, one writing up US companies. Each reread its whole history at every step. Names were handed from one to another, and the same companies were noted in Orion, in about 130 note files and in an 844 KB log.
+- **Now:** one register in Orion, four stages, short fresh sessions, budgets with warnings, checks in proportion, 60% Australian, a source on every name.
+- **Should improve:** cost for each company worth a full case from about US$158 to under US$50; Australian share of screens from 15% to about 60%; repeats near zero.
+- **Could get worse:** fewer companies seen each week (about 70 to 240 names instead of thousands), so an exceptional one may be missed. Watch `missed` in the run records, and large risers that were never screened.
+- **Check on:** 17 January and 31 January 2027. Result: not known yet.
