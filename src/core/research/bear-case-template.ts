@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isFollowedExchange, listingNote } from "@/core/marketdata/exchanges";
 import { MODELS } from "@/core/ai/models";
 import { definePrompt } from "@/core/ai/prompts";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
@@ -74,7 +75,7 @@ ${bearCaseJsonSchema()}
 
 ## Your task
 
-Make the case against owning ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The bear case date is ${request.asOf}. Search for and read the company's latest reports, filings and any credible critical coverage before writing. Return the JSON file only.`;
+Make the case against owning ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The bear case date is ${request.asOf}. Search for and read the company's latest reports, filings and any credible critical coverage before writing. Return the JSON file only.${isFollowedExchange(request.exchange) ? "" : `\n\n${listingNote(request.exchange)}`}`;
 }
 
 export const bearCasePrompt = definePrompt<ResearchRequest, BearCaseFile>({

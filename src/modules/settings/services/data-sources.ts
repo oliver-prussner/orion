@@ -59,6 +59,13 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
     decision: "#250",
   },
   {
+    id: "rba-abs-figures",
+    name: "Reserve Bank of Australia (copies of ABS figures)",
+    provides: "The same headline inflation, unemployment, GDP and wage figures",
+    state: "In use only while the ABS does not answer: the hourly macro sync reads them from the RBA's tables",
+    decision: "D-163",
+  },
+  {
     id: "clinicaltrials-gov",
     name: "ClinicalTrials.gov",
     provides: "Late-stage industry trials that stopped early, finished or posted results",

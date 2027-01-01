@@ -1,4 +1,5 @@
 import { addDays, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { csvCells } from "../csv";
 import { ProviderError } from "../errors";
 import { fetchProviderText, type HttpOptions } from "../http";
 import { fetchRawFirst, type RawResponseStore } from "../raw-store";
@@ -38,29 +39,6 @@ const HEADER = ["product", "product code", "reported short positions", "total pr
 const WHOLE = /^\d+$/;
 const NUMBER = /^\d*\.?\d+$/;
 
-/** Splits one CSV line, honouring double quotes (product names may contain commas). */
-function cells(line: string): string[] {
-  const out: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (quoted) {
-      if (ch === '"' && line[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ",") {
-      out.push(cell);
-      cell = "";
-    } else cell += ch;
-  }
-  out.push(cell);
-  return out.map((c) => c.trim());
-}
-
 function fail(message: string): never {
   throw new ProviderError(ASIC_SHORTS_PROVIDER_ID, "invalid_response", message);
 }
@@ -71,11 +49,11 @@ export function parseAsicShortPositions(raw: Pick<RawResponse, "body">): ShortPo
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
     .filter((l) => l.trim() !== "");
-  const header = cells(lines[0] ?? "").map((h) => h.toLowerCase());
+  const header = csvCells(lines[0] ?? "").map((h) => h.toLowerCase());
   if (header.length !== HEADER.length || header.some((h, i) => h !== HEADER[i])) fail(`unexpected short position header: ${lines[0]?.slice(0, 200)}`);
   const out: ShortPosition[] = [];
   for (const line of lines.slice(1)) {
-    const row = cells(line);
+    const row = csvCells(line);
     if (row.length !== HEADER.length) fail(`expected ${HEADER.length} columns, got ${row.length}: ${line.slice(0, 200)}`);
     const [product, code, short, issue, percent] = row as [string, string, string, string, string];
     if (!/^[A-Z0-9]{2,6}$/.test(code)) fail(`bad product code ${code}`);

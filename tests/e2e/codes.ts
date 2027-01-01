@@ -26,6 +26,7 @@ export const CODE_PREFIXES: Readonly<Record<string, string>> = {
   "J": "debate.spec.ts",
   "K": "security-search.spec.ts",
   "L": "credibility.spec.ts",
+  "LN": "other-exchanges.spec.ts",
   "M": "automations.spec.ts",
   "N": "automations.spec.ts",
   "NC": "news-checks.spec.ts",

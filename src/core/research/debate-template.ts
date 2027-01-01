@@ -1,3 +1,4 @@
+import type { ListingExchange } from "@/core/marketdata/exchanges";
 import { z } from "zod";
 import { MODELS } from "@/core/ai/models";
 import { definePrompt } from "@/core/ai/prompts";
@@ -14,7 +15,7 @@ import { DEBATE_FILE_FORMAT, DEBATE_FILE_VERSION, DebateFileSchema, type DebateF
 export const DEBATE_TEMPLATE_VERSION = 1;
 
 export interface DebateRequest {
-  exchange: "ASX" | "NASDAQ" | "NYSE";
+  exchange: ListingExchange;
   code: string;
   name: string;
   /** The debate date (today). */

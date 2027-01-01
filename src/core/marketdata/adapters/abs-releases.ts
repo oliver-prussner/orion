@@ -1,4 +1,5 @@
 import { toDecimal, type Decimal } from "@/core/finance";
+import { csvCells } from "../csv";
 import { ProviderError } from "../errors";
 import { fetchProviderText, type HttpOptions } from "../http";
 import { fetchRawFirst, type RawResponseStore } from "../raw-store";
@@ -42,37 +43,16 @@ export interface AbsObservation {
 
 const PERIOD = /^\d{4}-(\d{2}|Q[1-4])$/;
 
-/** Splits one CSV line, keeping commas inside double quotes. */
-function cells(line: string): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (ch === '"') {
-      if (quoted && line[i + 1] === '"') {
-        cur += '"';
-        i++;
-      } else quoted = !quoted;
-    } else if (ch === "," && !quoted) {
-      out.push(cur);
-      cur = "";
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out.map((c) => c.trim());
-}
-
 /** The observations of one series from an SDMX-CSV response (labels=both), newest first. */
 export function parseAbsCsv(raw: Pick<RawResponse, "body">): AbsObservation[] {
   const lines = raw.body.split(/\r?\n/).filter((l) => l.trim() !== "");
-  const header = lines[0] ? cells(lines[0]) : [];
+  const header = lines[0] ? csvCells(lines[0]) : [];
   const periodCol = header.findIndex((h) => h.startsWith("TIME_PERIOD"));
   const valueCol = header.indexOf("OBS_VALUE");
   if (periodCol < 0 || valueCol < 0) throw new ProviderError(ABS_PROVIDER_ID, "invalid_response", "ABS response has no TIME_PERIOD or OBS_VALUE column");
   const out: AbsObservation[] = [];
   for (const line of lines.slice(1)) {
-    const row = cells(line);
+    const row = csvCells(line);
     const period = row[periodCol] ?? "";
     const value = row[valueCol] ?? "";
     if (value === "") continue;

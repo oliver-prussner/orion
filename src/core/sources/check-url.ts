@@ -1,9 +1,14 @@
 import { sha256Hex } from "@/lib/sha256";
+import { siteRules } from "./polite-fetch";
+import { unsafeUrlReason, type FetchLike } from "./safe-url";
+
+export { unsafeUrlReason, type FetchLike } from "./safe-url";
 
 /**
  * Fetches a cited source URL to see that it is there and what it is (review
  * finding I1). Free: one GET per source, capped in time and size. It records
- * facts about the response; it never trusts or follows the content.
+ * facts about the response; it never trusts or follows the content. Sites whose
+ * terms or robots.txt turn programs away are left for ollie to open.
  *
  * Safety: https only, no IP literals or local names, redirects followed by
  * hand (at most three) with the same checks on each hop, so a source cannot
@@ -13,6 +18,7 @@ import { sha256Hex } from "@/lib/sha256";
 export const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 export const SOURCE_TIMEOUT_MS = 8_000;
 const MAX_REDIRECTS = 3;
+const SOURCE_AGENT = "Orion source check (private research tool)";
 
 export type SourceCheckOutcome = "reachable" | "not_found" | "unreachable" | "refused" | "wrong_type";
 
@@ -29,25 +35,6 @@ export interface SourceCheck {
   readonly note: string;
   /** Text of an HTML or plain-text page, for excerpt matching; null otherwise. Not stored. */
   readonly text: string | null;
-}
-
-export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-
-/** Why a URL may not be fetched, or null when it may. */
-export function unsafeUrlReason(raw: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return "not a valid address";
-  }
-  if (url.protocol !== "https:") return "only https addresses are checked";
-  if (url.username || url.password) return "addresses with a user name are not checked";
-  if (url.port && url.port !== "443") return "addresses on other ports are not checked";
-  const host = url.hostname.toLowerCase();
-  if (/^\[.*\]$/.test(host) || /^\d+(\.\d+){3}$/.test(host) || /^\d+$/.test(host)) return "IP addresses are not checked";
-  if (!host.includes(".") || /(^|\.)(localhost|local|internal|intranet|lan|home|corp)$/.test(host)) return "local addresses are not checked";
-  return null;
 }
 
 const result = (outcome: SourceCheckOutcome, note: string, extra: Partial<SourceCheck> = {}): SourceCheck => ({
@@ -125,11 +112,14 @@ export async function checkSourceUrl(url: string, fetchImpl: FetchLike = fetch):
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const unsafe = unsafeUrlReason(current);
     if (unsafe) return result("refused", `Not fetched: ${unsafe}.`, { finalUrl: current });
+    const rules = await siteRules(current, SOURCE_AGENT, fetchImpl);
+    if (rules === "unreadable") return result("unreachable", "The site did not answer in time or refused the connection.", { finalUrl: current });
+    if (rules === "closed") return result("refused", "Not fetched: the site's terms or robots.txt keep programs out. Open it yourself.", { finalUrl: current });
     let response: Response;
     try {
       response = await fetchImpl(current, {
         redirect: "manual",
-        headers: { "user-agent": "Orion source check (private research tool)", accept: "text/html,application/pdf,text/plain;q=0.9,*/*;q=0.5" },
+        headers: { "user-agent": SOURCE_AGENT, accept: "text/html,application/pdf,text/plain;q=0.9,*/*;q=0.5" },
         signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
       });
     } catch {

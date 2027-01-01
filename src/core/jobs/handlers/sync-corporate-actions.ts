@@ -3,6 +3,7 @@ import type { CorporateActionsRepository, CorporateActionSyncTarget } from "@/co
 import { ProviderError, type CorporateActionsProvider } from "@/core/marketdata";
 import { SP500_AUD } from "@/core/portfolio";
 import { PermanentJobError, type JobHandler } from "../runner";
+import { isFollowedExchange } from "@/core/marketdata/exchanges";
 import { eodhdSymbol, isSunday } from "./sync-prices";
 
 export const SYNC_CORPORATE_ACTIONS_JOB = "sync-corporate-actions";
@@ -67,7 +68,7 @@ export function syncCorporateActionsHandler(deps: {
     let limited = false;
 
     for (const target of due) {
-      const symbol = eodhdSymbol(target);
+      const symbol = isFollowedExchange(target.exchangeCode) ? eodhdSymbol(target) : null;
       if (!symbol) {
         noSymbol.push(`${target.exchangeCode}:${target.ticker}`);
         continue;

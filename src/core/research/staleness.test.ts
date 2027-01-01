@@ -33,6 +33,17 @@ describe("stale research", () => {
     expect(item.reason).toBe("research, valuation done before new results, a big announcement");
   });
 
+  it("asks for a look at a valuation Orion cannot follow after 30 days, until someone looked", () => {
+    const input: StaleInput = { security: security("1", false), done: { research: d("2026-10-01"), valuation: d("2026-11-01") }, events: [], closes: [] };
+    expect(staleResearch(input)).toBeNull();
+    expect(staleResearch({ ...input, noFeedAsAt: d("2026-11-30") })).toBeNull();
+    const item = staleResearch({ ...input, noFeedAsAt: d("2026-12-01") })!;
+    expect(item.stale).toEqual([{ what: "valuation", doneOn: "2026-11-01" }]);
+    expect(item.triggers).toMatchObject([{ kind: "no_feed", on: "2026-12-01" }]);
+    expect(item.reason).toBe("valuation done before the last 30 days, whose news Orion does not follow");
+    expect(staleResearch({ ...input, noFeedAsAt: d("2026-12-01"), agreedThrough: d("2026-11-20") })).toBeNull();
+  });
+
   it("counts a material event of any category and ignores withdrawn ones", () => {
     const item = staleResearch({
       security: security("1"),

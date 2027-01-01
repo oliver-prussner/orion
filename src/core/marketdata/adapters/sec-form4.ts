@@ -43,12 +43,12 @@ export interface Form4Summary {
   readonly underPlan: boolean;
 }
 
-/** Form 4 wraps most values as `<tag><value>x</value></tag>`; some are bare. */
+/** Form 4 wraps most values as `<tag><value>x</value></tag>`; some are bare, and some give only a footnote (a price on a conversion), which is no value. */
 function valueOf(xml: string, tag: string): string | null {
   const b = blocks(xml, tag)[0];
   if (b === undefined) return null;
   const inner = first(b, "value");
-  return inner ?? decode(b);
+  return inner ?? decode(b.replace(/<[^>]*>/g, ""));
 }
 
 const flag = (v: string | null) => v !== null && /^(1|true)$/i.test(v);

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { addDays, compareDates, Decimal, toDecimal, type PlainDate } from "@/core/finance";
 import type { Form4Summary, SecFiling } from "@/core/marketdata";
 import { MAX_IDEA_CARD_ANSWER } from "./idea-card";
@@ -17,6 +18,8 @@ export const INSIDER_SCAN = {
   days: 30,
   /** Together, in US dollars. */
   totalUsd: "200000",
+  /** Purchases together worth at least this are kept for list_special_situations, whatever the rule above says (D-165). */
+  listedFromUsd: "50000",
   /** New companies a day at most, the most buyers first: each needs about six of the free price calls a year to be marked. */
   newCompaniesPerDay: 1,
   /** A late-report notice this recent counts against the company: shares lagged for the whole year after one (D-059). */
@@ -45,15 +48,25 @@ export interface InsiderCluster {
  * is what a share offering to insiders looks like, not buying on the market.
  */
 export function insiderCluster(filings: readonly InsiderPurchaseFiling[], asOf: PlainDate): InsiderCluster | null {
+  const { buyers, total, onePrice } = buyingTotals(filings, asOf);
+  return buyers < INSIDER_SCAN.buyers || total.lt(toDecimal(INSIDER_SCAN.totalUsd)) || onePrice ? null : { buyers, total };
+}
+
+/** What directors and officers bought in the `days` up to `asOf`; `onePrice` when several purchases were all at the same price. */
+export function buyingTotals(filings: readonly InsiderPurchaseFiling[], asOf: PlainDate): InsiderCluster & { readonly onePrice: boolean } {
   const from = addDays(asOf, -INSIDER_SCAN.days);
   const buys = filings.filter((f) => isInsiderPurchase(f.form4) && compareDates(f.filedOn, from) > 0 && compareDates(f.filedOn, asOf) <= 0);
-  const buyers = new Set(buys.map((b) => b.form4.owner)).size;
-  const total = buys.reduce((s, b) => s.plus(b.form4.bought.value), new Decimal(0));
-  if (buyers < INSIDER_SCAN.buyers || total.lt(toDecimal(INSIDER_SCAN.totalUsd))) return null;
   const prices = buys.map((b) => b.form4.bought.value.div(b.form4.bought.shares));
-  if (Decimal.max(...prices).minus(Decimal.min(...prices)).lt("0.005")) return null;
-  return { buyers, total };
+  return {
+    buyers: new Set(buys.map((b) => b.form4.owner)).size,
+    total: buys.reduce((s, b) => s.plus(b.form4.bought.value), new Decimal(0)),
+    onePrice: buys.length > 1 && Decimal.max(...prices).minus(Decimal.min(...prices)).lt("0.005"),
+  };
 }
+
+/** One company in the daily scan's result, for list_special_situations. */
+export const InsiderBuyingRowSchema = z.object({ cik: z.string(), buyers: z.number().int(), totalUsd: z.string(), onePrice: z.boolean(), lateReport: z.boolean() });
+export type InsiderBuyingRow = z.infer<typeof InsiderBuyingRowSchema>;
 
 /** Most buyers first, then the most money. */
 export function byStrength(a: InsiderCluster, b: InsiderCluster): number {

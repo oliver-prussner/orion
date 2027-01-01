@@ -1,5 +1,6 @@
 "use client";
 
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { codeKeys } from "@/lib/ui/code-keys";
 import { useState } from "react";
 import { useKeptForm } from "@/lib/ui/kept-form";
@@ -25,9 +26,9 @@ export function TemplateForm() {
         <label className="flex flex-col gap-1 text-sm">
           Exchange
           <select name="exchange" defaultValue="ASX" className="rounded border border-border bg-transparent px-2 py-1.5">
-            <option>ASX</option>
-            <option>NASDAQ</option>
-            <option>NYSE</option>
+            {LISTING_EXCHANGE_CODES.map((code) => (
+              <option key={code}>{code}</option>
+            ))}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">

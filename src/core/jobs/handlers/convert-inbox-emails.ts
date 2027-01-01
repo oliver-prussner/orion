@@ -44,7 +44,8 @@ export function categoryFromHeadline(headline: string): EventCategory {
   return CATEGORY_WORDS.find(([re]) => re.test(headline))?.[1] ?? "other";
 }
 
-const MATERIAL: ReadonlySet<EventCategory> = new Set(["takeover", "capital", "guidance", "results"]);
+/** Kinds of news that can change what a company is worth. */
+export const BIG_NEWS: ReadonlySet<EventCategory> = new Set(["takeover", "capital", "guidance", "results"]);
 
 /** The sender's domain only (no personal address is copied into the event). */
 function senderDomain(from: string): string {
@@ -68,7 +69,7 @@ export function decideEmail(e: PendingEmail): EmailDecision {
   return {
     action: "event",
     category,
-    materiality: MATERIAL.has(category) ? "material" : "notable",
+    materiality: BIG_NEWS.has(category) ? "material" : "notable",
     title: e.headline.slice(0, 300),
     sourceDescription: `${via}, ${e.sentOn}. Read the announcement itself before relying on it.`,
     url: e.link && e.link.startsWith("https://") ? e.link : null,

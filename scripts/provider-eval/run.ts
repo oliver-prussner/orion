@@ -13,6 +13,7 @@
  *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
  *   sec-sample A trimmed Coca-Cola company-facts response, recorded for adapter tests
  *   eodhd-sample Raw EODHD prices, dividends and splits for one symbol each, recorded for adapter tests (3 calls)
+ *   eodhd-abroad Whether the free plan serves London and Toronto closes, and in which unit (2 calls)
  *   eodhd-symbols EODHD's ASX symbol list (1 call): counts by type and the first and last rows, to record its layout
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
@@ -25,6 +26,13 @@
  *   shorts-scan  How often short positions jump or collapse on the ASX, from ASIC's daily reports: counts only
  *   schedule-13d  Which fields 13D filings carry, from SEC's daily indexes: tag names and counts only (SEC_USER_AGENT)
  *   insider-scan  How many listed US companies have several insiders buying, from SEC's daily indexes: counts only (SEC_USER_AGENT)
+ *   situations    How SEC's filing search lists spin-offs, stakes, bankruptcies and sold units: counts and field names only (SEC_USER_AGENT)
+ *   report-dates  When well-known US companies are expected to report next, from SEC's filing lists, and how long the reading takes (SEC_USER_AGENT)
+ *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
+ *   capital-check What list_share_count_and_debt answers for well-known US companies (SEC_USER_AGENT)
+ *   recent-filings  What list_recent_filings and the share count tool answer for well-known US and foreign companies (SEC_USER_AGENT)
+ *   guidance     What get_company_guidance answers for well-known US companies (SEC_USER_AGENT)
+ *   xbrl-filings Whether filings.xbrl.org lets programs read its list of UK and EU annual reports, and what one holds
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
  *              holder names that are not companies are redacted
  *
@@ -48,7 +56,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "guidance", "recent-filings", "xbrl-filings"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -213,6 +221,18 @@ async function main(): Promise<void> {
       );
       break;
     }
+    case "eodhd-abroad": {
+      // BP trades near £5 and Royal Bank of Canada in the hundreds of dollars, so the size of a close tells its unit.
+      for (const symbol of ["BP.LSE", "RY.TO"]) {
+        results.push(
+          await evaluate({ provider: "eodhd", symbol, endpoint: "eod" }, eodhdUrl(`eod/${symbol}`, { from, to, period: "d" }), (body) => {
+            const rows = (typeof body === "string" ? JSON.parse(body) : body) as { date: string; close: number; volume: number }[];
+            return { rows: rows.length, first: rows[0]?.date, last: rows.at(-1)?.date, digitsBeforePoint: String(Math.trunc(rows.at(-1)?.close ?? 0)).length, withVolume: rows.filter((r) => r.volume > 0).length };
+          }),
+        );
+      }
+      break;
+    }
     case "fx": {
       const url = `https://api.frankfurter.dev/v1/${from}..${to}?base=AUD&symbols=USD`;
       results.push(await evaluate({ provider: "frankfurter", pair: "AUD/USD" }, url, (body) => summariseFx(body, "USD")));
@@ -273,6 +293,143 @@ async function main(): Promise<void> {
     case "shorts-scan": {
       log({ provider: "asic", what: "short position jumps", ...(await measureShortsScan(today)) });
       results.push(true);
+      break;
+    }
+    case "situations": {
+      // The rules the connector tool uses, on the last 45 days. Everything printed is public at SEC.
+      const { FILED_SITUATION_KINDS, filedSituations } = await import("../../src/core/sources/special-situations.ts");
+      for (const [kind, days] of [...FILED_SITUATION_KINDS.map((k) => [k, 45] as const), ["left_bankruptcy", 240] as const]) {
+        const started = Date.now();
+        try {
+          const { companies, cutShort } = await filedSituations(kind, isoDate(new Date(today.getTime() - days * 86_400_000)), to, process.env.SEC_USER_AGENT ? { secUserAgent: process.env.SEC_USER_AGENT } : {});
+          log({ provider: "sec-search", kind, days, ms: Date.now() - started, companies: companies.length, cutShort, listed: companies.filter((c) => c.tickers.length > 0).length, first: companies.slice(0, 12).map((c) => [c.name, c.tickers.join(","), c.filed, c.form, c.items.join(","), c.by.join("; ").slice(0, 40), c.filings].join(" | ")) });
+          results.push(true);
+        } catch (error) {
+          log({ provider: "sec-search", kind, ms: Date.now() - started, error: String(error) });
+          results.push(false);
+        }
+      }
+      break;
+    }
+    case "report-dates": {
+      const { fetchSecReportHistory } = await import("../../src/core/marketdata/index.ts");
+      const { DEFAULT_YEAR_END, expectedCompanyDates } = await import("../../src/core/catalysts/calendar.ts");
+      const { addDays, plainDate } = await import("../../src/core/finance/index.ts");
+      const day = plainDate(isoDate(today));
+      const known = { AAPL: "320193", MSFT: "789019", NVDA: "1045810", COST: "909832", ORCL: "1341439", WMT: "104169", KO: "21344", V: "1403161", JPM: "19617", PEP: "77476", DIS: "1744489", TSM: "1046179", ASML: "937966", GPC: "40987", FLEX: "866374", CPRT: "900075" };
+      const started = Date.now();
+      for (const [ticker, cik] of Object.entries(known)) {
+        try {
+          const h = await fetchSecReportHistory({ userAgent: process.env.SEC_USER_AGENT ?? "" }, cik, addDays(day, -430));
+          const next = expectedCompanyDates({ securityId: ticker, ticker, market: "US", yearEnd: { ...(h.yearEnd ?? DEFAULT_YEAR_END.US), assumed: h.yearEnd === null }, quarterlyReporter: false, past: h.reports, pillars: [] }, day, addDays(day, 120));
+          log({ provider: "sec-edgar", ticker, yearEnd: h.yearEnd, foreign: h.foreign, results: h.reports.filter((r) => r.kind === "earnings").map((r) => r.date), next: next.map((e) => `${e.eventDate} ${e.title} | ${e.sourceDescription}`) });
+          results.push(true);
+        } catch (error) {
+          log({ provider: "sec-edgar", ticker, error: String(error) });
+          results.push(false);
+        }
+      }
+      log({ provider: "sec-edgar", companies: Object.keys(known).length, oneByOneMs: Date.now() - started });
+      break;
+    }
+    case "capital-check": {
+      // Exactly what the connector tool would answer (D-171), one long line a company.
+      const { loadCapitalSheets, capitalSheetView } = await import("../../src/core/research/capital-check-load.ts");
+      const { plainDate } = await import("../../src/core/finance/index.ts");
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
+      for (const ticker of ["KO", "GOOGL", "GERN", "PLUG", "SNAP", "LCID", "OCGN", "MARA", "CVNA", "MSFT"]) {
+        const cik = String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str);
+        const started = Date.now();
+        const [sheet] = await loadCapitalSheets([{ cik, ticker, exchange: "Nasdaq" }], [`NASDAQ:${ticker}`], plainDate(isoDate(today)), { secUserAgent: userAgent });
+        const answer = "problem" in sheet! ? sheet : capitalSheetView(sheet!);
+        log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
+        results.push(!("problem" in sheet!));
+      }
+      break;
+    }
+    case "guidance": {
+      // Exactly what the connector tool would answer (D-173), one long line a company.
+      const { loadGuidance } = await import("../../src/core/research/guidance-load.ts");
+      const { plainDate } = await import("../../src/core/finance/index.ts");
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
+      for (const ticker of ["KO", "NFLX", "GM", "SPOT", "ASML", "NVO", "SAP", "TSM", "UL", "SONY", "AZN"]) {
+        const cik = String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str);
+        const started = Date.now();
+        const [answer] = await loadGuidance([{ cik, ticker, exchange: "NYSE" }], [`NYSE:${ticker}`], plainDate(isoDate(today)), { secUserAgent: userAgent });
+        log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
+        results.push(!("problem" in answer!));
+      }
+      break;
+    }
+    case "recent-filings": {
+      // Exactly what the connector tools would answer (D-176), one long line a company.
+      const { loadRecentFilings } = await import("../../src/core/research/recent-filings.ts");
+      const { loadCapitalSheets, capitalSheetView } = await import("../../src/core/research/capital-check-load.ts");
+      const { plainDate } = await import("../../src/core/finance/index.ts");
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
+      for (const ticker of ["KO", "GM", "T", "XOM", "DIS", "INTC", "CVS", "BA", "SPOT", "NVO"]) {
+        const cik = String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str);
+        const companies = [{ cik, ticker, exchange: "NYSE" }];
+        const started = Date.now();
+        const [answer] = await loadRecentFilings(companies, [`NYSE:${ticker}`], plainDate(isoDate(today)), 120, { secUserAgent: userAgent });
+        log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
+        results.push(!("problem" in answer!));
+        const [sheet] = await loadCapitalSheets(companies, [`NYSE:${ticker}`], plainDate(isoDate(today)), { secUserAgent: userAgent });
+        log({ provider: "sec-edgar", ticker, ...("problem" in sheet! ? sheet : { ...capitalSheetView(sheet!), quotesFromTheReport: undefined, atBalanceDay: undefined }) });
+        results.push(!("problem" in sheet!));
+      }
+      break;
+    }
+    case "xbrl-filings": {
+      // robots.txt first: the list is asked for only if the site's rules can be read and allow it.
+      const { robotsAllow } = await import("../../src/core/sources/robots.ts");
+      const site = "https://filings.xbrl.org";
+      const rules = await get(`${site}/robots.txt`, { "User-Agent": "Orion provider check" });
+      const address = "/api/filings?filter%5Bcountry%5D=GB&sort=-period_end&page%5Bsize%5D=3&include=entity";
+      const allowed = rules.status < 500 && ["orion", "claude-user"].every((name) => robotsAllow(rules.status === 200 ? rules.text : "", name, address));
+      log({ provider: "xbrl-filings", robots: rules.status, type: rules.contentType, text: rules.text.slice(0, 600), allowed });
+      if (allowed) {
+        const list = await get(`${site}${address}`, { "User-Agent": "Orion provider check" });
+        log({ provider: "xbrl-filings", status: list.status, text: list.text.slice(0, 5_000) });
+      }
+      results.push(allowed);
+      break;
+    }
+    case "form4-failures": {
+      // The scan's own readers and pace. Prints reasons and SEC's public addresses only.
+      const { fetchSecDailyIndex, fetchForm4Submission, ProviderError } = await import("../../src/core/marketdata/index.ts");
+      const { addDays, plainDate } = await import("../../src/core/finance/index.ts");
+      const options = { userAgent: process.env.SEC_USER_AGENT ?? "" };
+      let read = 0;
+      for (let back = 1; back <= 6; back++) {
+        const day = addDays(plainDate(isoDate(today)), -back);
+        const index = await fetchSecDailyIndex(options, day);
+        const form4s = index?.filter((e) => e.form === "4") ?? [];
+        log({ provider: "sec-edgar", day, index: index?.length ?? null, form4s: form4s.length });
+        if (form4s.length === 0 || read >= 1) continue;
+        read++;
+        const reasons = new Map<string, string[]>();
+        const started = Date.now();
+        for (let i = 0; i < form4s.length; i += 4) {
+          await Promise.all([
+            new Promise((r) => setTimeout(r, 500)),
+            ...form4s.slice(i, i + 4).map((e) =>
+              fetchForm4Submission(options, e).then(
+                () => undefined,
+                (error) => {
+                  const why = error instanceof ProviderError ? `${error.kind}: ${error.message.replace(/ for GET.*| GET .*/, "")}${error.cause ? ` (${String((error.cause as { cause?: unknown }).cause ?? error.cause)})` : ""}` : String(error);
+                  reasons.set(why, [...(reasons.get(why) ?? []), e.url]);
+                },
+              ),
+            ),
+          ]);
+        }
+        log({ provider: "sec-edgar", day, seconds: Math.round((Date.now() - started) / 1000), failed: Object.fromEntries([...reasons].map(([k, v]) => [k, { count: v.length, first: v.slice(0, 4) }])) });
+      }
+      results.push(read > 0);
       break;
     }
     case "schedule-13d": {
@@ -364,6 +521,24 @@ async function main(): Promise<void> {
       results.push(await evaluate({ provider: "demirs", what: "recently dead" }, `${slip}/15/query?where=1%3D1&outFields=*&returnGeometry=false&resultRecordCount=3&f=json`, features, ua));
       break;
     }
+    case "rba-macro": {
+      // The RBA republishes the ABS headline figures; a stand-in while the ABS does not answer.
+      for (const table of ["g1", "g4", "h1", "h4", "h5"]) {
+        results.push(
+          await evaluate(
+            { provider: "rba", table },
+            `https://www.rba.gov.au/statistics/tables/csv/${table}-data.csv`,
+            (text) => {
+              const lines = String(text).split(/\r?\n/).filter((l) => l.trim() !== "");
+              return { rows: lines.length, head: lines.slice(0, 12), tail: lines.filter((l) => l.includes(",")).slice(-3) };
+            },
+            { "User-Agent": "Orion provider evaluation" },
+            (t) => t,
+          ),
+        );
+      }
+      break;
+    }
     case "macro": {
       const ua = { "User-Agent": "Orion provider evaluation" };
       const csvLayout = (text: unknown) => {
@@ -410,4 +585,7 @@ async function main(): Promise<void> {
   if (failed === results.length && part !== "probe") process.exit(1);
 }
 
-await main();
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

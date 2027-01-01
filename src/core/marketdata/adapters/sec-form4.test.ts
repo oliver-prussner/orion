@@ -31,6 +31,13 @@ const FORM4 = `<?xml version="1.0"?>
 </ownershipDocument>`;
 
 describe("parseForm4", () => {
+  it("counts a price given only in a footnote as no price, and still refuses one that is not a number", () => {
+    const priced = (inner: string) => parseForm4({ body: FORM4.replace("<transactionPricePerShare><value>12</value></transactionPricePerShare>", `<transactionPricePerShare>${inner}</transactionPricePerShare>`) });
+    expect(priced('\n  <footnoteId id="F1"/>\n')).toMatchObject({ otherTransactions: 1 });
+    expect(priced('\n  <footnoteId id="F1"/>\n').bought.value.toFixed(2)).toBe("18395.00");
+    expect(() => priced("<value>twelve</value>")).toThrow("price is not a number");
+  });
+
   it("sums on-market buys and sales and reads who filed", () => {
     const s = parseForm4({ body: FORM4 });
     expect(s.owner).toBe("Doe Jane & Co");

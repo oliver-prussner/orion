@@ -54,7 +54,7 @@ export function absPeriodLabel(period: string): string {
  * once per period. The ABS gives no release time in the data, so the event is
  * dated the day Orion first saw the figure (`today`, Sydney).
  */
-export function absReleaseEvent(series: AbsSeries, observations: readonly AbsObservation[], today: PlainDate): ProviderEvent | null {
+export function absReleaseEvent(series: AbsSeries, observations: readonly AbsObservation[], today: PlainDate, readFrom: "abs" | "rba" = "abs"): ProviderEvent | null {
   const [latest, previous] = observations;
   if (!latest) return null;
   const shown = (o: AbsObservation) => o.value.toFixed(1);
@@ -67,7 +67,7 @@ export function absReleaseEvent(series: AbsSeries, observations: readonly AbsObs
     title: `${series.label} ${shown(latest)}${series.measure.startsWith("%") ? "" : " "}${series.measure}, ${absPeriodLabel(latest.period)}${previous ? ` (previous ${shown(previous)}${series.measure.startsWith("%") ? "%" : ""})` : ""}`,
     materiality: "notable",
     url: series.url,
-    details: { series: series.label, flow: series.flow, dimensions: series.dimensions, period: latest.period, value: latest.value.toString(), previousPeriod: previous?.period ?? null, previousValue: previous?.value.toString() ?? null, firstSeenOn: today },
+    details: { series: series.label, flow: series.flow, dimensions: series.dimensions, period: latest.period, value: latest.value.toString(), previousPeriod: previous?.period ?? null, previousValue: previous?.value.toString() ?? null, firstSeenOn: today, ...(readFrom === "rba" ? { readFrom: "Reserve Bank of Australia, statistical tables" } : {}) },
     securityIds: [],
   };
 }
@@ -80,6 +80,8 @@ export function absReleaseEvent(series: AbsSeries, observations: readonly AbsObs
 export function syncMacroReleasesHandler(deps: {
   fetchCashRate: () => Promise<ProviderResult<SeriesPoint[]>>;
   fetchAbs?: (series: AbsSeries) => Promise<ProviderResult<AbsObservation[]>>;
+  /** The same figures from the RBA's tables, asked only when the ABS fails (D-163). */
+  fetchRbaCopy?: (series: AbsSeries) => Promise<ProviderResult<AbsObservation[]>>;
   events: Pick<SharedEventsRepository, "record">;
   now?: () => Date;
 }): JobHandler {
@@ -108,7 +110,18 @@ export function syncMacroReleasesHandler(deps: {
           return { status: "stored", period: result.data[0]?.period ?? null, added };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
-          return { status: "failed", reason: error.kind, detail: error.message };
+          const failed = { status: "failed", reason: error.kind, detail: error.message };
+          if (!deps.fetchRbaCopy) return failed;
+          try {
+            const copy = await deps.fetchRbaCopy(series);
+            const event = absReleaseEvent(series, copy.data, today, "rba");
+            // The ABS's own id for the period, so the figure is stored once whichever is read first.
+            const added = event ? await deps.events.record(ABS_PROVIDER_ID, [event]) : 0;
+            return { status: "stored", period: copy.data[0]?.period ?? null, added, from: "rba", abs: error.kind };
+          } catch (second) {
+            if (!(second instanceof ProviderError)) throw second;
+            return { ...failed, rba: second.message };
+          }
         }
       });
     }

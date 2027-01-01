@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isCurrencyCode, SUPPORTED_CURRENCIES } from "@/core/finance";
+import { CONVERTIBLE_CURRENCIES } from "@/core/finance";
 
 /** Time zones offered first in the picker: Australia's, then the markets ollie follows. */
 export const SUGGESTED_TIME_ZONES = [
@@ -37,7 +37,7 @@ export function timeZoneOptions(): string[] {
   return [...suggested, ...all.filter((tz) => !suggested.includes(tz))];
 }
 
-export const currencyOptions: readonly string[] = SUPPORTED_CURRENCIES;
+export const currencyOptions: readonly string[] = CONVERTIBLE_CURRENCIES;
 
 /** Form input for the preferences section. Blank display name means "none". */
 export const PreferencesInput = z.object({
@@ -46,7 +46,7 @@ export const PreferencesInput = z.object({
     .trim()
     .max(80, "Use at most 80 characters for your name.")
     .transform((v) => (v === "" ? null : v)),
-  reportingCurrency: z.string().refine(isCurrencyCode, "Choose a currency from the list."),
+  reportingCurrency: z.string().refine((c) => currencyOptions.includes(c), "Choose a currency from the list."),
   timeZone: z.string().trim().refine(isTimeZone, "Choose a time zone from the list."),
 });
 

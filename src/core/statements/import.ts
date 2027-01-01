@@ -1,3 +1,4 @@
+import { LISTING_EXCHANGES } from "@/core/marketdata/exchanges";
 import type { CompanyStatementsRepository } from "@/core/db/repositories/company-statements";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { FinancialStatement } from "@/core/marketdata/types";
@@ -38,8 +39,6 @@ export interface StatementsImportResult extends CheckedStatementsFile {
   keptNewer: string[];
 }
 
-const CURRENCY = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD" } as const;
-
 /** Checks a file without storing anything. */
 export function checkStatementsFile(raw: string): CheckedStatementsFile {
   if (new TextEncoder().encode(raw).byteLength > MAX_STATEMENTS_FILE_BYTES) {
@@ -55,7 +54,7 @@ export async function importStatementsFile(deps: StatementsImportDeps, userId: s
   const { exchange, code, name } = checked.file.company;
   const security = await deps.securities.ensure(
     // Statements files do not say stock or ETF; new listings start as stock and can be corrected later.
-    { exchangeCode: exchange, ticker: code, name, type: "stock", currency: CURRENCY[exchange] },
+    { exchangeCode: exchange, ticker: code, name, type: "stock", currency: LISTING_EXCHANGES[exchange] },
     userId,
     `statements import ${fileName}`,
   );

@@ -9,7 +9,13 @@ import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { CORPORATE_ACTION_CALLS_PER_RUN } from "@/core/jobs/handlers/sync-corporate-actions";
 import { PRICE_CALLS_ON_SUNDAY } from "@/core/jobs/handlers/sync-prices";
 import { SYNC_PRICES_JOB, createJobRunner, eodhdSymbol, syncPricesHandler } from "@/core/jobs";
+import { plainDate } from "@/core/finance";
 import { EodhdProvider, TiingoProvider } from "@/core/marketdata";
+import { firstLooksRepository } from "@/core/db/repositories/first-looks";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
+import { cameDown, listingKey } from "@/core/research/first-looks";
+import { addUsLooks, laterCloses } from "@/core/research/first-looks-load";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Recorded EODHD response (BHP.AU, 1-12 Dec 2026, public market data); every
@@ -45,7 +51,7 @@ beforeEach(async () => {
   for (const t of ["WAT", "BRK.B", "HLD", "OLD"]) await lists.addItem({ watchlistId: list.id, securityId: ids.get(t)! });
 });
 
-function runner(callsPerRun?: number, tiingo?: { status: number }) {
+function runner(callsPerRun?: number, tiingo?: { status: number }, listUsLooks = () => addUsLooks(db, [ALICE])) {
   const store = providerResponsesRepository(db);
   const handler = syncPricesHandler({
     provider: () =>
@@ -72,6 +78,7 @@ function runner(callsPerRun?: number, tiingo?: { status: number }) {
             },
           })
         : null,
+    addUsLooks: listUsLooks,
   });
   const jobs = jobsRepository(db);
   return { jobs, run: createJobRunner({ repo: jobs, handlers: { [SYNC_PRICES_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + 1000) }) };
@@ -124,6 +131,122 @@ describe("sync-prices job", () => {
     expect(await order()).toEqual(["WAT", "HLD", "BRK.B"]);
     await client.query("update jobs set payload = $1 where payload->>'day' = $2", [{ day: day(8) }, day(2)]);
     expect(await order()).toEqual(["HLD", "WAT", "BRK.B"]);
+  });
+
+  it("spends leftover calls on ASX companies passed over, nearest to the price worth another look first (D-161)", async () => {
+    const add = async (ticker: string, below: string | null, more: { verdict?: string; on?: string } = {}) => {
+      await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, 'Test ' || $1, 'stock', currency from exchanges where code = 'ASX' on conflict do nothing`, [ticker]);
+      await client.query(
+        `insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, verdict, reason, look_again_below) values ($1, 'ASX', $2, 'Test', $3, 'AUD', '10', $3, $4, 'Made-up', $5)`,
+        [ALICE, ticker, more.on ?? "2026-12-01", more.verdict ?? "set_aside", below],
+      );
+    };
+    await add("FAR", "5");
+    await add("NEAR", "9");
+    await add("NOPR", null);
+    await add("FULL", "9.5", { verdict: "full_case" });
+    await add("LATER", "9.5", { on: "2026-11-01" });
+    await add("LATER", null, { on: "2026-12-02" });
+    await add("WAT", "9.9");
+
+    // Three followed companies take their calls first, so four calls leave one.
+    const t = runner(4);
+    const first = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toEqual(["/api/eod/HLD.AU", "/api/eod/BRK-B.US", "/api/eod/WAT.AU", "/api/eod/NEAR.AU"]);
+    expect((await t.jobs.get(first.job.id))?.result).toMatchObject({ fetched: 3, waiting: 0, looksRead: 1 });
+
+    // The one read lately goes behind the one never read.
+    const order = async () => (await pricesRepository(db).lookTargets("eodhd", plainDate("2026-12-14"), 9)).map((l) => l.ticker);
+    expect(await order()).toEqual(["FAR", "WAT", "NEAR"]);
+    // One taken back is not watched (D-174).
+    await client.query("update first_looks set withdrawn_at = now(), withdrawn_reason = 'Slip' where ticker = 'FAR'");
+    expect(await order()).toEqual(["WAT", "NEAR"]);
+    await client.query("update first_looks set withdrawn_at = null, withdrawn_reason = null where ticker = 'FAR'");
+
+    // With no call to spare, none is made for them.
+    calls = [];
+    const tight = runner(2);
+    await tight.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-15" } });
+    expect(await tight.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toHaveLength(2);
+    expect(calls.join()).not.toMatch(/FAR|NEAR/);
+
+    // A company on hold has a call of its own each day, ahead of the rest, once every two weeks (D-175).
+    await add("HELD", "8", { verdict: "on_hold" });
+    calls = [];
+    const full = runner(8);
+    await full.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-16" } });
+    expect(await full.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls[0]).toBe("/api/eod/HELD.AU");
+    expect(calls.filter((c) => c.includes("HELD"))).toHaveLength(1);
+    calls = [];
+    const next = runner(8);
+    await next.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-17" } });
+    expect(await next.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls[0]).not.toBe("/api/eod/HELD.AU");
+  });
+
+  it("reads passed-over companies abroad in turn, and stores a price only when it agrees with the one looked up (D-167)", async () => {
+    // Every company is served BHP's closes, 55.65 to 56.10, which are pence in London.
+    const look = async (exchange: string, ticker: string, currency: string, price: string, below: string, verdict = "on_hold") => {
+      const { rows } = await client.query<{ id: string }>(
+        `insert into securities (exchange_id, ticker, name, type, currency) select id, $2, 'Test ' || $2::text, 'stock', $3 from exchanges where code = $1 returning id`,
+        [exchange, ticker, currency],
+      );
+      ids.set(ticker, rows[0]!.id);
+      await client.query(
+        `insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, verdict, reason, look_again_below)
+         values ($1, $2, $3::text, 'Test ' || $3::text, '2026-12-02', $4, $5, '2026-12-02', $7, 'Made-up reason.', $6)`,
+        [ALICE, exchange, ticker, currency, price, below, verdict],
+      );
+    };
+    await look("LSE", "GOOD", "GBP", "0.58", "0.57");
+    await look("TSX", "WRONG", "CAD", "4.10", "3.00");
+    // Set aside, so it waits until those on hold have had their turn.
+    await look("STO", "ASIDE-B", "SEK", "56.00", "50.00", "set_aside");
+    await look("HKEX", "0001", "HKD", "56.00", "50.00");
+
+    const t = runner(8);
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-12" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls.slice(0, 2).sort()).toEqual(["/api/eod/GOOD.LSE", "/api/eod/WRONG.TO"]);
+    expect(calls.join()).not.toMatch(/0001|ASIDE/);
+    const results = ((await t.jobs.get(job.id))?.result as { results: Record<string, unknown> }).results;
+    expect(results["WRONG.TO"]).toMatchObject({ status: "failed", reason: "price_mismatch" });
+    const closes = await pricesRepository(db).latestCloses([ids.get("GOOD")!, ids.get("WRONG")!]);
+    expect(closes.get(ids.get("GOOD")!)).toMatchObject({ currency: "GBP" });
+    expect(closes.get(ids.get("GOOD")!)!.close.toString()).toBe("0.561");
+    expect(closes.has(ids.get("WRONG")!)).toBe(false);
+
+    // The fall to the look-again price is noticed.
+    const looks = await firstLooksRepository(db, ALICE).all();
+    const later = await laterCloses(db, looks);
+    expect(looks.filter((l) => cameDown(l, later.get(listingKey(l)))).map((l) => l.ticker)).toEqual(["GOOD"]);
+
+    // Neither is asked for again within two weeks, refused or not.
+    const again = (day: string) => pricesRepository(db).lookTargets("eodhd", plainDate(day), 9, { exchanges: ["LSE", "TSX", "STO"], everyDays: 14 }).then((x) => x.map((l) => l.ticker));
+    expect(await again("2026-12-15")).toEqual(["ASIDE-B"]);
+    const dueAgain = await again("2026-12-26");
+    expect(dueAgain.slice(0, 2).sort()).toEqual(["GOOD", "WRONG"]);
+    expect(dueAgain[2]).toBe("ASIDE-B");
+  });
+
+  it("spends no call on a researched company abroad before someone looked up its price", async () => {
+    const added = await client.query<{ id: string }>(
+      `insert into securities (exchange_id, ticker, name, type, currency) select id, 'NOREF', 'Test NOREF', 'stock', currency from exchanges where code = 'LSE' returning id`,
+    );
+    await client.query("insert into research_reports (user_id, security_id) values ($1, $2)", [ALICE, added.rows[0]!.id]);
+    const t = runner();
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
+    await t.run.runOnce();
+    expect(calls.join()).not.toContain("NOREF");
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ unchecked: ["LSE:NOREF"], waiting: 0 });
+    await valuationDraftsRepository(db, ALICE).create({ securityId: added.rows[0]!.id, inputs: { ...exampleValuationInputs, currency: "GBP", price: "0.60", priceDate: "2026-12-04" }, notes: null, source: "test" });
+    await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-12" } });
+    await t.run.runOnce();
+    expect(calls).toContain("/api/eod/NOREF.LSE");
+    expect((await pricesRepository(db).latestCloses([added.rows[0]!.id])).get(added.rows[0]!.id)!.close.toString()).toBe("0.561");
   });
 
   it("stops asking for a company a month after it was taken over", async () => {
@@ -215,6 +338,48 @@ describe("price sync helpers", () => {
     expect(eodhdSymbol({ symbol: null, ticker: "BHP", exchangeCode: "ASX" })).toBe("BHP.AU");
     expect(eodhdSymbol({ symbol: null, ticker: "BRK.B", exchangeCode: "NYSE" })).toBe("BRK-B.US");
     expect(eodhdSymbol({ symbol: "XYZ.AU", ticker: "ABC", exchangeCode: "ASX" })).toBe("XYZ.AU");
-    expect(eodhdSymbol({ symbol: null, ticker: "VOD", exchangeCode: "LSE" })).toBeNull();
+    expect(eodhdSymbol({ symbol: null, ticker: "BP.", exchangeCode: "LSE" })).toBe("BP.LSE");
+    expect(eodhdSymbol({ symbol: null, ticker: "REI.UN", exchangeCode: "TSX" })).toBe("REI-UN.TO");
+    expect(eodhdSymbol({ symbol: null, ticker: "7203", exchangeCode: "TSE" })).toBeNull();
+  });
+
+  it("still reads the morning's prices when a US company on hold cannot be listed, and says so (D-170)", async () => {
+    const t = runner(undefined, { status: 200 }, () => Promise.reject(new Error("made-up failure")));
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toContain("/api/eod/HLD.AU");
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ usLooksError: expect.stringContaining("could not be listed") });
+  });
+
+  it("reads US companies on hold with the US source's spare calls, and never with the first source's (D-170)", async () => {
+    const look = (ticker: string, verdict: string) =>
+      client.query(
+        `insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, verdict, reason, look_again_below)
+         values ($1, 'NASDAQ', $2::text, 'Test ' || $2::text, '2026-12-02', 'USD', '15', '2026-12-02', $3, 'Made-up reason.', '12')`,
+        [ALICE, ticker, verdict],
+      );
+    await look("HOLD", "on_hold");
+    await look("ASIDE", "set_aside");
+    // Without the US source nothing is listed or read.
+    const without = runner();
+    await without.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
+    await without.run.runOnce();
+    expect((await client.query("select 1 from securities where ticker in ('HOLD', 'ASIDE')")).rows).toEqual([]);
+    calls = [];
+    const refused = runner(undefined, { status: 401 });
+    await refused.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-12" } });
+    await refused.run.runOnce();
+    expect(calls.join()).not.toMatch(/HOLD|ASIDE/);
+    calls = [];
+    const t = runner(undefined, { status: 200 });
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
+    await t.run.runOnce();
+    expect(calls).toContain("/tiingo/daily/HOLD/prices");
+    expect(calls.join()).not.toContain("ASIDE");
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ looksRead: 1 });
+    // The close is noticed as at or under the look-again price of 12.
+    const looks = await firstLooksRepository(db, ALICE).all();
+    const later = await laterCloses(db, looks);
+    expect(looks.filter((l) => cameDown(l, later.get(listingKey(l)))).map((l) => l.ticker)).toEqual(["HOLD"]);
   });
 });

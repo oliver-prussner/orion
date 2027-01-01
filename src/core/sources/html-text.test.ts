@@ -33,6 +33,7 @@ describe("htmlText", () => {
   });
 
   it("reads character codes and leaves unknown ones alone", () => {
+    expect(decodeEntities("Bagsv&aelig;rd, &Aring;rhus, Malm&ouml;, Z&uuml;rich, &Eacute;lys&eacute;e, S&atilde;o, &Scaron;koda, Gro&szlig;")).toBe("Bagsværd, Århus, Malmö, Zürich, Élysée, São, Škoda, Groß");
     expect(decodeEntities("A&#36;5 &#x2013; &euro;3 &bogus; &#0;&#xD800;")).toBe("A$5 – €3 &bogus;   ");
   });
 });

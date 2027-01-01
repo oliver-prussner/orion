@@ -1,26 +1,26 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { plainDate, toDecimal } from "@/core/finance";
+import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { listingKey, type FirstLook } from "@/core/research/first-looks";
 import * as schema from "../schema";
 import { auditLog, firstLooks } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-/** Postgres: the table does not exist. */
-const UNDEFINED_TABLE = "42P01";
+/** Postgres: the table, or a column of it, does not exist. */
+const NOT_MIGRATED: readonly unknown[] = ["42P01", "42703"];
 
 const same = (a: FirstLook, b: FirstLook) => listingKey(a) === listingKey(b) && a.lookedOn === b.lookedOn && a.verdict === b.verdict && a.price.equals(b.price) && (a.values?.base.toString() ?? "") === (b.values?.base.toString() ?? "");
 
-/** Claude's first looks at companies (D-155). Rows are only ever added. Every query filters by `userId`. */
+/** Claude's first looks at companies (D-155). Rows are only added, or marked withdrawn when saved by mistake (D-174). Every query filters by `userId`. */
 export function firstLooksRepository(db: Database, userId: string) {
-  /** Newest first. Empty while this database has no such table: a screen can go live before migration 0077 is run on it. */
+  /** Newest first. Empty while this database has no such table or column: a screen can go live before migrations 0077 and 0080 are run on it. */
   const all = async (listing?: { exchangeCode: string; ticker: string }): Promise<FirstLook[]> => {
     try {
       const rows = await db
         .select()
         .from(firstLooks)
-        .where(and(eq(firstLooks.userId, userId), ...(listing ? [eq(firstLooks.exchangeCode, listing.exchangeCode), eq(firstLooks.ticker, listing.ticker)] : [])))
+        .where(and(eq(firstLooks.userId, userId), isNull(firstLooks.withdrawnAt), ...(listing ? [eq(firstLooks.exchangeCode, listing.exchangeCode), eq(firstLooks.ticker, listing.ticker)] : [])))
         .orderBy(desc(firstLooks.lookedOn), desc(firstLooks.createdAt), desc(firstLooks.id));
       return rows.map((r) => ({
         exchangeCode: r.exchangeCode,
@@ -37,7 +37,7 @@ export function firstLooksRepository(db: Database, userId: string) {
         lookAgainWhen: r.lookAgainWhen,
       }));
     } catch (error) {
-      if (error instanceof Error && [error, error.cause].some((e) => (e as { code?: unknown } | undefined)?.code === UNDEFINED_TABLE)) return [];
+      if (error instanceof Error && [error, error.cause].some((e) => NOT_MIGRATED.includes((e as { code?: unknown } | undefined)?.code))) return [];
       throw error;
     }
   };
@@ -78,6 +78,23 @@ export function firstLooksRepository(db: Database, userId: string) {
         });
       }
       return { added: fresh.length, known: looks.length - fresh.length };
+    },
+
+    /** Marks one look as saved by mistake. Says how many fit instead when that is not one. */
+    async withdraw(which: { exchangeCode: string; ticker: string; lookedOn: PlainDate; price: Decimal; base?: Decimal }, reason: string, now: Date, context: string): Promise<{ withdrawn: boolean; fitting: number }> {
+      return db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(firstLooks)
+          .where(and(eq(firstLooks.userId, userId), isNull(firstLooks.withdrawnAt), eq(firstLooks.exchangeCode, which.exchangeCode), eq(firstLooks.ticker, which.ticker), eq(firstLooks.lookedOn, which.lookedOn), eq(firstLooks.price, which.price.toString())))
+          .for("update");
+        const fitting = rows.filter((r) => which.base === undefined || (r.base !== null && toDecimal(r.base).equals(which.base)));
+        const [row] = fitting;
+        if (!row || fitting.length > 1) return { withdrawn: false, fitting: fitting.length };
+        await tx.update(firstLooks).set({ withdrawnAt: now, withdrawnReason: reason }).where(and(eq(firstLooks.id, row.id), eq(firstLooks.userId, userId)));
+        await tx.insert(auditLog).values({ userId, actor: "system", action: "update", entityType: "first_looks", entityId: row.id, before: { look: `${which.exchangeCode}:${which.ticker} ${row.lookedOn}`, price: row.price, base: row.base, verdict: row.verdict }, after: { withdrawn: true, reason }, context });
+        return { withdrawn: true, fitting: 1 };
+      });
     },
   };
 }
