@@ -392,6 +392,28 @@ async function main(): Promise<void> {
         if (!view.lastTwelveMonths) add(`${kind}: no twelve months`);
         for (const part of [view.balance, view.lastTwelveMonths ?? {}]) for (const [k, v] of Object.entries(part)) if (v === null || v === true) add(`${kind}: ${k}${v === true ? " (mark)" : " null"}`);
       }
+      // Which tags those companies do use, so the commonest can be added.
+      const tagsOf = { capitalSpending: /^Payments\w*(Acquire|Develop|Capital|Propert|Equipment|Software|Oil|Explor)/, debt: /Debt|Notes(Payable|AndLoans)|Loans?Payable|LineOfCredit|Borrowing|CommercialPaper/, interest: /^Interest/, depreciation: /Depreciation|Amortization/, cashFromOperations: /^NetCash/, sales: /Revenue|Sales/ } as const;
+      const used: Record<string, Record<string, number>> = {};
+      const noYear: Record<string, number> = {};
+      for (const [i, sheet] of sheets.entries()) {
+        if ("problem" in sheet) continue;
+        const view = factSheetView(sheet);
+        const gaps = [...Object.entries(view.lastTwelveMonths ?? {}), ...Object.entries(view.balance)].filter(([k, v]) => v === null && k in tagsOf).map(([k]) => k as keyof typeof tagsOf);
+        if (gaps.length === 0 && view.lastTwelveMonths) continue;
+        const raw = JSON.parse((await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(sample[i]![0]).padStart(10, "0")}.json`, { "User-Agent": userAgent })).text) as { facts: Record<string, Record<string, { units: Record<string, { start?: string; end: string; form: string; val: number }[]> }>> };
+        const gaap = raw.facts["us-gaap"] ?? raw.facts["ifrs-full"] ?? {};
+        if (!view.lastTwelveMonths) {
+          const spans = Object.values(gaap).flatMap(({ units }) => Object.values(units).flat()).filter((f) => f.start).map((f) => ({ f, days: (Date.parse(f.end) - Date.parse(f.start!)) / 86_400_000 }));
+          const why = spans.length === 0 ? "no flows" : spans.some((x) => x.days > 349 && x.days < 381 && /^10-K$|^20-F$/.test(x.f.form)) ? "has a year, pieces do not fit" : spans.some((x) => x.days > 349) ? `a year only in ${[...new Set(spans.filter((x) => x.days > 349).map((x) => x.f.form))].join("/")}` : "under a year of accounts";
+          noYear[why] = (noYear[why] ?? 0) + 1;
+        }
+        for (const gap of view.lastTwelveMonths ? gaps : []) {
+          const newest = Object.entries(gaap).filter(([tag, { units }]) => tagsOf[gap].test(tag) && Object.values(units).flat().some((f) => f.end >= sheet.facts.years[0]!.end && f.val !== 0)).map(([tag]) => tag);
+          for (const tag of newest.length > 0 ? newest : ["(none)"]) { const t = (used[gap] ??= {}); t[tag] = (t[tag] ?? 0) + 1; }
+        }
+      }
+      log({ provider: "sec-edgar", noYear, used: Object.fromEntries(Object.entries(used).map(([k, t]) => [k, Object.entries(t).sort(([, a], [, b]) => b - a).slice(0, 22)])) });
       log({ provider: "sec-edgar", sample: sample.length, counts: Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) });
       results.push(true);
       break;
