@@ -1298,7 +1298,7 @@ const listClaimsToCheck = defineTool({
   name: "list_claims_to_check",
   title: "Claims waiting to be checked against their sources",
   description:
-    "The claims of one research version that cite a source and that neither ollie nor an earlier check has dealt with: each with its id, text, the quoted excerpt and page, and the source (title, publisher, URL, dates). Read each source yourself and report what it says with save_claim_checks. Give a security for its latest published version (or latest draft), a versionId, or a bearCaseId for a bear case. With none of these: every research version and bear case in use that still has unchecked claims, drafts included, so nothing stays unchecked.",
+    `The claims of one research version that cite a source and that neither ollie nor an earlier check has dealt with: each with its id, text, the quoted excerpt and page, and the source (title, publisher, URL, dates). Read each source yourself and report what it says with save_claim_checks. Give a security for its latest published version (or latest draft), a versionId, or a bearCaseId for a bear case. At most ${MAX_CLAIMS_PER_CALL} claims come at a time: "more" says how many are left. With none of these: every research version and bear case in use that still has unchecked claims, drafts included, so nothing stays unchecked.`,
   input: z.object({ security: SecurityRef.optional(), versionId: z.uuid().optional(), bearCaseId: z.uuid().optional() }),
   readOnly: true,
   async run(ctx, { security, versionId, bearCaseId }) {
@@ -1313,6 +1313,7 @@ const listClaimsToCheck = defineTool({
       ...home.id,
       claimsWithSources: all.length,
       waiting: waiting.length,
+      ...(waiting.length > MAX_CLAIMS_PER_CALL ? { more: `${waiting.length - MAX_CLAIMS_PER_CALL} more claims wait after these ${MAX_CLAIMS_PER_CALL}. Save your verdicts on these, then call this again for the rest.` } : {}),
       claims: waiting.slice(0, MAX_CLAIMS_PER_CALL).map((c) => ({
         claimId: c.id,
         ref: c.ref,

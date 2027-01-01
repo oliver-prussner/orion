@@ -129,6 +129,17 @@ const isLater = (f: SecInstanceFact) => f.members.includes("SubsequentEventMembe
 /** How a figure is measured, or another way of cutting the same total. */
 const NOISE = /^(FairValue|EstimateOfFairValue|CarryingReportedAmount|MeasurementInput|Minimum|Maximum|Parent(Company)?Member|TrdArr)/;
 
+/** What a loan was when made. A bank line with nothing drawn on it can still be drawn, so its terms are not among these. */
+const FIRST_TERMS = /^(DebtInstrumentFaceAmount|DebtInstrumentInterestRate(Stated|Effective)Percentage)$/;
+const loanOf = (f: SecInstanceFact) => f.members.toSorted().join();
+
+/** Loans the report gives with nothing left owing: its tables go on naming a repaid note for the year before's sake. */
+function repaidLoans(facts: readonly SecInstanceFact[], balanceDay: PlainDate): ReadonlySet<string> {
+  const amounts = facts.filter((f) => f.to === balanceDay && f.from === null && f.members.length > 0 && isUnit(f, MONEY) && LOAN.test(f.concept));
+  const owing = new Set(amounts.filter((f) => !f.value.isZero()).map(loanOf));
+  return new Set(amounts.map(loanOf).filter((l) => !owing.has(l)));
+}
+
 export interface CapitalFigures {
   readonly groups: Readonly<Record<CapitalGroup, readonly CapitalLine[]>>;
   /** What the report says happened after its balance day. */
@@ -140,8 +151,10 @@ const MOST_LINES = 14;
 /** The lines of one report at its balance day. Zero figures say a thing is gone and are left out. */
 export function capitalFigures(facts: readonly SecInstanceFact[], balanceDay: PlainDate): CapitalFigures {
   const groups = Object.fromEntries(CAPITAL_GROUPS.map((g) => [g, [] as SecInstanceFact[]])) as Record<CapitalGroup, SecInstanceFact[]>;
+  const repaid = repaidLoans(facts, balanceDay);
   for (const f of facts) {
     if (f.to !== balanceDay || f.value.isZero() || isLater(f) || f.members.some((m) => NOISE.test(m))) continue;
+    if (FIRST_TERMS.test(f.concept) && repaid.has(loanOf(f))) continue;
     const group = capitalGroup(f);
     if (group) groups[group].push(f);
   }
