@@ -52,7 +52,8 @@ export const FILED_SITUATIONS = {
   unit_closed: { what: "A plan to close or shrink part of the business (8-K item 2.05)", searches: [{ words: '"Item 2.05"', forms: ["8-K"] }], items: ["2.05"] },
   new_listing: {
     what: "A company's first sale of shares to the public, from its final prospectus (424B4), without blank-cheque companies",
-    searches: [{ words: '"no public market for our" "initial public offering"', forms: ["424B4"] }, { words: '"no public market for the" "initial public offering"', forms: ["424B4"] }],
+    // Named by kind of share: a listed company that sells warrants says there is no public market for those.
+    searches: ["common stock", "class A common stock", "ordinary shares", "class A ordinary shares", "ADSs", "common shares", "shares"].map((kind) => ({ words: `"no public market for our ${kind}" "initial public offering"`, forms: ["424B4"] })),
     unlisted: true,
     notFunds: true,
   },
