@@ -12,13 +12,22 @@ export interface HttpOptions {
 /** The body as text. */
 export async function fetchProviderText(provider: ProviderId, url: string, request: string, options: HttpOptions = {}): Promise<{ contentType: string; body: string }> {
   const response = await get(provider, url, request, options);
-  return { contentType: response.headers.get("content-type") ?? "", body: await response.text() };
+  return { contentType: response.headers.get("content-type") ?? "", body: await bodyOf(provider, request, () => response.text()) };
 }
 
 /** The body as bytes, for a zip. */
 export async function fetchProviderBytes(provider: ProviderId, url: string, request: string, options: HttpOptions = {}): Promise<{ contentType: string; body: Buffer }> {
   const response = await get(provider, url, request, options);
-  return { contentType: response.headers.get("content-type") ?? "", body: Buffer.from(await response.arrayBuffer()) };
+  return { contentType: response.headers.get("content-type") ?? "", body: Buffer.from(await bodyOf(provider, request, () => response.arrayBuffer())) };
+}
+
+/** A connection can also drop halfway through the body: the same failure as one that never opened. */
+async function bodyOf<T>(provider: ProviderId, request: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    throw new ProviderError(provider, "unavailable", `answer cut short: ${request}`, { cause: error });
+  }
 }
 
 /**
