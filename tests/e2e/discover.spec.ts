@@ -129,12 +129,18 @@ test("Discover lists the companies Claude looked at, and says so on one Orion fo
   await page.goto("/research/discover");
   await expect(page.getByRole("list", { name: "Found by Orion" }).getByRole("listitem").filter({ hasText: name })).toContainText("and set it aside");
   await page.getByRole("navigation", { name: "Discover" }).getByRole("link", { name: "Looked at" }).click();
+  // The tab bar scrolls sideways here, but its links are the keyboard stops, not the bar.
+  await expect(page.getByRole("group", { name: /scrolls sideways/ })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Find a company" }).fill(name);
   await page.getByRole("button", { name: "Find" }).click();
   const row = page.getByRole("list", { name: "Set aside" }).getByRole("listitem");
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Rough value US$4.00 to US$15.00, middle US$9.00: 10% below its price of US$10.00");
-  await expect(row).toContainText("Look again: at US$6.50 or less.");
+  // 9 / 10 - 1 = -10%; a search with one answer shows it opened.
+  await expect(row).toContainText("\u221210%");
+  await expect(row).toContainText(/Goes badly\s*US\$4\.00\s*As expected\s*US\$9\.00\s*Goes well\s*US\$15\.00/);
+  await expect(row).toContainText("Its price was US$10.00 on");
+  await expect(row.getByText("Made up: sales are flat.")).toBeVisible();
+  await expect(row).toContainText("Look again at US$6.50 or less.");
   // SEC's late close comes in at the price worth another look (D-156).
   const later = postgres(process.env.DATABASE_URL!, { max: 1 });
   await later`insert into universe_companies (provider, cik, name, ticker, exchange, retrieved_at, close, close_on) values ('sec-edgar', ${`97${suffix}`}, ${name}, ${`F7${suffix}`}, 'NYSE', now(), 6.4, current_date - 1)`;

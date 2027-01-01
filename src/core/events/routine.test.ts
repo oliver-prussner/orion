@@ -66,8 +66,30 @@ describe("isPaperwork", () => {
   });
 });
 
+describe("a notice Orion could not read", () => {
+  it("says so without the reason", () => {
+    expect(readableTitle({ title: "Substantial holder notice not read: a field of the form is missing", details: {} })).toBe("Substantial holder notice, which Orion could not read");
+  });
+});
+
+describe("short positions", () => {
+  it("are said in a sentence", () => {
+    const say = (title: string) => readableTitle({ title, details: {} });
+    expect(say("Short position 14.61% of shares")).toBe("14.6% of its shares are sold short");
+    expect(say("Short position 0.04% of shares")).toBe("0.04% of its shares are sold short");
+    expect(say("Short position up to 6.10% of shares (from 4.90%)")).toBe("Shares sold short rose to 6.1% of all its shares, from 4.9%");
+    expect(say("Short position down to 0.90% of shares (from 2.10%)")).toBe("Shares sold short fell to 0.9% of all its shares, from 2.1%");
+  });
+});
+
 describe("withoutRepeats", () => {
   const ids = (events: ReturnType<typeof event>[]) => withoutRepeats(events).map((e) => e.id);
+
+  it("leaves out a stored US filing that names someone else", () => {
+    const mention = (id: string, quote: string) => ({ ...event(id, `Example Inc. names MUM in a US filing: "${quote}"`, "sec-mentions"), securities: [{ ...sec, name: "MUM LIMITED" }], details: { record: "filing_mention", quote } });
+    expect(ids([mention("law", "the Mining Use Mandate (“MUM”), which"), mention("nyse", "joins from Mums (NYSE: MUM), where"), mention("real", "rivals include MUM Limited and others")])).toEqual(["real"]);
+    expect(readableTitle({ title: 'A names MUM in a US filing: "IL-1&beta;"', details: { record: "filing_mention" } })).toBe('A names MUM in a US filing: "IL-1β"');
+  });
 
   it("puts a new warning in a report first", () => {
     const say = (title: string) => readableTitle({ title, details: { form: "10-Q" } });

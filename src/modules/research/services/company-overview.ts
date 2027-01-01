@@ -1,3 +1,4 @@
+import { withoutClaimMarks } from "@/core/research/factor-words";
 import { priceChange, priceStanding, type Decimal, type PriceCases, type PriceStanding } from "@/core/finance";
 
 /** The words on a company's Overview. Pure. */
@@ -29,6 +30,6 @@ export function priceWords(price: Decimal, cases: PriceCases, buyBelow: Decimal 
 
 /** The opening sentences of a research summary, without its [C1] claim markers. */
 export function opening(text: string, sentences = 2): string {
-  const plain = text.replace(/\s*\[C\d{1,4}\]/g, "").replace(/\s+/g, " ").trim();
+  const plain = withoutClaimMarks(text).replace(/\s+/g, " ").trim();
   return plain.split(/(?<=[.!?])\s+(?=[A-Z])/).slice(0, sentences).join(" ");
 }

@@ -34,6 +34,20 @@ describe("mentionIn", () => {
   });
 });
 
+describe("a name of a few capitals", () => {
+  it("counts only with its legal ending or its ASX code", () => {
+    expect(mentionIn("the Quokka Safety Law (“QSL”), which applies", "QSL")).toBeNull();
+    expect(mentionIn("joins from Quality Shoes (NYSE: QSL), where", "QSL")).toBeNull();
+    expect(mentionIn("we must comply with the QSL in China", "QSL")).toBeNull();
+    expect(mentionIn("rivals include QSL Limited, or QSL, and others", "QSL")).toBe("rivals include QSL Limited, or QSL, and others");
+    expect(mentionIn("our partner (ASX: QSL) said", "QSL")).toBe("our partner (ASX: QSL) said");
+  });
+  it("passes over another exchange's code for a longer name too", () => {
+    expect(mentionIn("joins from Quality Hosts (NASDAQ: NEXTQK), where", "NEXTQK")).toBeNull();
+    expect(mentionIn("we host with NEXTQK in Perth", "NEXTQK")).not.toBeNull();
+  });
+});
+
 describe("whose filing it is", () => {
   it("knows the company's own filings by name or US ticker", () => {
     const company = { name: "Quokka Industries Ltd", ticker: "QKA", us: false };

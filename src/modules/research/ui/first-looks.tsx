@@ -2,18 +2,23 @@ import Link from "next/link";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import type { getDb } from "@/core/db/server";
-import type { Decimal, PlainDate } from "@/core/finance";
+import { priceText, signedPercent, type Decimal, type PlainDate } from "@/core/finance";
 import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, listingKey, newestLooks, type FirstLook, type FirstLookVerdict, type LaterClose } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
 import { companyHref } from "@/lib/company-links";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
-import { Empty, Section, SmallPrint } from "@/lib/ui/kit";
+import { Folded } from "@/lib/ui/folded";
+import { Empty, Section, SmallPrint, Unfolds } from "@/lib/ui/kit";
 import { searchKeys } from "@/lib/ui/code-keys";
 import { FIELD, QUIET_BUTTON } from "./field";
 
 type Database = ReturnType<typeof getDb>;
 /** Rows shown under one heading; the search box finds the rest. */
 const ROWS = 40;
+/** Rows before the rest fold away. */
+const SHOWN = 5;
+/** A search with this many answers or fewer shows them opened. */
+const OPEN_UP_TO = 2;
 
 const GROUPS: Readonly<Record<FirstLookVerdict | "again", { title: string; about: string }>> = {
   again: { title: "Down to the price to look again", about: "Passed over before, and the price has since come down to the one Claude named. Claude looks at these again first." },
@@ -22,9 +27,8 @@ const GROUPS: Readonly<Record<FirstLookVerdict | "again", { title: string; about
   set_aside: { title: "Set aside", about: "Not worth more work now." },
 };
 
-const SIGN: Readonly<Record<string, string>> = { AUD: "A$", USD: "US$" };
 /** Cents, or tenths of a cent for a share under a dollar that has them. */
-const money = (v: Decimal, currency: string) => `${SIGN[currency] ?? `${currency} `}${v.toFixed(v.lessThan(1) && v.decimalPlaces() > 2 ? 3 : 2)}`;
+const money = (v: Decimal, currency: string) => priceText(v, currency, v.lessThan(1) && v.decimalPlaces() > 2 ? 3 : 2);
 
 /** "Rough value US$1.00 to US$4.00, middle US$3.00: 20% above its price of US$2.50 on 28 Dec." */
 export function lookValueLine(look: FirstLook, today: PlainDate): string {
@@ -41,8 +45,10 @@ export const cameDownLine = (later: LaterClose, currency: string, today: PlainDa
 
 /** When it is worth another look, in one sentence; null when nothing was said. */
 export function lookAgainLine(look: FirstLook): string | null {
-  const parts = [look.lookAgainBelow && `at ${money(look.lookAgainBelow, look.currency)} or less`, look.lookAgainWhen].filter(Boolean);
-  return parts.length ? `Look again: ${parts.join(", or ")}.`.replace(/\.\.$/, ".") : null;
+  const at = look.lookAgainBelow && `at ${money(look.lookAgainBelow, look.currency)} or less`;
+  // Claude writes the event as a phrase or a whole sentence, with a capital: a colon suits both.
+  const on = look.lookAgainWhen && `on this news: ${look.lookAgainWhen.replace(/\.$/, "")}`;
+  return at || on ? `Look again ${[at, on].filter(Boolean).join(", or ")}.` : null;
 }
 
 /** Why a company Orion found is not being researched. */
@@ -58,6 +64,51 @@ export function PassedOver({ look, today }: { look: FirstLook; today: PlainDate 
         {lookValueLine(look, today)} {again && datesInWords(again, today)}
       </p>
     </div>
+  );
+}
+
+/** One company in a line, which opens to its three values, the reason and when to look again. */
+function Look({ look: l, securityId, today, later, open }: { look: FirstLook; securityId: string | undefined; today: PlainDate; later: LaterClose | undefined; open: boolean }) {
+  const gap = gapToPrice(l);
+  const again = lookAgainLine(l);
+  return (
+    <li>
+      <details className="group/topic" open={open}>
+        <summary className="flex min-h-11 items-center gap-3 py-3 text-[0.9375rem] leading-snug">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{l.companyName}</span>
+            <span className="mt-0.5 block text-[0.84375rem] text-muted">
+              {listingKey(l)}, {later ? `came down to ${money(later.close, l.currency)}` : shortDate(l.lookedOn, today)}
+            </span>
+          </span>
+          <span className="shrink-0 text-right">{gap ? <span className="figure font-semibold">{signedPercent(gap, 0)}</span> : <span className="text-[0.84375rem] text-muted">Not valued</span>}</span>
+          <Unfolds />
+        </summary>
+        <div className="flex flex-col gap-3 pb-4 text-[0.9375rem] leading-snug">
+          {l.values && (
+            <dl className="grid grid-cols-3 gap-3">
+              {([["Goes badly", l.values.bear], ["As expected", l.values.base], ["Goes well", l.values.bull]] as const).map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-[0.84375rem] text-muted">{label}</dt>
+                  <dd className="figure font-semibold">{money(value, l.currency)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <p className="text-muted">
+            Its price was {money(l.price, l.currency)} on {shortDate(l.priceDate, today)}.
+          </p>
+          {later && <p className="font-semibold">{cameDownLine(later, l.currency, today)}</p>}
+          <p>{datesInWords(l.reason, today)}</p>
+          {again && <p className="text-muted">{datesInWords(again, today)}</p>}
+          {securityId && (
+            <Link href={companyHref(securityId)} className="-mb-2 inline-flex min-h-11 items-center font-semibold text-accent">
+              Open {l.companyName}
+            </Link>
+          )}
+        </div>
+      </details>
+    </li>
   );
 }
 
@@ -85,7 +136,7 @@ export async function FirstLooks({ db, userId, today, query }: { db: Database; u
     <div className="flex flex-col gap-6">
       <div>
         <p className="text-[0.9375rem] text-muted">
-          Claude has valued {all.length === 1 ? "1 company" : `${all.length} companies`} roughly while looking for big gaps between price and value. These are quick estimates by Claude, not advice, and the prices are from the day of the look.
+          Claude has valued {all.length === 1 ? "1 company" : `${all.length} companies`} roughly while looking for big gaps between price and value. These are quick estimates by Claude, not advice. Each percentage is how far its middle value was above or below the price that day.
         </p>
         <form role="search" className="mt-3 flex gap-2">
           <input type="hidden" name="show" value="looks" />
@@ -100,30 +151,7 @@ export async function FirstLooks({ db, userId, today, query }: { db: Database; u
       {groups.map(({ verdict, count, shown: rows }) => (
         <Section key={verdict} title={`${GROUPS[verdict].title} (${count})`}>
           <p className="mb-3 text-[0.9375rem] text-muted">{GROUPS[verdict].about}</p>
-          <ul aria-label={GROUPS[verdict].title} className="card divide-y divide-border px-4">
-            {rows.map((l) => {
-              const id = held.get(listingKey(l));
-              const again = lookAgainLine(l);
-              return (
-                <li key={listingKey(l)} className="py-3.5 text-[0.9375rem] leading-snug">
-                  {id ? (
-                    <Link href={companyHref(id)} className="block font-semibold text-accent">
-                      {l.companyName}
-                    </Link>
-                  ) : (
-                    <span className="block font-semibold">{l.companyName}</span>
-                  )}
-                  <span className="mt-0.5 block text-[0.84375rem] text-muted">
-                    {listingKey(l)}, looked at {shortDate(l.lookedOn, today)}
-                  </span>
-                  <p className="mt-1.5 tabular-nums">{lookValueLine(l, today)}</p>
-                  {verdict === "again" && <p className="mt-1.5 font-semibold">{cameDownLine(closes.get(listingKey(l))!, l.currency, today)}</p>}
-                  <p className="mt-1.5">{datesInWords(l.reason, today)}</p>
-                  {again && <p className="mt-1.5 text-muted">{datesInWords(again, today)}</p>}
-                </li>
-              );
-            })}
-          </ul>
+          <Folded label={GROUPS[verdict].title} shown={SHOWN} items={rows.map((l) => <Look key={listingKey(l)} look={l} securityId={held.get(listingKey(l))} today={today} later={verdict === "again" ? closes.get(listingKey(l)) : undefined} open={wanted !== "" && matches.length <= OPEN_UP_TO} />)} />
           {count > rows.length && (
             <p className="mt-3 text-[0.9375rem] text-muted">
               Showing the {rows.length} with the widest gap. Find any other by its code or name above.
