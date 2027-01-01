@@ -298,6 +298,16 @@ async function main(): Promise<void> {
       const { InMemoryRawResponseStore } = await import("../../src/core/marketdata/index.ts");
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const r = await loadAsxShareChanges({ store: new InMemoryRawResponseStore() }, plainDate(isoDate(today)));
+      // A day whose layout Orion cannot read is passed over in silence by the tool, so count how common that is.
+      const { fetchAsicShortPositions } = await import("../../src/core/marketdata/index.ts");
+      const unread: Record<string, string> = {};
+      for (let back = 5; back <= 400; back += 9) {
+        const day = new Date(today.getTime() - back * 86_400_000);
+        if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+        await fetchAsicShortPositions({ store: new InMemoryRawResponseStore() }, plainDate(isoDate(day))).catch((e: unknown) => (unread[isoDate(day)] = e instanceof Error ? e.message.slice(0, 200) : String(e)));
+      }
+      await fetchAsicShortPositions({ store: new InMemoryRawResponseStore() }, plainDate("2026-09-30")).catch((e: unknown) => (unread["2026-09-30"] = String(e).slice(0, 300)));
+      log({ provider: "asic-short-selling", unread });
       const edges = [-0.1, -0.05, -0.03, -0.02, -0.01, 0.01, 0.03, 0.1, 0.25, 0.5, 1, 3];
       const bands: Record<string, number> = {};
       for (const c of r?.changes ?? []) {
