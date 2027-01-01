@@ -23,6 +23,11 @@ describe("parseAsicShortPositions", () => {
     expect(rows[1]!.reportedShort.toString()).toBe("78614524");
   });
 
+  it("reads a percentage that ends in a point, and passes over a product with none in issue", () => {
+    const rows = parseAsicShortPositions({ body: [...CSV.split("\r\n").slice(0, 2), "ALPHA BOND 15-SEP-36,ALPHQ,100,100,100.", "ALPHA NOTES,ALPPM,10,0,-"].join("\r\n") });
+    expect(rows.map((r) => [r.code, r.percent.toString()])).toEqual([["AAA", "0.03453257"], ["ALPHQ", "100"]]);
+  });
+
   it("rejects a changed header or a bad value", () => {
     expect(() => parseAsicShortPositions({ body: "Code,Short\nAAA,1" })).toThrow(ProviderError);
     expect(() => parseAsicShortPositions({ body: CSV.replace("12.9213493", "n/a") })).toThrow(/bad percentage/);

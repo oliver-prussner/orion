@@ -23,6 +23,7 @@
  *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
  *   wording    How much US annual and quarterly reports change from a year earlier, on a spread of listed
  *              companies: prints percentiles only, used to set the filing-wording cut-offs (SEC_USER_AGENT)
+ *   asx-share-changes  How far listed share counts on the ASX moved in a year, from ASIC's daily reports: counts only
  *   shorts-scan  How often short positions jump or collapse on the ASX, from ASIC's daily reports: counts only
  *   schedule-13d  Which fields 13D filings carry, from SEC's daily indexes: tag names and counts only (SEC_USER_AGENT)
  *   insider-scan  How many listed US companies have several insiders buying, from SEC's daily indexes: counts only (SEC_USER_AGENT)
@@ -58,7 +59,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "fact-gaps", "guidance", "recent-filings", "xbrl-filings"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "asx-share-changes", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "fact-gaps", "guidance", "recent-filings", "xbrl-filings"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -290,6 +291,32 @@ async function main(): Promise<void> {
     case "insider-scan": {
       log({ provider: "sec-edgar", what: "insider buying across the market", ...(await measureInsiderScan(process.env.SEC_USER_AGENT ?? "", today)) });
       results.push(true);
+      break;
+    }
+    case "asx-share-changes": {
+      const { loadAsxShareChanges } = await import("../../src/core/marketdata/asx-share-counts.ts");
+      const { InMemoryRawResponseStore } = await import("../../src/core/marketdata/index.ts");
+      const { plainDate } = await import("../../src/core/finance/index.ts");
+      const r = await loadAsxShareChanges({ store: new InMemoryRawResponseStore() }, plainDate(isoDate(today)));
+      // A day whose layout Orion cannot read is passed over in silence by the tool, so count how common that is.
+      const { fetchAsicShortPositions } = await import("../../src/core/marketdata/index.ts");
+      const unread: Record<string, string> = {};
+      for (let back = 5; back <= 400; back += 9) {
+        const day = new Date(today.getTime() - back * 86_400_000);
+        if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+        await fetchAsicShortPositions({ store: new InMemoryRawResponseStore() }, plainDate(isoDate(day))).catch((e: unknown) => (unread[isoDate(day)] = e instanceof Error ? e.message.slice(0, 200) : String(e)));
+      }
+      await fetchAsicShortPositions({ store: new InMemoryRawResponseStore() }, plainDate("2026-09-30")).catch((e: unknown) => (unread["2026-09-30"] = String(e).slice(0, 300)));
+      log({ provider: "asic-short-selling", unread });
+      const edges = [-0.1, -0.05, -0.03, -0.02, -0.01, 0.01, 0.03, 0.1, 0.25, 0.5, 1, 3];
+      const bands: Record<string, number> = {};
+      for (const c of r?.changes ?? []) {
+        const i = edges.findIndex((e) => c.change.lessThan(e));
+        const band = i === 0 ? `under ${edges[0]}` : i < 0 ? `over ${edges.at(-1)}` : `${edges[i - 1]} to ${edges[i]}`;
+        bands[band] = (bands[band] ?? 0) + 1;
+      }
+      log({ provider: "asic-short-selling", on: r?.on, yearBefore: r?.yearBefore, quarterBefore: r?.quarterBefore, companies: r?.changes.length, bands });
+      results.push(r !== null);
       break;
     }
     case "shorts-scan": {

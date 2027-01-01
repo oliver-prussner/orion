@@ -1255,3 +1255,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** The ASX website and data sites (their terms forbid programs). Share counts in stored annual accounts (up to a year old, and an average). FinancialFilings (its free credits are used up).
 - **Trade-offs:** A company without a short position is not in the file. Shares not quoted on the ASX, options and rights are not counted, so the tool says to read those in the report.
 - **Date:** 2027-01-01. **Status:** Decided (free and easy to change; builds on D-175).
+
+## D-181 ASX share buy-backs are found by comparing ASIC's share counts a year apart
+- **Decision:** `list_asx_share_changes` compares the listed share counts in ASIC's newest daily short selling file with those a year and three months before, and lists companies with fewer shares (buy-backs) or more (issues). Only ordinary and stapled shares count; splits, codes that passed to another company and falls of more than a third are left out. It is a reading list for screens, not a signal: nothing is scored on it.
+- **Why:** Orion had lists of US companies to read but almost none for the ASX, whose announcements no free source lets a program read in bulk. Studies of buy-backs in many countries link them with somewhat better later returns; Orion has not measured that here. On 1 January 2027, 455 companies could be compared and 29 had at least 2% fewer shares.
+- **Alternatives:** ASX buy-back notices (the site's terms forbid programs). FinancialFilings (its free credits are used up, and it covers followed companies only).
+- **Trade-offs:** Companies without a short position, mostly the smallest, are missing. A count can also fall for other reasons, so the tool says to read the report.
+- **Date:** 2027-01-01. **Status:** Decided (free and easy to change; builds on D-180).

@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-01
+- 2027-01-01 Claude can ask for the ASX companies that bought back shares over the year, or issued them (`list_asx_share_changes`, D-181, `asx-share-counts.ts`).
+- 2027-01-01 A day of ASIC's short selling file is no longer lost to one bond with "-" or "100." as its percentage; about a quarter of the days checked in 2026 were (`asic-short-positions.ts`).
 - 2027-01-01 `get_us_fact_sheets` after a second reading of the same 11 companies: no count from years ago as last year's, a write-down inside the profit shows beside one outside it, and profit before tax is told from operating profit by any report of the year (`sec-trailing.ts`, `fact-sheet.ts`).
 - 2027-01-01 `get_asx_closes` also gives the listed share count of about 750 ASX companies, now and a year before, and the market value, from ASIC's daily short selling file (D-180, `asx-share-counts.ts`).
 - 2027-01-01 A company saved from a look in US dollars is listed in its own exchange's currency, so its later prices are read right (D-179, migration 0081, `exchanges.ts`).

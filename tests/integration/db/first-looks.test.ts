@@ -219,6 +219,21 @@ describe("first looks (D-155)", () => {
     }
   });
 
+  it("lists ASX companies with fewer shares than a year ago, without those looked at lately (made up)", async () => {
+    const FAY = "00000000-0000-4000-8000-0000000f5506";
+    await createUser(client, FAY, "fay-looks@example.com");
+    const file = (counts: [number, number]) => `Product,Product Code,Reported Short Positions,Total Product in Issue,% of Total Product in Issue Reported as Short Positions\r\nSHRINK EXAMPLE ORDINARY,SHR,1000,${counts[0]},1.5\r\nLOOKED EXAMPLE ORDINARY,LKD,1000,${counts[1]},.5\r\n`;
+    vi.stubGlobal("fetch", async (url: string) => (url.includes("RR20270106") ? new Response(file([19_000_000, 9_000_000])) : url.includes("RR20251230") || url.includes("RR20251231") ? new Response(file([20_000_000, 10_000_000])) : new Response("", { status: 404 })));
+    try {
+      await client.query("delete from provider_responses where provider = 'asic-short-selling'");
+      expect(await call("save_first_looks", { looks: [{ ...look, currency: "AUD", verdict: "set_aside", lookedOn: "2027-01-05", priceDate: "2027-01-05", lookAgainBelow: "0.01", security: "ASX:LKD", name: "Looked Example" }] }, NOW, FAY)).toMatchObject({ ok: true });
+      expect(await call("list_asx_share_changes", { kind: "fewer" }, NOW, FAY)).toMatchObject({ ok: true, result: { on: "2027-01-06", found: 1, leftOutAlreadyLookedAt: 1, companies: [{ security: "ASX:SHR", name: "SHRINK EXAMPLE", shares: "19.000", before: "20.000", change: "-0.050", shortPercent: "1.50" }] } });
+      expect(await call("list_asx_share_changes", { kind: "more" }, NOW, FAY)).toMatchObject({ result: { found: 0 } });
+    } finally {
+      offline();
+    }
+  });
+
   it("opens empty on a database without the table or its newest column yet", async () => {
     await client.query("alter table first_looks drop column withdrawn_reason");
     expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);
