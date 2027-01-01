@@ -308,7 +308,7 @@ async function main(): Promise<void> {
             const { readOfferPrices } = await import("../../src/core/research/offer-price.ts");
             const sample = companies.filter((_, i) => i % Math.ceil(companies.length / 20) === 0);
             const prices = await readOfferPrices(sample.map((c) => c.url), { userAgent: process.env.SEC_USER_AGENT ?? "" });
-            log({ provider: "sec-search", kind, sample: sample.map((c) => [c.name, c.tickers.join(","), c.filed, prices.get(c.url) ?? "no price", c.url].join(" | ")) });
+            log({ provider: "sec-search", kind, sample: sample.map((c) => [c.name, c.tickers.join(","), c.filed, JSON.stringify(prices.get(c.url) ?? "not read"), c.url].join(" | ")) });
           }
           results.push(true);
         } catch (error) {
