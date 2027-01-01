@@ -36,6 +36,7 @@ import { chooseIdeaAction } from "./idea-actions";
 import { FIELD } from "./field";
 import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";
 import { FirstLooks, PassedOver } from "./first-looks";
+import { ResearchPipeline } from "./pipeline";
 import { SignalBacktest, SignalRecord, SignalReviews } from "./signal-outlook";
 
 type Database = ReturnType<typeof getDb>;
@@ -45,6 +46,7 @@ const LIST_LIMIT = 40;
 
 const PARTS = [
   { id: "found", label: "Found" },
+  { id: "pipeline", label: "Pipeline" },
   { id: "looks", label: "Looked at" },
   { id: "ideas", label: "Ideas" },
   { id: "screen", label: "Screen" },
@@ -87,6 +89,7 @@ async function DiscoverContent({ searchParams }: { searchParams: Promise<Params>
     <>
       <TabBar label="Discover" tabs={PARTS.map((p) => ({ href: `/research/discover?show=${p.id}`, label: p.label, current: p.id === part }))} />
       {part === "found" && <Found db={db} userId={user.id} today={today} />}
+      {part === "pipeline" && <ResearchPipeline db={db} userId={user.id} today={today} />}
       {part === "looks" && <FirstLooks db={db} userId={user.id} today={today} query={all(params.q)[0] ?? ""} />}
       {part === "ideas" && <Ideas ideas={await ideasRepository(db, user.id).pipeline()} today={today} />}
       {part === "screen" && <Screen db={db} userId={user.id} today={today} params={params} />}

@@ -193,3 +193,33 @@ test("a theme lists its member companies and which links lack a source (#203)", 
   await item.getByRole("link", { name: theme }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(theme);
 });
+
+test("Discover shows how far companies got in the pipeline and what it cost (D-182)", async ({ page }) => {
+  const user = process.env.ORION_E2E_USER_ID ?? "00000000-0000-4000-8000-0000000000e2";
+  const code = securityCode("RL");
+  const name = `Pipeline ${code} Ltd`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const scores = { upside: 4, early: 5, likelihood: 4, catalyst: 4, quality: 3, downside: 3, evidence: 3 };
+    for (const stage of ["screen", "assessment", "deep"]) {
+      await sql`insert into research_leads (user_id, exchange_code, ticker, company_name, stage, outcome, recorded_on, source, what_happened, scores, priority, reason, risk)
+        values (${user}, 'ASX', ${code}, ${name}, ${stage}::research_stage, 'advance', current_date, 'contract', 'Made up: won a large contract.', ${sql.json(scores)}, 79, 'Made up: cheap next to its cash flow.', 'Made up: the contract is cancelled.')`;
+    }
+    await sql`insert into research_runs (user_id, kind, started_at, finished_at, summary, stage_tokens, lesson, tokens, cost_usd)
+      values (${user}, 'daily', now() - interval '1 hour', now(), 'Made up', ${sql.json({ screen: 100 })}, 'Made up: read the cash line first.', 1000, 4)`;
+  } finally {
+    await sql.end();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/research/discover");
+  await page.getByRole("navigation", { name: "Discover" }).getByRole("link", { name: "Pipeline" }).click();
+  const shortlist = page.getByRole("region", { name: "Shortlist" });
+  await shortlist.getByText(new RegExp(name)).click();
+  await expect(shortlist.getByText("Made up: the contract is cancelled.").first()).toBeVisible();
+  await expect(page.getByRole("table", { name: "Companies by stage" })).toContainText("Quick check");
+  await expect(page.getByRole("table", { name: "Companies by source" })).toContainText("Contract, grant or government funding");
+  await expect(page.getByRole("region", { name: "What Claude learned" })).toContainText("Made up: read the cash line first.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+});

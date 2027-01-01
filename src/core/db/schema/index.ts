@@ -41,4 +41,5 @@ export * from "./signal-reviews";
 export * from "./news-checks";
 export * from "./set-aside-drafts";
 export * from "./first-looks";
+export * from "./research-pipeline";
 export * from "./thesis-drafts";
