@@ -67,15 +67,17 @@ const isCapitals = (line: string) => /[A-Z]{3}.* .*[A-Z]{3}/.test(line) && !/[a-
 
 const digits = (s: string) => (s.match(/\d/g) ?? []).length;
 const isRow = (line: string) => line.includes(" | ");
+/** A paragraph on how the quarter went against its guide reads like a slide: long, with many figures. */
+const isPastParagraph = (line: string) => /[.”"]$/.test(line) && sentences(line).length > 2 && AGAINST_OLD_GUIDE.test(line) && !LOOKS_AHEAD.test(line);
 /** Legal words stand on slides full of figures too. */
-const isSlide = (line: string) => line.length >= SLIDE && !isRow(line) && digits(line) >= (LEGAL.test(line) ? 40 : 14) && sentences(line).length * 90 < line.length;
+const isSlide = (line: string) => line.length >= SLIDE && !isRow(line) && digits(line) >= (LEGAL.test(line) ? 40 : 14) && sentences(line).length * 90 < line.length && !isPastParagraph(line);
 const clip = (line: string, most = LINE_KEPT) => (line.length <= most ? line : `${line.slice(0, line.lastIndexOf(" ", most))}…`);
 
 /** A slide's title stands at its start or, as some are read, at its end; one that names the guide twice is about it too. */
 const isGuideSlide = (slide: string) => GUIDE.test(slide.slice(0, 140)) || GUIDE.test(slide.slice(-170)) || (slide.match(new RegExp(GUIDE.source, "gi")) ?? []).length > 1;
 
 /** A title over the guide, and not a headline about it or a sentence. */
-const isGuideHeading = (line: string) => line.length <= 80 && GUIDE.test(line) && !/^[•◦■–\-]|[.;]$|\b(raises?|updates?|reports?|releases?|narrows?|lowers?|reaffirms?|reconcil\w+|we|our|and (raises|updates))\b/i.test(line);
+const isGuideHeading = (line: string) => line.length <= 80 && GUIDE.test(line) && !AGAINST_OLD_GUIDE.test(line) && !/^[•◦■–\-]|[.;]$|\b(raises?|updates?|reports?|announces?|releases?|narrows?|lowers?|reaffirms?|reconcil\w+|we|our|and (raises|updates))\b/i.test(line);
 const isGuideRow = (line: string) => isRow(line) && line.length <= 260 && /\b(outlook|guidance|forecast|targets?)\b/i.test(line) && !/reconcil|;$/i.test(line);
 /** Lines of plain text in a row before a table is over. */
 const TABLE_ENDS_AFTER = 2;

@@ -72,7 +72,7 @@ describe("guidance lines (D-173)", () => {
     const raised = "We are raising our full-year 2026 revenue guidance to $600 million, above our prior guidance of $580 million.";
     expect(
       guidanceLines(
-        ["Third quarter 2026 revenue was $182.8 million, landing at the top of its previously issued $181-183 million guidance range.", "Adjusted EBITDA was $43.2 million, exceeding the high end of its guidance for the quarter of $41-43 million.", raised],
+        ["Made Up Posts Strong Trajectory and Q3 Results at the Top End of Guidance", "In combination with a healthy shed, Made Up generated strong financial results for the third quarter. Revenue was $182.8 million, representing 20% growth year-over-year and landing at the top of its previously issued $181-183 million guidance range. Adjusted EBITDA was $43.2 million, representing a 24% margin and exceeding the high end of its previously issued $41-43 million guidance range. These results reflect the ability of Made Up to grow in an industry that continues to evolve.", "Third quarter 2026 revenue was $182.8 million, landing at the top of its previously issued $181-183 million guidance range.", "Adjusted EBITDA was $43.2 million, exceeding the high end of its guidance for the quarter of $41-43 million.", raised],
         2026,
       ).guide,
     ).toEqual([raised]);
