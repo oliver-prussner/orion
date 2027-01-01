@@ -16,7 +16,7 @@ let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 const call = (name: string, input: unknown, now = NOW, userId = ALICE) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId, origin: "https://orion.example", now }, input);
 const save = (lead: object, now = NOW, userId = ALICE) => call("save_leads", { leads: [lead] }, now, userId);
 
-const found = { security: "ASX:PIPE", stage: "discovery", outcome: "advance", source: "contract", whatHappened: "Made up: won a large contract.", eventOn: "2027-01-08", reason: "Large next to its sales." };
+const found = { security: "ASX:PIP", stage: "discovery", outcome: "advance", source: "contract", whatHappened: "Made up: won a large contract.", eventOn: "2027-01-08", reason: "Large next to its sales." };
 const scores = { upside: 4, early: 5, likelihood: 4, catalyst: 4, quality: 3, downside: 3, evidence: 3 };
 
 beforeAll(async () => {
@@ -25,29 +25,29 @@ beforeAll(async () => {
   await createUser(client, ALICE, "alice-pipe@example.com");
   await createUser(client, BOB, "bob-pipe@example.com");
   const master = securityMasterRepository(db);
-  for (const [ticker, name] of [["PIPE", "Pipe Example Ltd"], ["UNRD", "Unread Example Ltd"]]) await master.ensure({ exchangeCode: "ASX", ticker: ticker!, name: name!, type: "stock", currency: "AUD" }, ALICE, "test");
+  for (const [ticker, name] of [["PIP", "Pipe Example Ltd"], ["UNR", "Unread Example Ltd"]]) await master.ensure({ exchangeCode: "ASX", ticker: ticker!, name: name!, type: "stock", currency: "AUD" }, ALICE, "test");
 }, 60_000);
 afterAll(() => vi.unstubAllGlobals());
 
 describe("research pipeline (D-182)", () => {
   it("takes a company from found to the shortlist, and never through the same stage twice", async () => {
-    expect(await save(found)).toMatchObject({ ok: true, result: { saved: [{ security: "ASX:PIPE", priority: null }], refused: [] } });
+    expect(await save(found)).toMatchObject({ ok: true, result: { saved: [{ security: "ASX:PIP", priority: null }], refused: [] } });
     expect(await save(found)).toMatchObject({ result: { saved: [], refused: [{ why: expect.stringContaining("already waits") }] } });
-    expect(await call("get_research_pipeline", { view: "daily" })).toMatchObject({ result: { toScreen: [{ security: "ASX:PIPE", name: "Pipe Example Ltd" }], market: { next: "ASX", target: 0.6 }, asxUnread: { count: 1, today: [{ security: "ASX:UNRD" }] } } });
+    expect(await call("get_research_pipeline", { view: "daily" })).toMatchObject({ result: { toScreen: [{ security: "ASX:PIP", name: "Pipe Example Ltd" }], market: { next: "ASX", target: 0.6 }, asxUnread: { count: 1, today: [{ security: "ASX:UNR" }] } } });
 
     expect(await save({ ...found, stage: "screen" })).toMatchObject({ ok: false });
     expect(await save({ ...found, stage: "screen", scores })).toMatchObject({ result: { saved: [{ priority: 79 }], startDeepNow: [] } });
 
     const assessed = { ...found, stage: "assessment", outcome: undefined, scores };
     expect(await save(assessed)).toMatchObject({ ok: false });
-    await call("save_first_looks", { looks: [{ security: "ASX:PIPE", lookedOn: "2027-01-10", price: "1", priceDate: "2027-01-08", bear: "0.7", base: "1.6", bull: "2.4", verdict: "full_case", reason: "Made up: cheap against its cash flow." }] });
-    expect(await save(assessed)).toMatchObject({ result: { saved: [{ outcome: "advance" }], startDeepNow: ["ASX:PIPE"] } });
-    expect(await call("get_research_pipeline", { view: "deep" })).toMatchObject({ result: { waiting: [{ security: "ASX:PIPE", base: "1.6", baseAbovePrice: "60%" }], shortlist: [] } });
+    await call("save_first_looks", { looks: [{ security: "ASX:PIP", lookedOn: "2027-01-10", price: "1", priceDate: "2027-01-08", bear: "0.7", base: "1.6", bull: "2.4", verdict: "full_case", reason: "Made up: cheap against its cash flow." }] });
+    expect(await save(assessed)).toMatchObject({ result: { saved: [{ outcome: "advance" }], startDeepNow: ["ASX:PIP"] } });
+    expect(await call("get_research_pipeline", { view: "deep" })).toMatchObject({ result: { waiting: [{ security: "ASX:PIP", base: "1.6", baseAbovePrice: "60%" }], shortlist: [] } });
 
     expect(await save({ ...assessed, stage: "deep", outcome: "advance" })).toMatchObject({ ok: false });
     expect(await save({ ...assessed, stage: "deep", outcome: "advance", risk: "Made up: the contract is cancelled." })).toMatchObject({ ok: true });
-    expect(await call("get_research_pipeline", { view: "deep" })).toMatchObject({ result: { waiting: [], shortlist: [{ security: "ASX:PIPE", risk: "Made up: the contract is cancelled." }] } });
-    expect(await call("get_research_pipeline", { view: "daily", securities: ["ASX:PIPE", "ASX:UNRD"] })).toMatchObject({ result: { known: [{ stage: "deep", outcome: "advance" }], neverSeen: ["ASX:UNRD"] } });
+    expect(await call("get_research_pipeline", { view: "deep" })).toMatchObject({ result: { waiting: [], shortlist: [{ security: "ASX:PIP", risk: "Made up: the contract is cancelled." }] } });
+    expect(await call("get_research_pipeline", { view: "daily", securities: ["ASX:PIP", "ASX:UNR"] })).toMatchObject({ result: { known: [{ stage: "deep", outcome: "advance" }], neverSeen: ["ASX:UNR"] } });
   });
 
   it("gives a bear case writer names only", async () => {
@@ -58,8 +58,8 @@ describe("research pipeline (D-182)", () => {
 
   it("refuses an unknown listing, a future event and a clash in what is given", async () => {
     expect(await save({ ...found, security: "ASX:NONE" })).toMatchObject({ ok: false });
-    expect(await save({ ...found, security: "ASX:UNRD", eventOn: "2027-02-01" })).toMatchObject({ ok: false });
-    expect(await save({ ...found, security: "ASX:UNRD", outcome: undefined })).toMatchObject({ ok: false });
+    expect(await save({ ...found, security: "ASX:UNR", eventOn: "2027-02-01" })).toMatchObject({ ok: false });
+    expect(await save({ ...found, security: "ASX:UNR", outcome: undefined })).toMatchObject({ ok: false });
     expect(await call("save_research_run", {})).toMatchObject({ ok: false });
   });
 
@@ -79,7 +79,7 @@ describe("research pipeline (D-182)", () => {
     expect(await bob.runs()).toEqual([]);
     expect(await bob.fillUsage([{ sessionId: SESSION, tokens: 5, costUsd: toDecimal("5") }], "test")).toEqual([]);
     expect((await researchPipelineRepository(db, ALICE).runs())[0]?.costUsd?.toString()).toBe("8");
-    expect(await save({ ...found, security: "ASX:UNRD" }, NOW, BOB)).toMatchObject({ ok: true });
-    expect((await researchPipelineRepository(db, ALICE).leads()).some((l) => l.ticker === "UNRD")).toBe(false);
+    expect(await save({ ...found, security: "ASX:UNR" }, NOW, BOB)).toMatchObject({ ok: true });
+    expect((await researchPipelineRepository(db, ALICE).leads()).some((l) => l.ticker === "UNR")).toBe(false);
   });
 });
