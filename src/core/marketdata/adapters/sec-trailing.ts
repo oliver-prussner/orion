@@ -89,8 +89,7 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   let from: string | null = null;
   const restatedTags: string[] = [];
   /** The tag over the twelve months; undefined when a piece is missing. */
-  const overTheYear = (tag: string): { start: string; value: Decimal } | undefined => {
-    const own = flows(tag);
+  const overTheYear = (tag: string, own = flows(tag)): { start: string; value: Decimal } | undefined => {
     const full = own.filter((f) => f.end === yearEnd && isYear(f) && ANNUAL.test(f.form));
     if (full.length === 0) return undefined;
     const last = full.reduce(newestFiled);
@@ -105,9 +104,12 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   };
 
   const asYear: Record<string, { units: { USD: unknown[] } }> = {};
+  // A company that sold a business can change its cash flow tag between the year's report and the next quarter.
+  const [cash, continuing] = ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"] as const;
+  const eitherCash = yearEnd && !overTheYear(cash) && !overTheYear(continuing) ? overTheYear(cash, [...flows(cash), ...flows(continuing)]) : undefined;
   for (const tag of Object.keys(gaap)) {
     const at = usd(tag).filter((f) => f.start === undefined && f.end === balanceDay);
-    const over = yearEnd ? overTheYear(tag) : undefined;
+    const over = tag === cash && eitherCash ? eitherCash : yearEnd ? overTheYear(tag) : undefined;
     const common = { end: balanceDay, accn: report.accn, fy: Number(balanceDay.slice(0, 4)), fp: "FY", form: "10-K", filed: report.filed };
     const facts = [...(at.length > 0 ? [{ ...common, val: at.reduce(newestFiled).val }] : []), ...(over ? [{ ...common, start: over.start, val: over.value.toNumber() }] : [])];
     if (facts.length > 0) asYear[tag] = { units: { USD: facts } };

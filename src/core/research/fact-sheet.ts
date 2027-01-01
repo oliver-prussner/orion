@@ -11,6 +11,8 @@ const REPORT = /^(10-Q|10-K|10-KT|20-F|40-F)$/;
 const YEARS = 5;
 const MOST_LATER = 6;
 /** More interest than this share of the debt means some debt is probably not in the figure. */
+/** A count that moved this much in a year is more often a split than shares sold or bought back. */
+const SPLIT_TIMES = "1.5";
 const MOST_INTEREST = "0.15";
 
 export interface FactSheet {
@@ -77,11 +79,13 @@ export function factSheetView(sheet: FactSheet) {
   const { facts, cover, newest } = sheet;
   const at = (code: string) => facts.lines.get(code)?.value;
   const debt = debtOf(facts.lines);
-  const year = debt ? null : facts.years.find((y) => debtOf(y.lines));
+  const year = debt || !facts.years[0] || !debtOf(facts.years[0].lines) ? null : facts.years[0];
   const cash = at("operating_cash_flow");
   const spent = sum(at("capital_expenditure"), at("other_capital_expenditure"));
-  const interest = at("interest_expense");
+  const interest = at("interest_expense")?.abs();
   const beyond = sheet.figuresBehind ? null : sharesBeyondCover(cover, facts.averageBasic);
+  const before = cover && cover.classes.length === 0 ? facts.coverYearBefore : null;
+  const times = before && cover!.total.dividedBy(before.shares);
   const isForeign = /^(20|40)-F/.test(newest.form);
   const profit = (lines: SecYear["lines"]) => {
     const operating = lines.get("operating_income")?.value;
@@ -96,7 +100,8 @@ export function factSheetView(sheet: FactSheet) {
           millions: millions(cover.total, 3),
           on: cover.on,
           ...(cover.classes.length > 0 ? { byClass: cover.classes.map((c) => `${c.name}: ${millions(c.shares, 3)}`) } : {}),
-          ...(facts.coverYearBefore && cover.classes.length === 0 ? { yearBefore: `${millions(facts.coverYearBefore.shares, 3)} on ${facts.coverYearBefore.on}` } : {}),
+          ...(before ? { yearBefore: `${millions(before.shares, 3)} on ${before.on}` } : {}),
+          ...(times && (times.greaterThan(SPLIT_TIMES) || times.times(SPLIT_TIMES).lessThan(1)) ? { maybeSplit: true } : {}),
           ...(beyond ? { averageAboveCover: millions(beyond, 3) } : {}),
           ...(isForeign ? { ordinaryShares: true } : {}),
         }

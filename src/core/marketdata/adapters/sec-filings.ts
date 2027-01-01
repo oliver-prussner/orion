@@ -118,6 +118,21 @@ export async function fetchSecDocument(options: Pick<SecEdgarProviderOptions, "u
   return body;
 }
 
+const Names = z.object({ name: z.string(), formerNames: z.array(z.object({ name: z.string(), to: z.string().nullish() })).default([]) });
+
+/** What a company is called at SEC, and was until a day not before `since`. */
+export async function fetchSecNames(options: Pick<SecEdgarProviderOptions, "userAgent" | "fetchImpl">, cik: string, since: PlainDate): Promise<string[]> {
+  const path = `data.sec.gov/submissions/CIK${paddedCik(cik)}.json`;
+  const { body } = await fetchProviderText(SEC_PROVIDER_ID, `https://${path}`, `GET ${path}`, { fetchImpl: options.fetchImpl, headers: { "User-Agent": options.userAgent, Accept: "application/json" } });
+  let filed: z.infer<typeof Names>;
+  try {
+    filed = Names.parse(JSON.parse(body));
+  } catch (error) {
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "submissions response gives no company name", { cause: error });
+  }
+  return [filed.name, ...filed.formerNames.filter((n) => !n.to || n.to.slice(0, 10) >= since).map((n) => n.name)];
+}
+
 /** A company's industry as EDGAR records it: the four-digit SIC code and its name. */
 export interface SecIndustry {
   readonly sic: string;

@@ -361,7 +361,7 @@ async function main(): Promise<void> {
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const userAgent = process.env.SEC_USER_AGENT ?? "";
       const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
-      const tickers = ["KO", "GOOGL", "MSFT", "F", "GM", "CVNA", "SNAP", "PLUG", "MARA", "LCID", "NKE", "DIS", "T", "JPM", "BRK-B", "UPS", "COST", "NFLX", "INTC", "BA", "SHOP", "SAP", "GE", "WBD", "HLT"];
+      const tickers = ["KO", "GOOGL", "MSFT", "F", "GM", "CVNA", "SNAP", "PLUG", "MARA", "LCID", "NKE", "DIS", "T", "JPM", "BRK-B", "UPS", "COST", "NFLX", "INTC", "BA", "SHOP", "SAP", "GE", "TSLA", "HLT"];
       const companies = tickers.map((ticker) => ({ cik: String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str), ticker, exchange: "NYSE" }));
       const started = Date.now();
       const sheets = await loadFactSheets(companies, companies.map((c) => `NYSE:${c.ticker.replace("-", ".")}`), plainDate(isoDate(today)), { secUserAgent: userAgent });

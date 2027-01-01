@@ -1,0 +1,176 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ORION_TOOLS, runTool } from "@/core/ai/tools";
+import { universeRepository } from "@/core/db/repositories/universe";
+import { parseSecTrailing } from "@/core/marketdata";
+import { isSameName } from "@/core/research/renamed-looks";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up companies and figures only.
+const ALICE = "00000000-0000-4000-8000-0000000f7801";
+const NOW = new Date("2027-01-20T01:00:00Z");
+
+type Row = [tag: string, millions: number, end: string, start?: string];
+const M = 1_000_000;
+const REPORTS = {
+  year: { accn: "0000000021-26-000001", form: "10-K", fy: 2025, fp: "FY", filed: "2026-02-20" },
+  before: { accn: "0000000021-25-000003", form: "10-Q", fy: 2025, fp: "Q3", filed: "2025-11-04" },
+  now: { accn: "0000000021-26-000003", form: "10-Q", fy: 2026, fp: "Q3", filed: "2026-11-04" },
+};
+const YEAR = "2025-12-31";
+const DAY = "2026-09-30";
+const rows: Record<keyof typeof REPORTS, Row[]> = {
+  year: [
+    ["Revenues", 400, YEAR, "2025-01-01"],
+    ["Revenues", 360, "2024-12-31", "2024-01-01"],
+    ["OperatingIncomeLoss", 40, YEAR, "2025-01-01"],
+    ["OperatingIncomeLoss", 30, "2024-12-31", "2024-01-01"],
+    ["NetCashProvidedByUsedInOperatingActivities", 60, YEAR, "2025-01-01"],
+    ["PaymentsToAcquirePropertyPlantAndEquipment", 20, YEAR, "2025-01-01"],
+    ["DepreciationDepletionAndAmortization", 16, YEAR, "2025-01-01"],
+    ["ShareBasedCompensation", 8, YEAR, "2025-01-01"],
+    ["InterestExpense", 5, YEAR, "2025-01-01"],
+    ["Assets", 500, YEAR],
+  ],
+  before: [
+    ["Revenues", 290, "2025-09-30", "2025-01-01"],
+    ["OperatingIncomeLoss", 28, "2025-09-30", "2025-01-01"],
+    ["NetCashProvidedByUsedInOperatingActivities", 41, "2025-09-30", "2025-01-01"],
+  ],
+  now: [
+    ["Revenues", 330, DAY, "2026-01-01"],
+    // Restated since: a business was sold.
+    ["Revenues", 250, "2025-09-30", "2025-01-01"],
+    ["Revenues", 112, DAY, "2026-07-01"],
+    ["OperatingIncomeLoss", 35, DAY, "2026-01-01"],
+    ["NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", 50, DAY, "2026-01-01"],
+    ["PaymentsToAcquirePropertyPlantAndEquipment", 18, DAY, "2026-01-01"],
+    ["PaymentsToAcquirePropertyPlantAndEquipment", 14, "2025-09-30", "2025-01-01"],
+    ["ShareBasedCompensation", 7, DAY, "2026-01-01"],
+    ["ShareBasedCompensation", 6, "2025-09-30", "2025-01-01"],
+    ["InterestExpense", 6, DAY, "2026-01-01"],
+    ["InterestExpense", 4, "2025-09-30", "2025-01-01"],
+    ["Assets", 520, DAY],
+    ["AssetsCurrent", 200, DAY],
+    ["CashAndCashEquivalentsAtCarryingValue", 70, DAY],
+    ["LongTermDebtNoncurrent", 20, DAY],
+    ["FinanceLeaseLiabilityNoncurrent", 3, DAY],
+    ["OperatingLeaseLiabilityNoncurrent", 11, DAY],
+    ["OperatingLeaseLiabilityCurrent", 2, DAY],
+  ],
+};
+function companyFacts(more: { covers?: [shares: number, on: string, report: keyof typeof REPORTS][]; gaap?: typeof rows } = {}): string {
+  const gaap: Record<string, { units: { USD: unknown[] } }> = {};
+  for (const [report, list] of Object.entries(more.gaap ?? rows) as [keyof typeof REPORTS, Row[]][]) {
+    for (const [tag, value, end, start] of list) (gaap[tag] ??= { units: { USD: [] } }).units.USD.push({ ...REPORTS[report], ...(start ? { start } : {}), end, val: value * M });
+  }
+  const covers = more.covers ?? [[30 * M, "2025-10-28", "before"], [33 * M, "2026-10-27", "now"]];
+  return JSON.stringify({ cik: 21, entityName: "Sheet Example Inc", facts: { "us-gaap": gaap, dei: { EntityCommonStockSharesOutstanding: { units: { shares: covers.map(([val, end, report]) => ({ ...REPORTS[report], end, val })) } } } } });
+}
+
+describe("twelve months from company facts (D-178)", () => {
+  const facts = parseSecTrailing(companyFacts())!;
+  const at = (code: string) => facts.lines.get(code)?.value.dividedBy(M).toString();
+
+  it("adds this year so far to the last full year, less the same months as first reported", () => {
+    expect(facts).toMatchObject({ balanceDay: DAY, from: "2025-10-01", restated: true, report: { form: "10-Q", filedOn: "2026-11-04" } });
+    // 400 + 330 - 290, not the restated 250; 40 + 35 - 28; 60 + 50 - 41 across a changed tag; 20 + 18 - 14.
+    expect([at("revenue"), at("operating_income"), at("operating_cash_flow"), at("capital_expenditure")]).toEqual(["440", "47", "69", "24"]);
+    expect(facts.sharePay!.dividedBy(M).toString()).toBe("9");
+    expect(facts.operatingLeases!.dividedBy(M).toString()).toBe("13");
+  });
+
+  it("leaves a line out when a piece of it is missing", () => {
+    expect(at("depreciation_amortization")).toBeUndefined();
+  });
+
+  it("uses the year itself after an annual report, and gives no twelve months without one", () => {
+    const year = parseSecTrailing(companyFacts({ gaap: { ...rows, now: [], before: [] } }))!;
+    expect([year.from, year.lines.get("revenue")!.value.dividedBy(M).toString(), year.restated]).toEqual(["2025-01-01", "400", false]);
+    const young = parseSecTrailing(companyFacts({ gaap: { ...rows, year: [], before: [] } }))!;
+    expect([young.from, young.lines.has("revenue"), young.lines.get("cash")!.value.dividedBy(M).toString()]).toEqual([null, false, "70"]);
+    expect(parseSecTrailing(JSON.stringify({ cik: 21, entityName: "Abroad Example", facts: { "ifrs-full": {} } }))).toBeNull();
+  });
+});
+
+describe("names", () => {
+  it("knows a company by its name without legal words, not by one shared word", () => {
+    expect(isSameName("Helio Example", "HELIO EXAMPLE SOLUTIONS GROUP INC")).toBe(true);
+    expect(isSameName("Carvex", "Carvex, Inc.")).toBe(true);
+    expect(isSameName("Helio", "Helio Example Inc")).toBe(false);
+    expect(isSameName("The Group Inc", "Holdings Corp")).toBe(false);
+  });
+});
+
+describe("the tools", () => {
+  let client: PGlite;
+  let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+  let body: string;
+  let asked: string[];
+  const call = (name: string, input: unknown) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: NOW }, input);
+  const filings = [["8-K", "2026-12-01", "2026-12-01", "sale.htm", "3.02"], ["10-Q", "2026-11-04", DAY, "q3.htm", ""]] as const;
+  const list = { cik: "21", name: "Sheet Example Inc", formerNames: [{ name: "Old Example Corp", to: "2026-08-01T00:00:00.000Z" }, { name: "Older Example Corp", to: "2014-08-01T00:00:00.000Z" }], filings: { recent: { accessionNumber: ["0000000021-26-000009", REPORTS.now.accn], form: filings.map((f) => f[0]), filingDate: filings.map((f) => f[1]), reportDate: filings.map((f) => f[2]), primaryDocument: filings.map((f) => f[3]), items: filings.map((f) => f[4]), primaryDocDescription: ["", ""] } } };
+  const byClass = `<xbrl><unit id="s"><measure>shares</measure></unit>${["A", "B"].map((c, i) => `<context id="${c}"><entity><segment><xbrldi:explicitMember dimension="x">us-gaap:CommonClass${c}Member</xbrldi:explicitMember></segment></entity><period><instant>2026-10-27</instant></period></context><dei:EntityCommonStockSharesOutstanding contextRef="${c}" unitRef="s">${(i + 1) * 20 * M}</dei:EntityCommonStockSharesOutstanding>`).join("")}</xbrl>`;
+
+  beforeAll(async () => {
+    ({ client, db } = await createTestDatabase());
+    await createUser(client, ALICE, "alice-fact-sheet@example.com");
+    await universeRepository(db).saveCompanies([{ cik: "21", name: "Sheet Example Inc", ticker: "SHEX", exchange: "NYSE" }], new Date("2026-12-01T00:00:00Z"));
+  }, 60_000);
+  beforeEach(() => {
+    body = companyFacts();
+    asked = [];
+    vi.stubEnv("SEC_USER_AGENT", "Test test@example.com");
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url.slice(url.lastIndexOf("/") + 1));
+      if (url.includes("/submissions/")) return new Response(JSON.stringify(list));
+      if (url.includes("/companyfacts/")) return new Response(body);
+      return url.endsWith("q3_htm.xml") ? new Response(byClass) : new Response("", { status: 404 });
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("gives one short sheet a company, each figure with its filing date", async () => {
+    const r = await call("get_us_fact_sheets", { securities: ["NYSE:SHEX", "ASX:ZZQ"] });
+    expect(r).toMatchObject({
+      ok: true,
+      result: {
+        companies: [
+          {
+            security: "NYSE:SHEX",
+            newestReport: expect.stringContaining("10-Q to 2026-09-30, filed 2026-11-04"),
+            shares: { millions: "33.000", on: "2026-10-27", yearBefore: "30.000 on 2025-10-28" },
+            // 7 of interest on 20 of debt is too much for it to be all.
+            balance: { cash: "70.0", debt: "20.0", debtPartlyFound: true, debtMayBeMissing: true, financeLeases: "3.0", operatingLeases: "13.0", outsideOwnersAndPreferred: null },
+            lastTwelveMonths: { sales: "440.0", operatingProfit: "47.0", depreciation: null, cashFromOperations: "69.0", capitalSpending: "24.0", freeCashFlow: "45.0", sharePay: "9.0", restated: true },
+            years: [{ to: YEAR, filed: "2026-02-20", operatingProfit: "40.0" }, { to: "2024-12-31", operatingProfit: "30.0" }],
+            filedSince: ["2026-12-01 8-K: issued shares privately"],
+          },
+          { security: "ASX:ZZQ", problem: expect.stringContaining("US filers") },
+        ],
+      },
+    });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("adds up share classes from the report itself when the company facts leave them out", async () => {
+    body = companyFacts({ covers: [[10 * M, "2024-10-27", "before"]] });
+    const r = await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] });
+    expect(r).toMatchObject({ result: { companies: [{ shares: { millions: "60.000", byClass: ["Common class A: 20.000", "Common class B: 40.000"] } }] } });
+    expect(asked).toContain("q3_htm.xml");
+  });
+
+  it("marks a jump in the count that is likely a split", async () => {
+    body = companyFacts({ covers: [[3 * M, "2025-10-28", "before"], [33 * M, "2026-10-27", "now"]] });
+    expect(await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] })).toMatchObject({ result: { companies: [{ shares: { maybeSplit: true } }] } });
+  });
+
+  it("finds a look saved under a ticker the company has given up", async () => {
+    const look = { security: "NYSE:OLDX", name: "Old Example", lookedOn: "2027-01-09", price: "10", priceDate: "2027-01-08", bear: "4", base: "9", bull: "15", verdict: "set_aside", reason: "Made-up: sales are flat.", lookAgainBelow: "6.5" };
+    expect(await call("save_first_looks", { looks: [look, { ...look, security: "NYSE:ELSE", name: "Older Example" }] })).toMatchObject({ ok: true });
+    expect(await call("list_first_looks", { securities: ["NYSE:SHEX", "NYSE:NONE"] })).toMatchObject({ result: { neverLookedAt: ["NYSE:NONE"], lookedAtUnderAnOldTicker: [{ security: "NYSE:SHEX", lookedAtAs: "NYSE:OLDX" }], looks: [{ security: "NYSE:OLDX" }] } });
+  });
+});
