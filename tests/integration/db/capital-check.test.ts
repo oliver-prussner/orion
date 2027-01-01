@@ -91,6 +91,36 @@ describe("capital check figures (D-171)", () => {
     expect(capitalFigures(repaid, BALANCE).groups.loanTerms.map((l) => l.value.toString())).toEqual(["444000000", "750000000"]);
   });
 
+  it("reads loans under a company's own tags, drops a repaid note from an older report too, and doubts an odd conversion price", () => {
+    const note = (year: string) => ({ members: [`mkup:ConvertibleNotesDue${year}Member`, "us-gaap:ConvertibleDebtMember"] });
+    const now = capitalFigures(
+      parseSecInstance(
+        instance([
+          ["mkup:SecuredDebtNet", "902128000", "USD", "2026-09-30"],
+          ["mkup:SeniorNotesNet", "445323000", "USD", "2026-09-30"],
+          ["mkup:TermLoansReceivableNet", "77000000", "USD", "2026-09-30"],
+          ["mkup:LongTermDebtMaturityAfterYearFour", "325000000", "USD", "2026-09-30"],
+          ["mkup:SeniorNotesIssuanceCostsNet", "4000000", "USD", "2026-09-30"],
+          ["us-gaap:LossContingencyAccrualAtCarryingValue", "57900000", "USD", "2026-09-30"],
+          ["us-gaap:LineOfCreditFacilityInterestRateAtPeriodEnd", "0.0544", "pure", "2026-09-30"],
+          ["mkup:LongTermDebtGrossCurrentMaturities", "0", "USD", "2026-09-30", note("2026")],
+          ["mkup:LongTermDebtGrossExcludingCurrentMaturities", "450000000", "USD", "2026-09-30", note("2030")],
+        ]),
+      ),
+      BALANCE,
+    );
+    expect(now.groups.loans.map((l) => l.value.toString())).toEqual(["902128000", "445323000", "450000000"]);
+    expect(now.groups.otherClaims.map((l) => l.value.toString())).toEqual(["57900000"]);
+    expect(now.groups.loanTerms.map((l) => l.value.toString())).toEqual(["0.0544"]);
+    const older = parseSecInstance(
+      instance([
+        ["us-gaap:DebtInstrumentConvertibleConversionPrice1", "57300", "perShare", "2025-12-31", { members: ["mkup:ConvertibleNotesDue2026Member"] }],
+        ["us-gaap:DebtInstrumentConvertibleConversionPrice1", "67740", "perShare", "2025-12-31", { members: ["mkup:ConvertibleNotesDue2030Member"] }],
+      ]),
+    );
+    expect(numbers(capitalFigures(older, plainDate("2025-12-31"), now.repaid).groups.conversionTerms)).toEqual([expect.stringMatching(/^Conversion price .*1,000 times too high.*: 67740$/)]);
+  });
+
   it("sees bills sold to a bank, but not what selling them cost", () => {
     const sold = parseSecInstance(
       instance([

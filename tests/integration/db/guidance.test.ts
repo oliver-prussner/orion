@@ -78,6 +78,14 @@ describe("guidance lines (D-173)", () => {
     ).toEqual([raised]);
   });
 
+  it("quotes a long guide to its end, and a bullet once", () => {
+    const long = `We expect full-year 2026 revenue of $4.45 to $4.60 billion, ${"with steady demand in every region and in both of our sheds, ".repeat(6)}and EPS of $4.00 to $4.35.`;
+    const bullet = `• Adjusted EBITDA for 2026 is expected to be $200 million, ${"helped by sheds of every size, ".repeat(4)}or a margin of 24%.`;
+    const found = guidanceLines([long, bullet, bullet.replace("• ", "")], 2026);
+    expect(found.guide).toHaveLength(2);
+    expect(found.guide[0]).toContain("$4.35");
+  });
+
   it("tells next year from this one, and leaves legal words out", () => {
     const found = guidanceLines(
       ["For fiscal 2026 we expect sales of $400 million.", "In 2027 we expect interest to fall by about $5 million.", "Forward-looking statements such as our 2026 guidance of $400 million may prove wrong."],

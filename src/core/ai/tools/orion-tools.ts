@@ -94,6 +94,7 @@ import { findInReport, MAX_PAGES_PER_READ, readReportPages, ReportReadError } fr
 import { FINANCIAL_FILINGS_PROVIDER_ID } from "@/core/sources/financial-filings";
 import { reportUrlProblem } from "@/core/sources/polite-fetch";
 import { MAX_FILINGS_FOUND, searchFilings } from "@/core/sources/filing-search";
+import { readOfferPrices } from "@/core/research/offer-price";
 import { FILED_SITUATION_KINDS, FILED_SITUATIONS, filedSituations } from "@/core/sources/special-situations";
 import { MAX_FIND_TERMS, readWebPage } from "@/core/sources/web-page";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
@@ -2533,9 +2534,12 @@ const searchUsFilings = defineTool({
     to: isoDate.optional(),
   }),
   readOnly: true,
-  async run(_ctx, { words, company, forms, from, to }) {
+  async run(ctx, { words, company, forms, from, to }) {
+    // A ticker can be a common word (LIFE, ALL): SEC's number of the company is its alone.
+    const ticker = company?.toUpperCase().replace(".", "-");
+    const cik = ticker ? (await universeRepository(ctx.db).companies()).find((c) => c.ticker?.toUpperCase().replace(".", "-") === ticker)?.cik : undefined;
     try {
-      return await searchFilings({ words, ...(company ? { company } : {}), ...(forms ? { forms } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }, process.env.SEC_USER_AGENT ? { secUserAgent: process.env.SEC_USER_AGENT } : {});
+      return await searchFilings({ words, ...(cik ? { cik } : company ? { company } : {}), ...(forms ? { forms } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }, process.env.SEC_USER_AGENT ? { secUserAgent: process.env.SEC_USER_AGENT } : {});
     } catch (error) {
       if (error instanceof ReportReadError) throw new ToolInputError(error.message);
       throw error;
@@ -2565,7 +2569,7 @@ const readReport = defineTool({
   },
 });
 
-const MAX_SITUATION_DAYS = 240;
+const MAX_SITUATION_DAYS = 550;
 
 /** What the daily insider scan found since `from`, each company at its newest reading. */
 async function insiderBuyingSince(ctx: ToolContext, from: PlainDate) {
@@ -2585,10 +2589,10 @@ const listSpecialSituations = defineTool({
   name: "list_special_situations",
   title: "US companies something unusual just happened to",
   description:
-    `A reading list for screens, from US filings, one kind a call, newest first, leaving out companies Claude looked at in the last 180 days. Kinds: ${FILED_SITUATION_KINDS.map((k) => `${k} (${FILED_SITUATIONS[k].what})`).join("; ")}; insider_buying (directors and officers who bought at least US$50,000 together within 30 days, from Orion's own daily scan, most buyers first; onePrice means all bought at one price, which usually is a share offering, not buying on the market). \`security\` is null for a company not on NASDAQ or NYSE, or not split off yet. \`close\` is from SEC and two to six weeks old: find today's price yourself. The kinds are found by form, item number and words, so open the filing with read_web_page before relying on it, and expect some misses. US-registered companies only. For London, read https://www.thetakeoverpanel.org.uk/disclosure/disclosure-table with read_web_page when a screen needs it: every company with a bid or possible bid, who is bidding and the date by which a bidder must commit. Quote it with its source and do not copy the table anywhere. Search the web for other London events. For ASX demergers and share issues, and for index removals anywhere, search the web. Being on a list is no reason to buy. Save what you value with save_first_looks.`,
+    `A reading list for screens, from US filings, one kind a call, newest first, leaving out companies Claude looked at in the last 180 days. Kinds: ${FILED_SITUATION_KINDS.map((k) => `${k} (${FILED_SITUATIONS[k].what})`).join("; ")}; insider_buying (directors and officers who bought at least US$50,000 together within 30 days, from Orion's own daily scan, most buyers first; onePrice means all bought at one price, which usually is a share offering, not buying on the market). new_listing reaches back 550 days; \`offerPrice\` is read from the prospectus for the first 20 shown, so page on with offset and a limit of 20, and it is missing where the cover words it differently. \`security\` is null for a company not on NASDAQ or NYSE, or not split off yet. \`close\` is from SEC and two to six weeks old: find today's price yourself. The kinds are found by form, item number and words, so open the filing with read_web_page before relying on it, and expect some misses. US-registered companies only. For London, read https://www.thetakeoverpanel.org.uk/disclosure/disclosure-table with read_web_page when a screen needs it: every company with a bid or possible bid, who is bidding and the date by which a bidder must commit. Quote it with its source and do not copy the table anywhere. Search the web for other London events. For ASX demergers and share issues, and for index removals anywhere, search the web. Being on a list is no reason to buy. Save what you value with save_first_looks.`,
   input: z.object({
     kind: z.enum([...FILED_SITUATION_KINDS, "insider_buying"]),
-    days: z.number().int().min(1).max(MAX_SITUATION_DAYS).default(45).describe("How far back; the longer, the slower."),
+    days: z.number().int().min(1).max(MAX_SITUATION_DAYS).default(45).describe("How far back; the longer, the slower. Use over 240 only for new_listing."),
     includeLookedAt: z.boolean().default(false),
     offset: z.number().int().min(0).max(5000).default(0),
     limit: z.number().int().min(1).max(100).default(50),
@@ -2631,6 +2635,8 @@ const listSpecialSituations = defineTool({
     const fresh = found.filter((c) => includeLookedAt || !seen(listing(c.cik)?.security));
     const shown = fresh.slice(offset, offset + limit);
     const prices = await universe.closesOf(shown.flatMap((c) => listing(c.cik)?.ticker ?? []));
+    const userAgent = process.env.SEC_USER_AGENT;
+    const soldAt = kind === "new_listing" && userAgent ? await readOfferPrices(shown.map((c) => String(c.url)), { userAgent }) : new Map<string, string>();
     return {
       from,
       to: day,
@@ -2641,7 +2647,8 @@ const listSpecialSituations = defineTool({
         const l = listing(cik);
         const price = l && prices.get(l.ticker);
         const look = l && looks.get(l.security);
-        return { security: l?.security ?? null, name, ...rest, ...(price ? { close: price.close.toString(), closeOn: price.on } : {}), ...(look ? { lookedOn: look.lookedOn, verdict: look.verdict } : {}) };
+        const offer = soldAt.get(String(rest.url));
+        return { security: l?.security ?? null, name, ...rest, ...(offer ? { offerPrice: offer } : {}), ...(price ? { close: price.close.toString(), closeOn: price.on } : {}), ...(look ? { lookedOn: look.lookedOn, verdict: look.verdict } : {}) };
       }),
     };
   },

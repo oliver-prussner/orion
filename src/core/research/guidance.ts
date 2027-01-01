@@ -41,6 +41,8 @@ const HEADING = 110;
 const SLIDE = 260;
 const SLIDE_KEPT = 1_600;
 const LINE_KEPT = 420;
+/** One sentence can give the guide for sales, profit and earnings a share. */
+const GUIDE_KEPT = 900;
 const MOST = { guide: 34, profitToCash: 24, oneOffCosts: 10, nextYear: 8 } as const;
 
 const GUIDE = /\b(outlook|guidance|perspective|financial targets?)\b/i;
@@ -121,10 +123,13 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
   const nextYear = new RegExp(`\\b(${year + 1}|FY ?'?${String(year + 1).slice(2)}|next (fiscal )?year)\\b`, "i");
 
   for (const [i, line] of lines.entries()) {
+    // One long sentence full of figures looks like a slide.
+    let prose = false;
     if (isSlide(line)) {
       if (isGuideSlide(line) || (GUIDE.test(line) && nextYear.test(line))) guide.add(clip(line, SLIDE_KEPT));
-      else if (CASH.test(line) && /\binterest\b/i.test(line) && /\btax/i.test(line)) cash.add(clip(line, SLIDE_KEPT));
-      continue;
+      else if (CASH.test(line) && ((/\binterest\b/i.test(line) && /\btax/i.test(line)) || (/\boperating activities\b/i.test(line) && /\bcapital expenditures\b|\bproperty\b/i.test(line)))) cash.add(clip(line, SLIDE_KEPT));
+      else if (/[.”"]$/.test(line)) prose = true;
+      if (!prose) continue;
     }
     if (isGuideRow(line)) for (const l of tableFrom(lines, i)) guide.add(clip(l));
     if (isRow(line) && FORECAST_ROW.test(line) && digits(line) > 1) guide.add(clip(line));
@@ -157,11 +162,13 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
       if (!m) continue;
       if (nextYear.test(said) && EXPECTS.test(said)) next.add(aroundMatch(said, m.index));
       else if (AGAINST_OLD_GUIDE.test(said) && !LOOKS_AHEAD.test(said)) continue;
-      else if (!quoted && EXPECTS.test(said) && PERIOD.test(said) && (GUIDE.test(said) || /\bexpects?\b|\banticipat/i.test(said))) guide.add(aroundMatch(said, m.index));
+      else if (!quoted && EXPECTS.test(said) && PERIOD.test(said) && (GUIDE.test(said) || /\bexpects?\b|\b(is|are) expected\b|\banticipat/i.test(said))) guide.add(said.length <= GUIDE_KEPT ? said : aroundMatch(said, m.index));
       if (ONE_OFF.test(said) && (EXPECTS.test(said) || PROFIT.test(said))) costs.add(aroundMatch(said, m.index));
     }
   }
   // Page numbers and rules between lines say nothing.
-  const first = (set: ReadonlySet<string>, most: number) => [...set].filter((l) => isRow(l) || /[a-z]{2}/i.test(l)).slice(0, most);
+  // A bullet can come back whole after it was cut.
+  const core = (l: string) => l.replace(/^[…•◦■\s]+|…$/g, "");
+  const first = (set: ReadonlySet<string>, most: number) => [...set].filter((l, _, all) => (isRow(l) || /[a-z]{2}/i.test(l)) && !(l.length > HEADING && all.some((o) => o.length > l.length && o.includes(core(l))))).slice(0, most);
   return { guideYear: year, guide: first(guide, MOST.guide), profitToCash: first(cash, MOST.profitToCash), oneOffCosts: first(costs, MOST.oneOffCosts), nextYear: first(next, MOST.nextYear) };
 }

@@ -51,4 +51,25 @@ describe("list_special_situations (D-165)", () => {
     expect(await call("list_special_situations", { kind: "unit_closed" })).toMatchObject({ ok: true, result: { found: 2, leftOutAlreadyLookedAt: 1, companies: [{ security: "NYSE:SNGL", name: "Co 22", items: ["2.05"] }, { security: null, tickers: ["OLD33"] }] } });
     expect(await call("list_special_situations", { kind: "unit_closed", includeLookedAt: true })).toMatchObject({ result: { found: 3, companies: [{ verdict: "set_aside" }, {}, {}] } });
   });
+
+  it("lists first share sales with their price, without blank-cheque companies", async () => {
+    vi.stubEnv("SEC_USER_AGENT", "Test test@example.com");
+    const hit = (cik: string, n: number, sic: string) => ({ _id: `0000000001-27-00001${n}:p.htm`, _source: { ciks: [cik], display_names: [`New ${cik}  (CIK 00000000${cik})`], form: "424B4", file_type: "424B4", file_date: "2027-01-15", adsh: `0000000001-27-00001${n}`, items: [], sics: [sic] } });
+    vi.stubGlobal("fetch", async (url: string) => (url.includes("search-index") ? new Response(JSON.stringify({ hits: { total: { value: 2 }, hits: [hit("44", 1, "3714"), hit("55", 2, "6770")] } })) : new Response("<p>The initial public offering price is $17.00 per share.</p>")));
+    expect(await call("list_special_situations", { kind: "new_listing", days: 500 })).toMatchObject({ ok: true, result: { found: 1, companies: [{ security: null, name: "New 44", offerPrice: "17.00" }] } });
+    vi.unstubAllEnvs();
+  });
+
+  it("asks SEC by the company's own number when its ticker is known", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(new URL(url).search);
+      return new Response(JSON.stringify({ hits: { total: { value: 0 }, hits: [] } }));
+    });
+    await call("search_us_filings", { words: "made up", company: "clst" });
+    await call("search_us_filings", { words: "made up", company: "ZZZQ" });
+    expect(asked[0]).toContain("ciks=0000000011");
+    expect(asked[0]).not.toContain("entityName");
+    expect(asked[1]).toContain("entityName=ZZZQ");
+  });
 });

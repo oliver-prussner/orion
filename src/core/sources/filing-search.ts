@@ -70,6 +70,8 @@ export interface FilingSearch {
   readonly words?: string;
   /** Ticker, as SEC's own search box takes it. */
   readonly company?: string;
+  /** SEC's number of a company, which no other company shares; used instead of `company`. */
+  readonly cik?: string;
   readonly forms?: readonly string[];
   readonly from?: string;
   readonly to?: string;
@@ -89,7 +91,8 @@ export async function filingHits(search: FilingSearch, options: FilingSearchOpti
   const url = new URL("https://efts.sec.gov/LATEST/search-index");
   if (search.words) url.searchParams.set("q", search.words);
   if (search.offset) url.searchParams.set("from", String(search.offset));
-  if (search.company) url.searchParams.set("entityName", search.company);
+  if (search.cik) url.searchParams.set("ciks", search.cik.padStart(10, "0"));
+  else if (search.company) url.searchParams.set("entityName", search.company);
   if (search.forms?.length) url.searchParams.set("forms", search.forms.join(","));
   if (search.from || search.to) {
     url.searchParams.set("dateRange", "custom");
