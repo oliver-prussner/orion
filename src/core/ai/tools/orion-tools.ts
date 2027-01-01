@@ -5,7 +5,7 @@ import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
 import { addDays, checkValue, countsForeignShares, FormulaError, MAX_FORMULA_LENGTH, daysBetween, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
-import { lastTradingDayBefore, SEC_PROVIDER_ID, secFrameKey, TIINGO_PROVIDER_ID, TiingoProvider } from "@/core/marketdata";
+import { ASIC_SHORTS_CREDIT, lastTradingDayBefore, SEC_PROVIDER_ID, secFrameKey, TIINGO_PROVIDER_ID, TiingoProvider } from "@/core/marketdata";
 import { providerResponsesRepository, requestKeysSince } from "@/core/db/repositories/provider-responses";
 import { loadUsCloses, tiingoShareOf } from "@/core/marketdata/us-closes";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
@@ -76,6 +76,7 @@ import { loadRecentFilings, NEWS_OPENED } from "@/core/research/recent-filings";
 import { factSheetView, loadFactSheets } from "@/core/research/fact-sheet";
 import { capitalSheetBrief, capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { ISHARES_CREDIT, readFundLists } from "@/core/marketdata/adapters/ishares-holdings";
+import { loadAsxShareCounts } from "@/core/marketdata/asx-share-counts";
 import { newestCloses, type KnownClose } from "@/core/marketdata/newest-closes";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeCheap } from "@/core/research/cheap-list";
@@ -2357,18 +2358,40 @@ const MAX_CLOSES = 60;
 
 const getAsxCloses = defineTool({
   name: "get_asx_closes",
-  title: "Dated closing prices of ASX companies",
+  title: "Dated closing prices and share counts of ASX companies",
   description:
-    `The newest close known for up to ${MAX_CLOSES} ASX companies, each with its day and source: Orion's own stored price, or the price in the list of shares iShares publishes each trading day for its ASX 200 and Small Ordinaries funds, whichever is newer. Together those funds hold about 300 companies, so most of the smallest are not there: notFound names the ones without a price. For US companies use get_us_closes. For the missing ones use a dated close on the company's own website, or wait; never open a site whose terms forbid programs. Always give the day with the price. A fund's price is rounded to the cent (rounded), which matters for a share under A$1: 0.40 can be 0.395 to 0.405. A halted share keeps its last price. disagree means the two sources differ by more than 2% for the same day: check before relying on either. The fund lists are for ollie's own research and are not stored: cite source, and do not copy a whole list anywhere.`,
+    `The newest close known for up to ${MAX_CLOSES} ASX companies, each with its day and source: Orion's own stored price, or the price in the list of shares iShares publishes each trading day for its ASX 200 and Small Ordinaries funds, whichever is newer. Together those funds hold about 300 companies, so most of the smallest are not there: notFound names the ones without a price. For US companies use get_us_closes. For the missing ones use a dated close on the company's own website, or wait; never open a site whose terms forbid programs. Always give the day with the price. A fund's price is rounded to the cent (rounded), which matters for a share under A$1: 0.40 can be 0.395 to 0.405. A halted share keeps its last price. disagree means the two sources differ by more than 2% for the same day: check before relying on either. The fund lists are for ollie's own research and are not stored: cite source, and do not copy a whole list anywhere. shares gives the listed share count of each company ASIC's daily short selling file covers (about 750, those with a short position; sharesNotFound names the rest), a few days old, with the count about a year before, so you see shares sold or bought back (maybeSplit: a jump so large that a share split is likelier), and marketValue, count times close, in A$ million. The count leaves out shares not quoted on the ASX, such as those locked up after a float or a listing abroad, and options and rights: read those in the company's own report before valuing it.`,
   input: z.object({ securities: z.array(Listing.refine((l) => l.startsWith("ASX:"), "ASX companies only.")).min(1).max(MAX_CLOSES) }),
   readOnly: true,
   async run(ctx, { securities }) {
     const tickers = [...new Set(securities)].map((l) => l.slice("ASX:".length));
     const known = await securityMasterRepository(ctx.db).findActive("ASX", tickers);
-    const [stored, { lists, unread }] = await Promise.all([pricesRepository(ctx.db).latestCloses([...known.values()].map((s) => s.id), today(ctx)), readFundLists()]);
+    const [stored, { lists, unread }, counts] = await Promise.all([
+      pricesRepository(ctx.db).latestCloses([...known.values()].map((s) => s.id), today(ctx)),
+      readFundLists(),
+      loadAsxShareCounts({ store: providerResponsesRepository(ctx.db) }, tickers, today(ctx)),
+    ]);
     const { closes, notFound } = newestCloses(tickers, new Map([...known].flatMap(([ticker, s]) => (stored.has(s.id) ? [[ticker, { name: s.name, ...stored.get(s.id)! }] as const] : []))), lists);
+    const closeOf = new Map(closes.map((c) => [c.security, c.close]));
     return {
       closes,
+      ...(counts
+        ? {
+            shares: [...counts].map(([ticker, c]) => {
+              const close = closeOf.get(`ASX:${ticker}`);
+              return {
+                security: `ASX:${ticker}`,
+                millions: c.shares.dividedBy(1_000_000).toFixed(3),
+                on: c.on,
+                ...(c.yearBefore ? { yearBefore: `${c.yearBefore.shares.dividedBy(1_000_000).toFixed(3)} on ${c.yearBefore.on}` } : {}),
+                ...(c.maybeSplit ? { maybeSplit: true } : {}),
+                ...(close ? { marketValue: c.shares.times(close).dividedBy(1_000_000).toFixed(1) } : {}),
+              };
+            }),
+            sharesNotFound: tickers.filter((t) => !counts.has(t)).map((t) => `ASX:${t}`),
+            sharesCredit: ASIC_SHORTS_CREDIT,
+          }
+        : { sharesUnread: "ASIC's file did not answer." }),
       notFound: notFound.map((t) => `ASX:${t}`),
       ...(unread.length > 0 ? { unread } : {}),
       ...(closes.some((c) => c.rounded) ? { credit: ISHARES_CREDIT } : {}),
