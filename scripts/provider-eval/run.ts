@@ -32,6 +32,7 @@
  *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
  *   capital-check What list_share_count_and_debt answers for well-known US companies (SEC_USER_AGENT)
  *   fact-sheets   What get_us_fact_sheets answers for well-known US companies, and how long 25 take (SEC_USER_AGENT)
+ *   fact-tags     Which tags banks, property trusts and a foreign company use for the lines they name differently (SEC_USER_AGENT)
  *   fact-gaps     How often get_us_fact_sheets leaves a figure out, over 200 listed US companies taken at even steps: counts and tag names only (SEC_USER_AGENT)
  *   recent-filings  What list_recent_filings and the share count tool answer for well-known US and foreign companies (SEC_USER_AGENT)
  *   guidance     What get_company_guidance answers for well-known US companies (SEC_USER_AGENT)
@@ -59,7 +60,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "asx-share-changes", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "fact-gaps", "guidance", "recent-filings", "xbrl-filings"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "asx-share-changes", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "fact-gaps", "fact-tags", "guidance", "recent-filings", "xbrl-filings"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -398,6 +399,21 @@ async function main(): Promise<void> {
         results.push(!("problem" in sheet));
       }
       log({ provider: "sec-edgar", companies: tickers.length, ms: Date.now() - started });
+      break;
+    }
+    case "fact-tags": {
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const ciks = { JPM: 19617, WFC: 72971, USB: 36104, O: 726728, SPG: 1063761, PLD: 1045609, PG: 80424, SPOT: 1639920 };
+      const wanted = /Deposits|^PreferredStockValue|MinorityInterest|NoncontrollingInterests?$|PaymentsTo(Acquire|Develop|Purchase)\w*(Real|Propert|Productive)|PurchaseOfInvestmentProperty|CashAndDue|NoninterestIncome$|^InterestIncomeExpenseNet$|^Revenues(NetOfInterestExpense)?$|RealEstateInvestmentPropertyNet|FinanceCosts|InterestExpense$|(Current|Shortterm)\w*(Investments|FinancialAssets)\w*$|Depreciation\w*Expense$|Amorti[sz]ation\w*Expense$|^Adjustments\w*(Depreciation|Amortisation)|^(Notes|Loans|Secured|Unsecured|LongTerm|ShortTerm|LineOf)\w*(Debt|Payable|Borrowings?|Credit|Notes)$/;
+      for (const [ticker, cik] of Object.entries(ciks)) {
+        const body = JSON.parse((await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, "0")}.json`, { "User-Agent": userAgent })).text) as { facts: Record<string, Record<string, { units: Record<string, { start?: string; end: string; val: number; form: string }[]> }>> };
+        const tags = Object.entries(body.facts).filter(([t]) => t !== "dei").flatMap(([, all]) => Object.entries(all)).filter(([tag]) => wanted.test(tag)).flatMap(([tag, { units }]) => {
+          const last = Object.values(units).flat().filter((f) => /^(10|20)-/.test(f.form)).reduce<{ start?: string; end: string; val: number } | null>((a, f) => (!a || f.end >= a.end ? f : a), null);
+          return last && last.end >= "2025-12-01" ? [`${tag} ${last.start ? `${last.start}..` : ""}${last.end} ${Math.round(last.val / 1e6)}`] : [];
+        });
+        log({ provider: "sec-edgar", ticker, tags });
+      }
+      results.push(true);
       break;
     }
     case "fact-gaps": {
