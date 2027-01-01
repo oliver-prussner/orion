@@ -103,6 +103,8 @@ export interface SecYear {
   readonly end: PlainDate;
   readonly filedOn: PlainDate | null;
   readonly lines: ReadonlyMap<string, StatementLineItem>;
+  /** Every amount tagged as a write-down for the year, the largest first. One can hold another, so they are not added. */
+  readonly writeDowns: readonly Decimal[];
 }
 
 export interface SecTrailing {
@@ -140,6 +142,19 @@ const days = (f: Flow) => daysBetween(plainDate(f.start), plainDate(f.end));
 const isYear = (f: Flow) => days(f) >= 350 && days(f) <= 380;
 const near = (a: string, b: string) => Math.abs(daysBetween(plainDate(a), plainDate(b))) <= WEEK;
 const number = (f: Fact) => toDecimal(String(f.val));
+
+/**
+ * Some companies put profit before tax under the tag for operating profit: the
+ * same amount, in any of their reports, though there is interest between them.
+ */
+function asPretax(lines: Map<string, StatementLineItem>, reported: readonly Decimal[]): void {
+  const operating = lines.get("operating_income");
+  const pretax = lines.get("pretax_income");
+  const interest = lines.get("interest_expense")?.value.abs();
+  if (!operating || !pretax || !interest?.greaterThan(operating.value.abs().times("0.05")) || ![pretax.value, ...reported].some((v) => v.equals(operating.value))) return;
+  lines.set("pretax_income", { ...pretax, value: operating.value });
+  lines.delete("operating_income");
+}
 
 /** Both tags were used for one period with one amount, and never with different ones. */
 function sameLine(a: readonly Flow[], b: readonly Flow[]): boolean {
@@ -237,6 +252,7 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   }
   const lines = new Map<string, StatementLineItem>(parseSecCompanyFacts({ body: JSON.stringify({ cik: parsed.cik, entityName: parsed.entityName, facts: { "us-gaap": asYear } }) }).flatMap((s) => s.lineItems.map((i) => [i.code ?? i.label, i] as const)));
 
+  asPretax(lines, []);
   let interestIs: SecTrailing["interestIs"] = lines.get("interest_expense")?.label === INTEREST_PAID_LABEL ? "paid" : null;
   const netInterest = lines.has("interest_expense") ? undefined : NET_INTEREST_TAGS.map(total).find((v) => v !== undefined);
   if (netInterest?.isNegative()) {
@@ -253,6 +269,9 @@ export function parseSecTrailing(body: string): SecTrailing | null {
     years.set(s.periodEnd, year);
     for (const i of s.lineItems) if (i.code) year.set(i.code, i);
   }
+  const ofYear = (tag: string, end: string) => flows(tag).filter((f) => f.end === end && isYear(f) && ANNUAL.test(f.form));
+  for (const [end, year] of years) asPretax(year, PRETAX_TAGS.flatMap((tag) => ofYear(tag, end).map(number)));
+  const writeDownsOf = (end: string) => [...WRITE_DOWN_TAGS].flatMap((tag) => { const all = ofYear(tag, end); return all.length > 0 ? [number(all.reduce(newestFiled))] : []; }).filter((v) => v.greaterThan(0)).sort((a, b) => b.comparedTo(a));
   const filedOn = (end: string) => {
     const of = ["OperatingIncomeLoss", "NetIncomeLoss", "ProfitLoss"].map((tag) => flows(tag).filter((f) => f.end === end && isYear(f) && ANNUAL.test(f.form))).find((list) => list.length > 0);
     return of ? plainDate(of.reduce(newestFiled).filed) : null;
@@ -287,7 +306,7 @@ export function parseSecTrailing(body: string): SecTrailing | null {
     coverYearBefore: yearBefore && asShares(yearBefore),
     averageBasic: averages.length > 0 ? number(averages.reduce((a, b) => (days(b) < days(a) ? b : a))) : null,
     // A 10-K also gives balances at quarter ends; a year has sales or a profit.
-    years: [...years].filter(([, y]) => y.has("revenue") || y.has("operating_income") || y.has("pretax_income")).sort(([a], [b]) => b.localeCompare(a)).map(([end, y]) => ({ end: plainDate(end), filedOn: filedOn(end), lines: y })),
+    years: [...years].filter(([, y]) => y.has("revenue") || y.has("operating_income") || y.has("pretax_income")).sort(([a], [b]) => b.localeCompare(a)).map(([end, y]) => ({ end: plainDate(end), filedOn: filedOn(end), lines: y, writeDowns: writeDownsOf(end) })),
     restated: restatedTags.some((tag) => tag === "OperatingIncomeLoss" || /^(Revenue|SalesRevenue)/.test(tag)),
   };
 }
