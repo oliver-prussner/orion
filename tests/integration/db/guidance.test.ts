@@ -58,6 +58,16 @@ describe("guidance lines (D-173)", () => {
     expect(found.profitToCash).toEqual(rows);
   });
 
+  it("takes the year from what the company will earn, not from its other plans", () => {
+    const plans = ["We expect to open a second shed in early 2027.", "The US launch of the made-up pill is expected in 2027.", "We expect approval in 2027."];
+    expect(guidanceLines([...plans, "We expect 2026 sales of $400 million."], 2026).guideYear).toBe(2026);
+  });
+
+  it("ends the guide at the highlights, and leaves lists of risks out", () => {
+    const found = guidanceLines(["Guidance", "Sales are expected to rise by 5%.", "Results highlights", "Sheds | 12 | 14", "(x) | our ability to forecast demand and manage 3 sheds;"], 2026);
+    expect(found.guide).toEqual(["Guidance", "Sales are expected to rise by 5%."]);
+  });
+
   it("takes no guide from results held against an old one, and keeps a raised one", () => {
     const raised = "We are raising our full-year 2026 revenue guidance to $600 million, above our prior guidance of $580 million.";
     expect(
@@ -141,6 +151,18 @@ describe("get_company_guidance", () => {
     });
     // The early guide for 2027 is a word on next year.
     expect(r.result.companies[0]!.notFound).toEqual(["a table from profit or operating cash to free cash flow", "one-off costs"]);
+  });
+
+  it("counts a section on next year as a word on it", async () => {
+    const was = pages["q3.htm"]!;
+    const kept = filings;
+    filings = [["8-K", "2026-11-05", "2.02,9.01"], ["8-K", "2026-08-05", "2.02,9.01"]];
+    pages["0000000011-26-000000-index.htm"] = index([["q3.htm", "EX-99.1"]]);
+    pages["q3.htm"] = page(p("2026 Outlook"), table(["Sales", "$400 to $410 million"]), p("Full Year 2027 Considerations"), table(["Sales", "2% currency headwind"]));
+    const r = (await call({ securities: ["NASDAQ:MKUP"] })) as { result: { companies: { since: unknown[]; notFound: string[] }[] } };
+    Object.assign(pages, { "q3.htm": was, "0000000011-26-000000-index.htm": index([["early.htm", "EX-99.1"]]) });
+    filings = kept;
+    expect(r.result.companies[0]!.notFound).not.toContain("a word on next year");
   });
 
   it("looks further back when the results before hold no guide", async () => {

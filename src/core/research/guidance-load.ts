@@ -107,7 +107,9 @@ function assemble(security: string, now: GuidanceSource, old: GuidanceSource | n
   const yearsOf = (s: GuidanceSource) => s.documents.flatMap((d) => d.guideYear ?? []);
   // An early guide for next year, given after the results, is a word on next year too.
   const early = since.some((s) => yearsOf(s).some((y) => y > Math.max(...yearsOf(now)) && yearsOf(now).length > 0));
-  const found = (part: Part) => (part === "nextYear" && early) || [now, ...since].some((s) => s.documents.some((d) => (d[part]?.length ?? 0) > 0));
+  // Some guides end with a section on next year: "Full Year 2027 Considerations".
+  const ahead = now.documents.some((d) => d.guide?.some((l) => l.length < 80 && new RegExp(`\\b(FY ?|(full|fiscal)[- ]year )${d.guideYear! + 1}\\b`, "i").test(l)));
+  const found = (part: Part) => (part === "nextYear" && (early || ahead)) || [now, ...since].some((s) => s.documents.some((d) => (d[part]?.length ?? 0) > 0));
   return {
     security,
     newest: now,
