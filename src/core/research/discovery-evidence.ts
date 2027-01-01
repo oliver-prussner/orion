@@ -17,7 +17,7 @@ export const DISCOVERY_EVIDENCE_STEPS = [
   { key: "qualityScore", label: "a full quality score" },
   { key: "research", label: "accepted research" },
   { key: "valuation", label: "a valuation" },
-  { key: "bearCase", label: "an accepted bear case" },
+  { key: "bearCase", label: "an accepted case against" },
   { key: "opportunityScore", label: "an opportunity score" },
 ] as const;
 
@@ -31,6 +31,6 @@ export function missingDiscoveryEvidence(e: DiscoveryEvidence): string[] {
 /** One sentence for a card: what is missing, or that the evidence is complete. */
 export function discoveryEvidenceLine(e: DiscoveryEvidence): string {
   const missing = missingDiscoveryEvidence(e);
-  if (missing.length === 0) return "Evidence in: price, quality score, research, valuation, bear case and opportunity score.";
+  if (missing.length === 0) return "Evidence in: price, quality score, research, valuation, case against and opportunity score.";
   return `Still missing before a decision: ${missing.join(", ")}.`;
 }

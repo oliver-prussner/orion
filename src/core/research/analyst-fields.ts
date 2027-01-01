@@ -16,11 +16,24 @@ const decimal = z.string().regex(/^-?\d+(\.\d+)?$/, "Give a number like 1234.5, 
 export const WORRY_DIRECTIONS = ["falls", "rises", "falls_below", "rises_above"] as const;
 export type WorryDirection = (typeof WORRY_DIRECTIONS)[number];
 export const WORRY_LABELS: Record<WorryDirection, string> = {
-  falls: "worrying if it falls",
-  rises: "worrying if it rises",
-  falls_below: "worrying below",
-  rises_above: "worrying above",
+  falls: "Worrying if it falls",
+  rises: "Worrying if it rises",
+  falls_below: "Worrying below",
+  rises_above: "Worrying above",
 };
+
+/** A tracked figure as it reads on screen: "84,725 students", "87.98%", "US$2,100m", keeping the decimals the report gave. */
+export function metricText(value: string, unit?: string): string {
+  const [whole = "", decimals] = value.replace("-", "").split(".");
+  const sign = value.startsWith("-") ? "\u2212" : "";
+  const figure = `${whole.replace(/\B(?=(\d{3})+$)/g, ",")}${decimals ? `.${decimals}` : ""}`;
+  if (!unit) return `${sign}${figure}`;
+  const percent = /^(?:%|per ?cent\b)(.*)$/i.exec(unit);
+  if (percent) return `${sign}${figure}%${percent[1]}`;
+  const money = /^([A-Z]{0,3}[$£€¥])\s*(m|millions?|bn|b|billions?)\b(.*)$/i.exec(unit);
+  if (money) return `${sign}${money[1]}${figure}${money[2]!.toLowerCase().startsWith("m") ? "m" : "bn"}${money[3]}`;
+  return `${sign}${figure} ${unit}`;
+}
 
 export const MetricToTrackSchema = z
   .strictObject({

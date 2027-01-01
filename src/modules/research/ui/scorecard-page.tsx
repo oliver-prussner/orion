@@ -99,7 +99,7 @@ function Summary({ scorecard, notCounted }: { scorecard: Scorecard; notCounted: 
             { label: "Your odds, on reported results", text: score(probabilities.meanBrier), detail: `${probabilities.count} scored`, tone: probabilities.meanBrier ? undefined : "unknown" },
             { label: "On where the price went", text: score(priceConvergence.meanBrier), detail: `${priceConvergence.count} scored`, tone: priceConvergence.meanBrier ? undefined : "unknown" },
           ]}
-          note="0 is perfect and lower is better. For comparison, always giving 50% to the base case and 25% to each side scores 0.375 when the base case happens."
+          note="0 is perfect and lower is better. For comparison, always giving 50% to the most likely case and 25% to each side scores 0.375 when the most likely case happens."
         />
       </div>
       <div className="mt-1">

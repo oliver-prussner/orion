@@ -174,7 +174,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
 
   // Probability-weighted value in 3 years, against today's price, read through the record.
   const atHorizon = v.price.expectedReturns?.find((h) => h.years === HORIZON_YEARS);
-  if (!atHorizon) gaps.excess_return_3y = v.price.expectedReturnsError ?? `${label} has no bear, base and bull probabilities.`;
+  if (!atHorizon) gaps.excess_return_3y = v.price.expectedReturnsError ?? `${label} has no chances for its three values.`;
   else {
     const stored = toDecimal(atHorizon.annualReturn);
     const raw = useClose ? rebaseYearlyReturn(stored, HORIZON_YEARS, toDecimal(v.price.price), price) : stored;

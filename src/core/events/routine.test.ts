@@ -72,6 +72,33 @@ describe("a notice Orion could not read", () => {
   });
 });
 
+describe("director forms", () => {
+  it("say whose shares changed", () => {
+    const say = (title: string) => readableTitle({ title, details: {} });
+    expect(say("Appendix 3Y Person")).toBe("Change in a director's shares: Person");
+    expect(say("Anna Person Appendix 3Y")).toBe("Change in a director's shares: Anna Person");
+    expect(say("Appendix 3Y - Anna Person")).toBe("Change in a director's shares: Anna Person");
+    expect(say("Change of Director's Interest Notice")).toBe("Change in a director's shares");
+    expect(say("Change of Directors Interest Notice X 2")).toBe("Change in 2 directors' shares");
+    expect(say("Change of Director's Interest Notices x 2 - Options Expiry")).toBe("Change in 2 directors' shares: Options Expiry");
+    expect(say("Initial Director's Interest Notice - Anna Person")).toBe("A new director's shares: Anna Person");
+    expect(say("Appendix 3Z Person")).toBe("A departing director's shares: Person");
+    expect(say("Sale of 1,000 shares by a director")).toBe("Sale of 1,000 shares by a director");
+  });
+  it("count as a form wherever the form's name stands", () => {
+    expect(readMateriality(FF, "Anna Person Appendix 3Y", "material")).toBe("notable");
+  });
+});
+
+describe("US filings", () => {
+  it("are named in words, without a pointer in place of a job", () => {
+    const say = (form: string, what: string) => readableTitle({ title: `${form}: ${what}`, details: { form } });
+    expect(say("8-K", "material agreement; Regulation FD disclosure")).toBe("Material agreement; information shared with all investors at once (8-K)");
+    expect(say("8-K", "results of operations")).toBe("Results (8-K)");
+    expect(say("4", "Madeup Anna (See Remarks) sold 9,000 shares for about US$168,000")).toBe("Madeup Anna sold 9,000 shares for about US$168,000");
+  });
+});
+
 describe("short positions", () => {
   it("are said in a sentence", () => {
     const say = (title: string) => readableTitle({ title, details: {} });

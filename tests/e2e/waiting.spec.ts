@@ -35,7 +35,7 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
 
     await page.setViewportSize({ width: 390, height: 664 });
     await page.goto("/");
-    await page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Approve what Claude prepared/ }).click();
+    await page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Accept what Claude prepared/ }).click();
     await expect(page).toHaveURL(/\/research\/waiting$/);
 
     const card = page.getByRole("list", { name: "Company by company" }).getByRole("listitem").filter({ hasText: name });

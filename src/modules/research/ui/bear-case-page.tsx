@@ -56,7 +56,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
 
   return (
     <article className="flex flex-col gap-7">
-      <PageTitle back={{ href: companyHref(b.securityId, "bear-case"), label: security?.ticker ?? "Back" }} title={`Bear case ${b.versionNumber}`}>
+      <PageTitle back={{ href: companyHref(b.securityId, "bear-case"), label: security?.ticker ?? "Back" }} title={`The case against, version ${b.versionNumber}`}>
         {security ? `${security.name}. ` : ""}
         {b.status === "published" ? `Accepted ${fullDate(savedDay(b.publishedAt!))}` : "Draft, not yet accepted"}, as of {fullDate(b.asOf)}.
       </PageTitle>
@@ -98,7 +98,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
         <p className="max-w-prose leading-relaxed whitespace-pre-wrap">{b.whyTheMarketMightBeRight}</p>
       </Section>
 
-      <Section title="Bull, bear and judge rounds" id="debates">
+      <Section title="Both sides, then a judge" id="debates">
         <div className="flex flex-col gap-3">
           {debates.length > 0 && (
             <List label="Debates">
@@ -114,7 +114,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
             </List>
           )}
           <p className="max-w-prose text-[0.9375rem] text-muted">
-            A new Claude chat answers each argument, the bear side replies once, and a judge marks each point answered, partly answered or unanswered. Points left open are worth watching as reasons to
+            A new Claude chat answers each argument, the side against replies once, and a judge marks each point answered, partly answered or unanswered. Points left open are worth watching as reasons to
             sell.
           </p>
           {b.status === "published" ? (
@@ -125,13 +125,13 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
               </div>
             </Fold>
           ) : (
-            <p className="text-[0.9375rem]">Accept the bear case to run the rounds on it.</p>
+            <p className="text-[0.9375rem]">Accept the case against to run the rounds on it.</p>
           )}
         </div>
       </Section>
 
       {b.status === "draft" && (
-        <WaitingCard id="publish" title="Accept this bear case">
+        <WaitingCard id="publish" title="Accept the case against">
           <p className="text-[0.9375rem] text-muted">Once accepted it can no longer be changed. Orion then counts it when you record a buy.</p>
           <PublishBearCaseForm bearCaseId={b.id} />
           <form action={deleteBearCaseDraftAction}>

@@ -32,7 +32,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
           const table = (
             <PhoneTable
               label={`Valuation v${v.versionNumber} forecasts against reported results`}
-              columns={["Forecast", "Base", "Bear to bull", "Reported", "Result"]}
+              columns={["Forecast", "Most likely", "Bad to good", "Reported", "Result"]}
               rows={v.comparisons.map((c) => ({
                 id: `${c.fiscalPeriod}-${c.metric}`,
                 cells: [
@@ -64,7 +64,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
           );
         })}
         <p className="text-xs text-muted">
-          Reported free cash flow is operating cash flow less capital expenditure (software, development and mines included), after interest; valuation forecasts are before interest, so compare with care. A positive difference means the company did better than the base case.
+          Reported free cash flow is operating cash flow less capital expenditure (software, development and mines included), after interest; valuation forecasts are before interest, so compare with care. A positive difference means the company did better than the most likely case.
         </p>
       </Topic>
 

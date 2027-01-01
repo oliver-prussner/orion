@@ -162,7 +162,7 @@ function VersionView({
         back={{ href: companyHref(security.id, "research"), label: security.ticker }}
         title={
           <>
-            <CompanyGlide id={security.id} part="name" text={security.name} /> <span className="text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
+            <CompanyGlide id={security.id} part="name" text={security.name} /> <span className="block text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
           </>
         }
       >
@@ -280,7 +280,7 @@ function VersionView({
                 {s.publishedOn ? `, published ${fullDate(s.publishedOn)}` : ""}
                 {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, read {fullDate(savedDay(s.retrievedAt))}
               </span>
-              <SourceCheckNote check={sourceChecks.get(s.id)} />
+              {sourceChecks.size > 0 && <SourceCheckNote check={sourceChecks.get(s.id)} />}
             </li>
           ))}
         />
@@ -326,7 +326,7 @@ const OUTCOME_STYLE: Record<SourceCheckRow["outcome"], string> = {
 };
 
 function SourceCheckNote({ check }: { check: SourceCheckRow | undefined }) {
-  if (!check) return <span className="mt-0.5 block text-[0.84375rem] text-muted">Not fetched yet.</span>;
+  if (!check) return <span className="mt-0.5 block text-[0.84375rem] text-muted">Not opened yet.</span>;
   return (
     <span className={`mt-0.5 block text-[0.84375rem] ${OUTCOME_STYLE[check.outcome]}`}>
       {check.note} Checked {fullDate(savedDay(check.checkedAt))}.
@@ -394,6 +394,12 @@ const VIEWS: Record<string, { label: string; style: string }> = {
   insufficient_evidence: { label: "Not enough evidence", style: "text-muted" },
 };
 
+/** "Risk: Weak" reads as good news and "Valuation: Strong" as an expensive share, so these two say what they mean. The stored rating is unchanged. */
+const VIEW_WORDS: Partial<Record<string, Record<string, string>>> = {
+  risk: { strong: "Low", adequate: "Moderate", weak: "High" },
+  valuation: { strong: "Cheap", adequate: "Fair", weak: "Expensive" },
+};
+
 /** Each part of the business rated; a tap shows why. The rating is always a word, never only a colour. */
 function AssessmentList({ assessment }: { assessment: z.infer<typeof Assessment> }) {
   const label = (id: string) => ASSESSMENT_DIMENSIONS.find((d) => d.id === id)?.label ?? id;
@@ -413,7 +419,7 @@ function AssessmentList({ assessment }: { assessment: z.infer<typeof Assessment>
               <details className="group/topic">
                 <summary className="flex min-h-11 items-center gap-3 py-2">
                   <h3 className="min-w-0 flex-1 font-semibold">{label(r.dimension)}</h3>
-                  <span className={`shrink-0 font-semibold ${view.style}`}>{view.label}</span>
+                  <span className={`shrink-0 font-semibold ${view.style}`}>{VIEW_WORDS[r.dimension]?.[r.view] ?? view.label}</span>
                   <Unfolds />
                 </summary>
                 <div className="flex flex-col gap-2 text-muted">

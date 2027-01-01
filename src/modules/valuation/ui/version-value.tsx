@@ -72,7 +72,7 @@ export function VersionValue({
 
   const cases: CaseView[] = SCENARIO_NAMES.map((s) => ({
     id: s,
-    short: SCENARIO_LABELS[s],
+    short: SWITCH_WORDS[s],
     label: CASE_WORDS[s],
     value: shareText(o.scenarios[s].valuePerShare, c),
     ...versus(o.scenarios[s].valuePerShare, against, c),
@@ -110,18 +110,21 @@ export function VersionValue({
 function passesText(passes: NonNullable<DcfValuationVersion["inputs"]["weightPasses"]>): string {
   const { weights, spread, maxSpread } = medianOfPasses(passes);
   const pc = (d: Decimal) => `${d.times(100).toDecimalPlaces(1).toString()}%`;
-  return `Probabilities are the median of three independent passes: bear ${pc(weights.bear)}, base ${pc(weights.base)}, bull ${pc(weights.bull)}. The passes differed by up to ${pc(spread.bear)} on bear, ${pc(spread.base)} on base and ${pc(spread.bull)} on bull${maxSpread.greaterThan("0.15") ? ", which is wide: the odds are unsure." : "."}`;
+  return `Probabilities are the median of three independent passes: ${pc(weights.bear)} that it goes badly, ${pc(weights.base)} for the most likely case and ${pc(weights.bull)} that it goes well. The passes differed by up to ${pc(spread.bear)}, ${pc(spread.base)} and ${pc(spread.bull)}${maxSpread.greaterThan("0.15") ? ", which is wide: the odds are unsure." : "."}`;
 }
+
+/** Four buttons share a phone's width, so each case gets one word there; the big figure above says it in full. */
+const SWITCH_WORDS = { bear: "Bad", base: "Likely", bull: "Good" } as const;
 
 /** Anything about this version that should lower trust in the figure above. */
 function Cautions({ version: v }: { version: ValuationVersion }) {
   const lines: ReactNode[] = [];
   if (v.method === "dcf") {
-    if (!v.outputs.ordered) lines.push("The bear case is worth more than the base case or the base more than the bull. Check the scenario labels.");
+    if (!v.outputs.ordered) lines.push("The three values are out of order: a worse case is worth more than a better one. Check which is which.");
     const under = SCENARIO_NAMES.filter((s) => toDecimal(v.outputs.scenarios[s].valuePerShare).isNegative());
     if (under.length > 0) lines.push(`${under.map((s) => SCENARIO_LABELS[s]).join(" and ")}: below zero because the company would owe more than the business is worth. The shares could end up worth nothing, but you can't lose more than you paid.`);
     const share = v.outputs.scenarios.base.terminalShareOfEnterpriseValue;
-    if (toDecimal(share).greaterThan("0.75")) lines.push(`${percent(share, 0)} of the base value comes from after the forecast ends, so it depends heavily on the long-run assumptions.`);
+    if (toDecimal(share).greaterThan("0.75")) lines.push(`${percent(share, 0)} of the most likely value comes from after the forecast ends, so it depends heavily on the long-run assumptions.`);
   } else if (SCENARIO_NAMES.some((s) => toDecimal(v.outputs.scenarios[s].navPerShare).isNegative())) {
     lines.push("In at least one case borrowings and costs exceed what the projects and cash are worth, so that value is shown as zero: shareholders cannot lose more than their shares.");
   }
@@ -145,7 +148,7 @@ function AgainstPrice({ version: v, requiredReturnPercent, buy }: { version: Val
   // Worked out again from the saved values: versions saved before the bear value stopped at zero hold a loss above 100%.
   const swing = p.downsideToUpside && downsideToUpside(v.outputs.scenarios.bear.valuePerShare, v.outputs.scenarios.bull.valuePerShare, p.price);
   const required = percent(v.inputs.requiredMarginOfSafety, 0);
-  const position = p.position === "at_or_below_entry_price" ? "The price is at or below it." : p.position === "above_value" ? "The price is above the base value." : "The price is between it and the base value.";
+  const position = p.position === "at_or_below_entry_price" ? "The price is at or below it." : p.position === "above_value" ? "The price is above the most likely value." : "The price is between it and the most likely value.";
   const below = buy && toDecimal(p.price).lessThanOrEqualTo(buy.price);
   return (
     <Section title="Is the price right?">
@@ -176,15 +179,15 @@ function AgainstPrice({ version: v, requiredReturnPercent, buy }: { version: Val
             />
           )
         )}
-        <Row title="Margin of safety" detail={margin.isNegative() ? "The price is above the base value." : "How far the price is below the base value."} right={percent(p.marginOfSafety)} />
+        <Row title="Margin of safety" detail={margin.isNegative() ? "The price is above the most likely value." : "How far the price is below the most likely value."} right={percent(p.marginOfSafety)} />
         <Row title={`Price for a ${required} margin`} detail={position} right={shareText(p.entryPrice, c)} />
         {swing && (
           <Row
             title="Loss against gain"
             detail={
               swing.ratio
-                ? `Down to the bear value against up to the bull value. You risk ${swing.ratio.toFixed(2)} for each 1 you could gain.`
-                : "There is no gain even in the bull case."
+                ? `Down to the value if it goes badly, against up to the value if it goes well. You risk ${swing.ratio.toFixed(2)} for each 1 you could gain.`
+                : "There is no gain even if it goes well."
             }
             right={`\u2212${percent(swing.downside)}`}
             rightDetail={`+${percent(swing.upside)}`}
@@ -203,7 +206,7 @@ function Returns({ version: v, adjustment }: { version: ValuationVersion; adjust
     <Section title="What it could earn">
       <List label="Yearly return">
         {price.impliedReturn !== undefined && v.method === "dcf" && (
-          <Row title="If the base case comes true" detail="Whatever the share price does meanwhile." right={price.impliedReturn ? percent(price.impliedReturn) : "No rate fits"} rightDetail={price.impliedReturn && "a year"} />
+          <Row title="If the most likely case comes true" detail="Whatever the share price does meanwhile." right={price.impliedReturn ? percent(price.impliedReturn) : "No rate fits"} rightDetail={price.impliedReturn && "a year"} />
         )}
         {price.expectedReturns?.map((h) => (
           <Row
@@ -214,12 +217,12 @@ function Returns({ version: v, adjustment }: { version: ValuationVersion; adjust
             rightDetail="a year"
           />
         ))}
-        {!price.expectedReturns && <Row title="If the price reaches its value" detail={price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."} />}
+        {!price.expectedReturns && <Row title="If the price reaches its value" detail={price.expectedReturnsError ?? "Give the three values their chances to see these returns."} />}
       </List>
       <SmallPrint summary="Why not to count on these">
         They assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
-        The bear value is held flat and base and bull grow at {v.method === "risked_nav" ? "the required return" : "their discount rate"} while waiting
-        {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew the bear value, method 1)" : ""}.
+        The value if it goes badly is held flat, and the other two grow at {v.method === "risked_nav" ? "the required return" : "their discount rate"} while waiting
+        {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew that value, method 1)" : ""}.
       </SmallPrint>
       {adjustment && (
         <p className="mt-2 text-[0.9375rem]" role="note" aria-label="Forecast track record">
@@ -244,7 +247,7 @@ function PriceAssumes({ version: v, marketImplied }: { version: DcfValuationVers
             <ReverseRow label="Revenue growth" output={reverse.revenueGrowth} />
             <ReverseRow label="EBIT margin" output={reverse.ebitMargin} />
           </List>
-          <p className="mt-2.5 text-sm text-muted">Each line changes one base-case assumption, the same in every forecast year, until the value equals the price.</p>
+          <p className="mt-2.5 text-sm text-muted">Each line changes one assumption of the most likely case, the same in every forecast year, until the value equals the price.</p>
         </>
       )}
       {marketImplied && (
@@ -255,7 +258,7 @@ function PriceAssumes({ version: v, marketImplied }: { version: DcfValuationVers
               {datesInWords(line, marketImplied.priceDate)}
             </p>
           ))}
-          <p>Every other base-case input is unchanged; history is from stored annual statements. This feeds the opportunity score&apos;s expectation gap.</p>
+          <p>Everything else in the most likely case is unchanged; history is from stored annual statements. This feeds the opportunity score&apos;s expectation gap.</p>
           </SmallPrint>
         </div>
       )}
@@ -270,7 +273,7 @@ function ReverseRow({ label, output }: { label: string; output: ReverseOutput })
   return (
     <Row
       title={label}
-      detail={`Your base case says ${percent(output.entered)}.${output.monotonic ? "" : " This may not be the only answer, because the value does not rise steadily with this assumption."}`}
+      detail={`Your most likely case says ${percent(output.entered)}.${output.monotonic ? "" : " This may not be the only answer, because the value does not rise steadily with this assumption."}`}
       right={percent(output.implied)}
       rightDetail={gap.abs().lessThan("0.0005") ? "the same" : `${size} points ${gap.isNegative() ? "less" : "more"}`}
     />

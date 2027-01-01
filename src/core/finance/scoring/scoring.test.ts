@@ -215,7 +215,7 @@ describe("opportunityVerdict", () => {
   it("blocks the buy-candidate label without a bear case or with a broken kill criterion", () => {
     const v = opportunityVerdict(opp("0.15"), quality(10), { ...gates, hasBearCase: false, killCriterionBroken: true });
     expect(v.action).toBe("wait_for_price");
-    expect(v.reasons[0]).toMatch(/no accepted bear case; a kill criterion is broken/);
+    expect(v.reasons[0]).toMatch(/no accepted case against; a kill criterion is broken/);
   });
 
   it("calls a low-quality, high-opportunity company a special situation", () => {

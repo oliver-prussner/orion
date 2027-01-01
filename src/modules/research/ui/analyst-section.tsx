@@ -1,6 +1,6 @@
 import { fullDate } from "@/lib/ui/dates";
 import type { ReactNode } from "react";
-import { AnalystFieldsSchema, WORRY_LABELS, type AnalystFields } from "@/core/research/analyst-fields";
+import { AnalystFieldsSchema, WORRY_LABELS, metricText, type AnalystFields } from "@/core/research/analyst-fields";
 import { Section } from "@/lib/ui/kit";
 import { addAnalystCatalystAction } from "./analyst-actions";
 
@@ -31,12 +31,12 @@ export function AnalystSection({ analyst, versionId, published, calendarTitles }
               <li key={i} className="py-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <span className="font-semibold">{m.name}</span>
-                  <span className="figure shrink-0 text-right font-semibold tabular-nums">{m.latest ? `${m.latest}${m.unit ? ` ${m.unit}` : ""}` : "Not given"}</span>
+                  <span className="shrink-0 text-right font-semibold tabular-nums">{m.latest ? metricText(m.latest, m.unit) : "Not given"}</span>
                 </div>
                 <div className="flex items-baseline justify-between gap-4 text-[0.84375rem] text-muted">
                   <span>
                     {WORRY_LABELS[m.worryIf]}
-                    {m.threshold ? ` ${m.threshold}${m.unit ? ` ${m.unit}` : ""}` : ""}
+                    {m.threshold ? ` ${metricText(m.threshold, m.unit)}` : ""}
                   </span>
                   {m.latest && <span className="shrink-0">{m.period}</span>}
                 </div>
@@ -126,8 +126,8 @@ export function AnalystSection({ analyst, versionId, published, calendarTitles }
                     {h.holder}
                     <Ref refs={[h.claimRef]} />
                   </span>
-                  <span className="figure shrink-0 tabular-nums">
-                    {h.percent}% <span className="text-[0.84375rem] text-muted">at {fullDate(h.asOf)}</span>
+                  <span className="shrink-0 tabular-nums">
+                    <span className="figure">{h.percent}%</span> <span className="text-[0.84375rem] text-muted">at {fullDate(h.asOf)}</span>
                   </span>
                 </li>
               ))}

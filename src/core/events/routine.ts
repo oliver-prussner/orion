@@ -19,7 +19,7 @@ const US_MENTIONS = "sec-mentions";
 /** Forms that follow a share issue, trade or buy-back already announced; they say nothing new about the company. A running buy-back files an "Update" most days. */
 const PAPERWORK = /\b(cleansing (notice|statement)|application for quotation of securities|notification (regarding|of) (unquoted|cessation of) securities|(notice under )?section 708a|update - notification of buy-?back)\b/i;
 /** The standard director form: what it says is read separately (D-058), and most report no trade on market. */
-const DIRECTOR_FORM = /^((initial |final |change (of|in) )director('|’)?s'? interest notices?|appendix 3[xyz])\b/i;
+const DIRECTOR_FORM = /^((initial |final |change (of|in) )director('|’)?s'? interest notices?|appendix 3[xyz])\b|\bappendix 3[xyz]$/i;
 
 /** The materiality to use for a stored event: ASX paperwork is routine, and a standard director form is notable at most. */
 export function readMateriality(source: string, title: string, stored: Materiality): Materiality {
@@ -60,6 +60,25 @@ function readableOwner(title: string, details: OrionEvent["details"]): string {
   return before + (/[a-z]/.test(owner) ? owner : smallWords(owner)) + after.replace(/^ \([^a-z]*?\)(?= )/, smallWords);
 }
 
+/** SEC's names for what an 8-K is about, in words. */
+const SEC_ITEMS: readonly (readonly [RegExp, string])[] = [
+  [/\bRegulation FD disclosure\b/i, "information shared with all investors at once"],
+  [/\bresults of operations\b/i, "results"],
+  [/\bother events\b/i, "other news"],
+  [/\breport of a foreign issuer\b/i, "news from a company based outside the US"],
+];
+
+/** "Appendix 3Y Brooke" and "Change of Director's Interest Notice - Carl Stubbings" say whose holding changed; null for any other headline. */
+function readableDirectorForm(title: string): string | null {
+  if (!DIRECTOR_FORM.test(title)) return null;
+  const kind = /appendix 3x|^initial/i.test(title) ? "A new director's shares" : /appendix 3z|^final/i.test(title) ? "A departing director's shares" : /^(change|appendix 3y)|appendix 3y$/i.test(title) ? "Change in a director's shares" : null;
+  if (!kind) return null;
+  const rest = title.replace(/^((initial |final |change (of|in) )director('|’)?s'? interest notices?|appendix 3[xyz])|appendix 3[xyz]$/i, "").replace(/^[\s:–-]+|[\s:–-]+$/g, "");
+  const many = /^x (\d+)\b\s*(?:[–-]\s*)?(.*)$/i.exec(rest);
+  if (many) return `${kind.replace("a director's", `${many[1]} directors'`)}${many[2] ? `: ${many[2]}` : ""}`;
+  return rest ? `${kind}: ${rest}` : kind;
+}
+
 const REPORT_NAMES: Record<string, string> = { "10-K": "annual report", "20-F": "annual report", "40-F": "annual report", "10-Q": "quarterly report" };
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -67,7 +86,8 @@ const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1
 function readableFiling(title: string, form: string): string {
   const late = REPORT_NAMES[form.replace(/^NT /, "").replace(/\/A$/, "")];
   if (form.startsWith("NT ") && late) return `Its ${late} will be late (${form})`;
-  return `${capital(title.slice(form.length + 1).trim().replace(/ \(amended\)$/, ", amended"))} (${form})`;
+  const what = SEC_ITEMS.reduce((text, [name, words]) => text.replace(name, words), title.slice(form.length + 1).trim().replace(/ \(amended\)$/, ", amended"));
+  return `${capital(what)} (${form})`;
 }
 
 /** A report's wording check with the warning first: the phrase that is new matters more than how much of the text is the same. */
@@ -99,6 +119,7 @@ const inMillions = (text: string) => text.replace(/US\$(\d{1,3}(?:,\d{3}){2,})\b
 function readableInsider(what: string, form: string): string {
   const said = what
     .replace(/ \(amended\)$/, "")
+    .replace(/ \(see remarks?\)/i, "")
     .replace(/^insider trade by a director, officer or 10% holder$/, "A director, officer or 10% holder reported a change in their shares")
     .replace(/grant, option exercise or tax withholding only$/, "had a share award, option exercise or tax withholding, with nothing traded")
     .replace(/ under a 10b5-1 plan$/, " under a plan set in advance");
@@ -124,6 +145,8 @@ export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial
   const title = readableWording(readableOwner(e.title, e.details));
   // Insider forms are known by their number: 3, 4 and 5.
   if (form && title.startsWith(`${form}:`)) return /^\d(\/A)?$/.test(form) ? readableInsider(title.slice(form.length + 1).trim(), form) : readableFiling(title, form);
+  const director = readableDirectorForm(e.title.trim());
+  if (director) return director;
   // Several companies in one headline: the name says which.
   return e.securities?.length === 1 ? withoutOwnName(title, e.securities) : title;
 }

@@ -67,9 +67,9 @@ describe("bear case debates", () => {
   });
 
   it("refuses a draft bear case, another bear case version, missing rounds, another company and the same file twice", async () => {
-    await expect(importDebateFile(deps(ALICE), text((f) => (f.bearCaseVersion = 2)), draftBearCase, security)).rejects.toThrow(/Accept the bear case/);
-    await expect(importDebateFile(deps(ALICE), text((f) => (f.bearCaseVersion = 2)), bearCase, security)).rejects.toMatchObject({ problems: ["This debate answers bear case 2, not bear case 1."] });
-    await expect(importDebateFile(deps(ALICE), text((f) => f.rounds.pop()), bearCase, security)).rejects.toMatchObject({ problems: ["No round for bear case argument 2."] });
+    await expect(importDebateFile(deps(ALICE), text((f) => (f.bearCaseVersion = 2)), draftBearCase, security)).rejects.toThrow(/Accept the case against/);
+    await expect(importDebateFile(deps(ALICE), text((f) => (f.bearCaseVersion = 2)), bearCase, security)).rejects.toMatchObject({ problems: ["This debate answers case against 2, not case against 1."] });
+    await expect(importDebateFile(deps(ALICE), text((f) => f.rounds.pop()), bearCase, security)).rejects.toMatchObject({ problems: ["No round for argument 2."] });
     await expect(importDebateFile(deps(ALICE), text((f) => (f.security.code = "ABC")), bearCase, security)).rejects.toThrow(ResearchImportError);
     await expect(importDebateFile(deps(ALICE), text(), bearCase, security)).rejects.toThrow(/imported before/);
   });

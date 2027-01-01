@@ -25,16 +25,16 @@ export interface BuyCheckRecords {
 export function buyDecisionProblems(records: BuyCheckRecords): string[] {
   const problems: string[] = [];
   const v = records.latestValuation;
-  if (!v) problems.push("Value the company first: a buy needs a valuation with bear, base and bull probabilities and a risk tier.");
+  if (!v) problems.push("Value the company first: a buy needs a valuation with a chance for each of the three values and a risk tier.");
   else {
-    if (!v.hasProbabilities) problems.push(`Valuation version ${v.versionNumber} has no bear, base and bull probabilities. Add them in a new version before recording a buy.`);
+    if (!v.hasProbabilities) problems.push(`Valuation version ${v.versionNumber} has no chances for its three values. Add them in a new version before recording a buy.`);
     if (!v.riskTier) problems.push(`Valuation version ${v.versionNumber} has no risk tier. Choose one, with its reason, in a new version before recording a buy.`);
   }
   const maxAge = records.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const b = records.latestBearCase;
-  if (!b) problems.push("Get an independent bear case first: make the bear case instructions on this page, run them in a new Claude chat, import and accept the result.");
+  if (!b) problems.push("Get an independent case against first: make the instructions on this page, run them in a new Claude chat, import and accept the result.");
   else if (addDays(b.asOf, maxAge) < records.today) {
-    problems.push(`The latest accepted bear case (${b.asOf}) is more than ${maxAge} days old. Get a fresh one before recording a buy.`);
+    problems.push(`The latest accepted case against (${b.asOf}) is more than ${maxAge} days old. Get a fresh one before recording a buy.`);
   }
   return problems;
 }

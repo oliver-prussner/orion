@@ -62,7 +62,7 @@ export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResul
   let action: OpportunityAction = highOpp ? (highQuality ? "buy_candidate" : "special_situation") : highQuality ? "wait_for_price" : "not_now";
   if (action === "buy_candidate") {
     const blocks: string[] = [];
-    if (!gates.hasBearCase) blocks.push("no accepted bear case");
+    if (!gates.hasBearCase) blocks.push("no accepted case against");
     if (gates.killCriterionBroken) blocks.push("a kill criterion is broken");
     if (gates.policyBreach) blocks.push("buying would break a policy limit");
     if (blocks.length > 0) {

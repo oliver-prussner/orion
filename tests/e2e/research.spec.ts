@@ -115,7 +115,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   // Analyst view (issue #248): metrics to track, and its dates go on the calendar by themselves (D-138).
   const analyst = page.getByRole("region", { name: "Analyst view" });
   await expect(analyst).toContainText("Cash at bank");
-  await expect(analyst).toContainText("worrying below 20 A$m");
+  await expect(analyst).toContainText("Worrying below A$20m");
   await expect(analyst.getByRole("button", { name: /^Add to calendar/ })).toHaveCount(0);
   await expect(analyst.getByText("On your calendar while this is your latest accepted report").first()).toBeVisible();
   const publishedUrl = page.url();

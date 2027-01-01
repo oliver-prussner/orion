@@ -20,7 +20,7 @@ export interface BearCaseImportDeps {
 
 export function checkBearCaseFile(raw: string): { file: BearCaseFile; warnings: string[] } {
   const result = parseBearCaseFile(raw);
-  if (!result.ok) throw new ResearchImportError("The bear case file has problems. Ask Claude to fix them and save the file again.", result.errors);
+  if (!result.ok) throw new ResearchImportError("This file has problems. Ask Claude to fix them and save the file again.", result.errors);
   return { file: result.file, warnings: result.warnings };
 }
 
@@ -32,11 +32,11 @@ export async function importBearCaseFile(
 ): Promise<{ bearCase: BearCaseRow; warnings: string[] }> {
   const { file, warnings } = checkBearCaseFile(raw);
   if (file.security.code !== security.ticker || file.security.exchange !== security.exchangeCode) {
-    throw new ResearchImportError(`This bear case is about ${file.security.exchange}: ${file.security.code}, not ${security.exchangeCode}: ${security.ticker}.`);
+    throw new ResearchImportError(`This case against is about ${file.security.exchange}: ${file.security.code}, not ${security.exchangeCode}: ${security.ticker}.`);
   }
   const fileSha256 = await sha256Hex(raw);
   const existing = await deps.bearCases.findByFileHash(fileSha256);
-  if (existing) throw new ResearchImportError(`This file was imported before (bear case ${existing.versionNumber}).`);
+  if (existing) throw new ResearchImportError(`This file was imported before (case against ${existing.versionNumber}).`);
   const run = await importManualRun({
     prompt: bearCasePrompt,
     rawOutput: raw,

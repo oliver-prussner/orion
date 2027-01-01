@@ -304,7 +304,7 @@ function Picks({ data }: { data: DashboardData }) {
           }
         >
           {data.waitingScores > 0
-            ? `No picks yet. ${data.waitingScores} proposed ${data.waitingScores === 1 ? "score is" : "scores are"} waiting for you, and Orion picks from the ones you save.`
+            ? `No picks yet. ${data.waitingScores} proposed ${data.waitingScores === 1 ? "score is" : "scores are"} waiting for you, and Orion picks from the ones you accept.`
             : "No picks yet. Orion picks the best companies once some have scores."}
         </Empty>
         <NewFinds finds={data.newFinds} />
@@ -462,18 +462,18 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
         </dd>
         <dt className="text-muted">Top reason</dt>
         <dd>{c.reasons[0] && datesInWords(c.reasons[0], c.asOf)}</dd>
-        <dt className="text-muted">Bear case</dt>
+        <dt className="text-muted">Case against</dt>
         <dd>
           {c.bearCase ? (
             <>
               {c.bearCase.summary} <span className="text-xs text-muted">(v{c.bearCase.versionNumber}, judged {BEAR_VERDICTS[c.bearCase.verdict]})</span>
             </>
           ) : (
-            <span className="text-muted">No accepted bear case</span>
+            <span className="text-muted">No accepted case against</span>
           )}
           {c.bearValue && (
             <span className="block text-xs text-muted tabular-nums">
-              Bear-case value {priceText(c.bearValue.bearValue, c.bearValue.currency)} (valuation v{c.bearValue.versionNumber})
+              If it goes badly: {priceText(c.bearValue.bearValue, c.bearValue.currency)} (valuation v{c.bearValue.versionNumber})
             </span>
           )}
         </dd>

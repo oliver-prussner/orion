@@ -150,7 +150,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
       v,
       close,
       comparable,
-      // Below zero when the price is above the base value.
+      // Below zero when the price is above the most likely value.
       margin: comparable ? marginOf(v.baseValuePerShare, close.close) : null,
       marks: comparable ? priceScale(close.close, { low: v.lowValuePerShare, base: v.baseValuePerShare, high: v.highValuePerShare }, buyBelow) : null,
     };
@@ -238,7 +238,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
 
 /** "Price is 30.7% below its value." */
 function Standing({ margin, comparable, priced }: { margin: Decimal | null; comparable: boolean; priced: boolean }) {
-  if (!margin) return <span className="text-muted">{priced && !comparable ? "The price and the value are in different currencies." : priced ? "Nothing to compare: the base value is not above zero." : "Compares once a price arrives."}</span>;
+  if (!margin) return <span className="text-muted">{priced && !comparable ? "The price and the value are in different currencies." : priced ? "Nothing to compare: the most likely value is not above zero." : "Compares once a price arrives."}</span>;
   if (margin.isNegative()) return <span className="text-negative">Price is {percent(margin.abs())} above its value</span>;
   return <span className="text-positive">Price is {percent(margin)} below its value</span>;
 }

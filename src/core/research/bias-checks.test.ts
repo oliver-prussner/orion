@@ -24,7 +24,7 @@ describe("biasChecks", () => {
       {
         kind: "thesis_after_fall",
         on: "2026-04-01",
-        message: "Version 2 of your reasons was written after the price fell 21.0% (10 to 7.9) since v1, with no new research, bear case or valuation in between.",
+        message: "Version 2 of your reasons was written after the price fell 21.0% (10 to 7.9) since v1, with no new research, case against or valuation in between.",
         records: ["t1", "t2"],
       },
     ]);
@@ -46,7 +46,7 @@ describe("biasChecks", () => {
       {
         kind: "conviction_without_evidence",
         on: "2026-02-01",
-        message: "Conviction went from 3 to 4 of 5 in thesis v2, with no new research, bear case or valuation since v1 (2026-01-02).",
+        message: "Conviction went from 3 to 4 of 5 in thesis v2, with no new research, case against or valuation since v1 (2026-01-02).",
         records: ["t1", "t2"],
       },
     ]);
@@ -71,7 +71,7 @@ describe("biasChecks", () => {
     ];
     const [flag] = biasChecks({ ...base, buys });
     expect(flag).toMatchObject({ kind: "averaging_down", on: "2026-03-03", records: ["b1", "b2"] });
-    expect(flag!.message).toBe("Bought again on 2026-03-03 at 8.5, 16.7% below the buy on 2026-01-02 at 10.2, with no new research, bear case or valuation in between.");
+    expect(flag!.message).toBe("Bought again on 2026-03-03 at 8.5, 16.7% below the buy on 2026-01-02 at 10.2, with no new research, case against or valuation in between.");
     // A note is not new information (issue #252, same rule as the thesis check); a valuation is.
     expect(biasChecks({ ...base, buys, information: [{ kind: "note", date: d("2026-02-01"), label: "n" }] })).toHaveLength(1);
     expect(biasChecks({ ...base, buys, information: [{ kind: "valuation", date: d("2026-02-01"), label: "v" }] })).toEqual([]);

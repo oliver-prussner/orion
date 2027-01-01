@@ -83,7 +83,7 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
     flags.push({
       kind: "thesis_after_fall",
       on: next.createdOn,
-      message: `Version ${next.versionNumber} of your reasons was written after the price fell ${pct(f)} (${p0.toString()} to ${p1.toString()}) since v${prev.versionNumber}, with no new research, bear case or valuation in between.`,
+      message: `Version ${next.versionNumber} of your reasons was written after the price fell ${pct(f)} (${p0.toString()} to ${p1.toString()}) since v${prev.versionNumber}, with no new research, case against or valuation in between.`,
       records: [prev.id, next.id],
     });
   }
@@ -97,7 +97,7 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
     flags.push({
       kind: "conviction_without_evidence",
       on: next.createdOn,
-      message: `Conviction went from ${prev.conviction} to ${next.conviction} of 5 in thesis v${next.versionNumber}, with no new research, bear case or valuation since v${prev.versionNumber} (${prev.createdOn}).`,
+      message: `Conviction went from ${prev.conviction} to ${next.conviction} of 5 in thesis v${next.versionNumber}, with no new research, case against or valuation since v${prev.versionNumber} (${prev.createdOn}).`,
       records: [prev.id, next.id],
     });
   }
@@ -116,7 +116,7 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
     flags.push({
       kind: "averaging_down",
       on: next.date,
-      message: `Bought again on ${next.date} at ${next.at.toString()}, ${pct(f)} below the buy on ${prev.date} at ${prev.at.toString()}, with no new research, bear case or valuation in between.`,
+      message: `Bought again on ${next.date} at ${next.at.toString()}, ${pct(f)} below the buy on ${prev.date} at ${prev.at.toString()}, with no new research, case against or valuation in between.`,
       records: [prev.id, next.id],
     });
   }

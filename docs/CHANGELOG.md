@@ -30,6 +30,10 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 - 2026-12-30 The list of cheap US companies takes cash, loans and the share count from the newest quarter, sees share splits, and counts only the listed part of a business that founders or partners own beside it (D-159).
 
 ## 2026-12-29
+- 2026-12-30 One name everywhere on screen: the document that argues against a company is "the case against", and the three values are "If it goes badly", "Most likely" and "If it goes well" ("Bad", "Likely", "Good" on the switch). Stored text, file formats and what Claude is told still say bear, base and bull.
+- 2026-12-30 A research report rates risk as Low, Moderate or High and the price as Cheap, Fair or Expensive, instead of "Risk: Weak". Tracked figures read "84,725 students", "87.98%" and "US$2,100m" (`metricText`), and sources no longer each repeat that nobody has opened them. Stored reports are unchanged.
+- 2026-12-30 Today says "Accept what Claude prepared", like the buttons it leads to, and Looked at uses the same three names for its values as the company page.
+- 2026-12-30 Director notices say whose shares changed ("Change in a director's shares: Anna Person" instead of "Appendix 3Y Person"), one with the form name at the end no longer counts as major news, and US filing headings use words instead of "Regulation FD disclosure".
 - 2026-12-29 The list of cheap US companies reads every figure only of companies that could make it, instead of about 200,000 rows each time, which keeps Orion inside the free database plan (`mayBeCheap` in `src/core/research/cheap-list.ts`).
 - 2026-12-29 A tab bar that scrolls sideways on a phone is no longer an extra keyboard stop called "Table": only tables and boxes without links of their own are.
 - 2026-12-29 A US filing counts as naming a company with a short name such as CSL only when it writes "CSL Limited" or its ASX code: two of the three stored were a Chinese law and another company on the NYSE. Wrong ones already stored are left out when read. Short selling, unread notices and the odds scorecard are said in plain sentences.

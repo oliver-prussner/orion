@@ -137,7 +137,7 @@ test("Discover lists the companies Claude looked at, and says so on one Orion fo
   await expect(row).toHaveCount(1);
   // 9 / 10 - 1 = -10%; a search with one answer shows it opened.
   await expect(row).toContainText("\u221210%");
-  await expect(row).toContainText(/Goes badly\s*US\$4\.00\s*As expected\s*US\$9\.00\s*Goes well\s*US\$15\.00/);
+  await expect(row).toContainText(/If it goes badly\s*US\$4\.00\s*Most likely\s*US\$9\.00\s*If it goes well\s*US\$15\.00/);
   await expect(row).toContainText("Its price was US$10.00 on");
   await expect(row.getByText("Made up: sales are flat.")).toBeVisible();
   await expect(row).toContainText("Look again at US$6.50 or less.");

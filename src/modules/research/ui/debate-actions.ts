@@ -46,9 +46,9 @@ export async function debateTemplateAction(_prev: DebateTemplateState, form: For
   if (!ctx.ok) return { status: "error", message: ctx.message };
   const { user } = ctx;
   const loaded = await loadBearCase(user.id, form.get("bearCaseId"));
-  if (!loaded) return { status: "error", message: "That bear case was not found." };
+  if (!loaded) return { status: "error", message: "That case against was not found." };
   const { view, security } = loaded;
-  if (view.bearCase.status !== "published") return { status: "error", message: "Accept the bear case first." };
+  if (view.bearCase.status !== "published") return { status: "error", message: "Accept the case against first." };
   const exchange = EXCHANGES.safeParse(security.exchangeCode);
   if (!exchange.success) return { status: "error", message: `Debates for ${security.exchangeCode} companies are not supported yet.` };
   const b = view.bearCase;
@@ -90,7 +90,7 @@ export async function debateImportAction(_prev: DebateImportState, form: FormDat
   if (!ctx.ok) return { status: "error", message: ctx.message, problems: [] };
   const { db, user } = ctx;
   const loaded = await loadBearCase(user.id, form.get("bearCaseId"));
-  if (!loaded) return { status: "error", message: "That bear case was not found.", problems: [] };
+  if (!loaded) return { status: "error", message: "That case against was not found.", problems: [] };
   const { view, security } = loaded;
   const text = await readFileText(form);
   if (typeof text !== "string") return { status: "error", message: text.error, problems: [] };
@@ -99,7 +99,7 @@ export async function debateImportAction(_prev: DebateImportState, form: FormDat
     if (form.get("step") !== "import") {
       const { file, warnings } = checkDebateFile(text, view, security);
       const n = file.rounds.length;
-      return { status: "checked", message: `The file is valid: ${n} round${n === 1 ? "" : "s"} on bear case ${file.bearCaseVersion}, as of ${fullDate(file.asOf)}.`, warnings };
+      return { status: "checked", message: `The file is valid: ${n} round${n === 1 ? "" : "s"} on case against ${file.bearCaseVersion}, as of ${fullDate(file.asOf)}.`, warnings };
     }
     const result = await importDebateFile({ debates: bearCaseDebatesRepository(db, user.id), aiRuns: aiRunsRepository(db, user.id) }, text, view, {
       id: security.id,

@@ -47,7 +47,7 @@ export function PolicyForm({ current, suggested }: { current: PolicyFormValues; 
         <Limit label="Most in speculative ideas" name="maxSpeculativePercent" value={current.maxSpeculativePercent} hint="All of them together. Empty: no limit." />
         <Limit label="Return a new idea must beat" name="requiredReturnPercent" value={current.requiredReturnPercent} hint="A year, from its valuation." />
         <Limit label="How long you are investing for" name="horizonYears" value={current.horizonYears} unit="years" hint="Whole years, or empty." />
-        <Limit label="Oldest bear case for a buy" name="bearCaseMaxAgeDays" value={current.bearCaseMaxAgeDays} unit="days" hint="Older than this needs a fresh one. Empty: 180." />
+        <Limit label="Oldest case against for a buy" name="bearCaseMaxAgeDays" value={current.bearCaseMaxAgeDays} unit="days" hint="Older than this needs a fresh one. Empty: 180." />
         <Limit label="Flag buying more after a fall of" name="averagingDownFallPercent" value={current.averagingDownFallPercent} hint="Since your last buy, with nothing new. Empty: 10%." />
         <Limit label="Your marginal tax rate" name="marginalTaxRatePercent" value={current.marginalTaxRatePercent} hint="Only to show a sale after tax. A calculation, not tax advice. Empty: tax not counted." />
       </div>

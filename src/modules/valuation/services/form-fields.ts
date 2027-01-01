@@ -1,6 +1,6 @@
 // Form field names and labels, kept free of imports so the client form does not
 // pull the finance library, decimal.js or Zod into the browser bundle.
-export const SCENARIO_LABELS: Record<"bear" | "base" | "bull", string> = { bear: "Bear", base: "Base", bull: "Bull" };
+export const SCENARIO_LABELS: Record<"bear" | "base" | "bull", string> = { bear: "If it goes badly", base: "Most likely", bull: "If it goes well" };
 
 /** Yearly fields: form key suffix, stored key and plain-language name. */
 export const YEARLY_FIELDS = [

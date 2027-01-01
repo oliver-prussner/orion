@@ -33,15 +33,15 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   bear.security = { exchange: "ASX", code, name };
   bear.asOf = today;
   bear.sources[0]!.retrievedOn = today;
-  bear.summary = `Made-up bear case ${Date.now()}.`;
+  bear.summary = `Made-up case against ${Date.now()}.`;
   const bearSection = page.getByRole("region", { name: "The case against" });
   await bearSection.getByText("Get a case against").click();
-  await bearSection.getByLabel("Or paste the bear case").fill(JSON.stringify(bear));
-  await bearSection.getByRole("button", { name: "Import bear case as draft" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Bear case 1" })).toBeVisible();
-  const rounds = page.getByRole("region", { name: "Bull, bear and judge rounds" });
-  await expect(rounds).toContainText("Accept the bear case to run the rounds on it.");
-  await page.getByRole("button", { name: "Accept bear case" }).click();
+  await bearSection.getByLabel("Or paste the case against").fill(JSON.stringify(bear));
+  await bearSection.getByRole("button", { name: "Import as draft" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "The case against, version 1" })).toBeVisible();
+  const rounds = page.getByRole("region", { name: "Both sides, then a judge" });
+  await expect(rounds).toContainText("Accept the case against to run the rounds on it.");
+  await page.getByRole("button", { name: "Accept the case against" }).click();
 
   await rounds.getByText("Run a debate").click();
   await rounds.getByRole("button", { name: "Make debate instructions" }).click();
@@ -56,7 +56,7 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   debate.judgeSummary = `Made-up debate ${Date.now()}.`;
   await rounds.getByLabel("Or paste the debate").fill(JSON.stringify(debate));
   await rounds.getByRole("button", { name: "Check debate" }).click();
-  await expect(rounds.getByRole("status")).toContainText("The file is valid: 2 rounds on bear case 1");
+  await expect(rounds.getByRole("status")).toContainText("The file is valid: 2 rounds on case against 1");
   await rounds.getByRole("button", { name: "Import debate as draft" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Debate 1" })).toBeVisible();
@@ -66,8 +66,8 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   // On a phone the two sides slide; a tap and a swipe land in the same place.
   await page.setViewportSize({ width: 390, height: 844 });
   const sides = page.getByRole("group", { name: "Both sides of point 1" });
-  await sides.getByRole("button", { name: "Bear reply" }).click();
-  await expect(sides.getByRole("button", { name: "Bear reply" })).toHaveAttribute("aria-pressed", "true");
+  await sides.getByRole("button", { name: "Reply against it" }).click();
+  await expect(sides.getByRole("button", { name: "Reply against it" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("A non-binding term sheet is not funding")).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 900 });
 

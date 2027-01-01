@@ -60,12 +60,12 @@ export function ValuationForm(props: {
         <legend className="text-lg font-semibold">The three cases</legend>
         <p className="mt-1 text-[0.9375rem] text-muted">
           Type 8 for 8%. For the yearly lines give one figure for every year, or one per year with commas between. Each case is its own full set of assumptions, not a
-          haircut of the base case.
+          haircut of the most likely case.
         </p>
         <div className="mt-3 grid gap-4 lg:grid-cols-3">
           {SCENARIOS.map((s) => (
             <div key={s} className="card grid grid-cols-2 content-start items-end gap-x-3 gap-y-4 p-4">
-              <h3 className="col-span-full font-semibold">{SCENARIO_LABELS[s]} case</h3>
+              <h3 className="col-span-full font-semibold">{SCENARIO_LABELS[s]}</h3>
               {YEARLY_FIELDS.map((f) => (
                 <Field key={f.key} name={`${s}.${f.key}`} label={f.label} values={values} />
               ))}

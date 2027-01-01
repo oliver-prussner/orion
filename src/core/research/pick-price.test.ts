@@ -32,11 +32,11 @@ describe("findPickPrice", () => {
   });
 
   it("says a lower price is not enough when a hard rule blocks it, with the best score and the reason", () => {
-    const r = findPickPrice(toDecimal(100), falling(() => "wait_for_price", ["Not a buy candidate yet: no accepted bear case."]));
+    const r = findPickPrice(toDecimal(100), falling(() => "wait_for_price", ["Not a buy candidate yet: no accepted case against."]));
     if (r.kind !== "not_by_price") throw new Error(r.kind);
     // The deepest price tried is 50, where the score is 100.
     expect(r.bestScore?.toFixed(0)).toBe("100");
-    expect(r.reasons).toEqual(["Not a buy candidate yet: no accepted bear case."]);
+    expect(r.reasons).toEqual(["Not a buy candidate yet: no accepted case against."]);
   });
 
   it("has no best score when there is not enough evidence to score", () => {
@@ -50,7 +50,7 @@ describe("pickPriceSentence", () => {
   it("says the price, or why price is not the answer", () => {
     expect(pickPriceSentence({ ...at, result: { kind: "at", price: toDecimal(17), fall: toDecimal("0.15") } })).toBe("Becomes one of Orion's picks at about $17.00, 15% below the price of $20.00 on 2026-12-28, if nothing else changes.");
     expect(pickPriceSentence({ ...at, result: { kind: "now" } })).toContain("Good enough");
-    expect(pickPriceSentence({ ...at, result: { kind: "not_by_price", bestScore: null, reasons: ["No bear case."] } })).toContain("No bear case.");
+    expect(pickPriceSentence({ ...at, result: { kind: "not_by_price", bestScore: null, reasons: ["No case against."] } })).toContain("No case against.");
     expect(pickPriceSentence(null)).toContain("Not known");
   });
 });
