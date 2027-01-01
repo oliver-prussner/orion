@@ -1,4 +1,4 @@
-import { dateParts, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, dateParts, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { latestAsicShortPositions, type AsicShortsOptions, type ShortPositionReport } from "./adapters/asic-short-positions";
 import { ProviderError } from "./errors";
 
@@ -95,4 +95,44 @@ export async function loadAsxShareChanges(options: AsicShortsOptions, today: Pla
   const threeBack = plainDate(month > 3 ? `${year}-${String(month - 3).padStart(2, "0")}-01` : `${year - 1}-${String(month + 9).padStart(2, "0")}-01`);
   const [now, yearAgo, quarterAgo] = await Promise.all([fileBefore(options, today), fileBefore(options, yearAgoDay(today)), fileBefore(options, threeBack)]);
   return now && yearAgo && { on: now.tradeDate, yearBefore: yearAgo.tradeDate, quarterBefore: quarterAgo?.tradeDate ?? null, changes: shareChangesFrom(now, yearAgo, quarterAgo) };
+}
+
+/** A smaller move is the usual trickle of staff shares and a dividend plan. */
+const WORTH_TELLING = "0.02";
+const LARGE_MOVE = "0.05";
+
+export interface AsxShareMove {
+  readonly ticker: string;
+  readonly shares: Decimal;
+  readonly before: Decimal;
+  readonly beforeOn: PlainDate;
+  readonly change: Decimal;
+  readonly large: boolean;
+  /** The new count is a round multiple of the old one, so nothing was sold or bought back. */
+  readonly split: boolean;
+}
+
+/** The first day of the month before: one older file serves a month, and a move stays in sight for four weeks at least. */
+export function monthAgoDay(today: PlainDate): PlainDate {
+  return plainDate(`${addDays(plainDate(`${today.slice(0, 7)}-01`), -1).slice(0, 7)}-01`);
+}
+
+/**
+ * Companies whose listed share count moved by 2% or more since the older file,
+ * or since the count told last (`told`, by ticker) when that is newer, so each
+ * move is told once.
+ */
+export function shareMoves(tickers: readonly string[], now: ShortPositionReport, older: ShortPositionReport, told: ReadonlyMap<string, { shares: Decimal; on: PlainDate }>): AsxShareMove[] {
+  const then = new Map(older.positions.map((p) => [p.code, p]));
+  return now.positions.flatMap((p): AsxShareMove[] => {
+    const old = then.get(p.code);
+    if (!tickers.includes(p.code) || !old?.inIssue.greaterThan(0) || !p.inIssue.greaterThan(0) || !OWN_SHARES.test(p.product.trim())) return [];
+    if (old.product.trim().slice(0, 4) !== p.product.trim().slice(0, 4)) return [];
+    const last = told.get(p.code);
+    const from = last && last.on > older.tradeDate ? last : { shares: old.inIssue, on: older.tradeDate };
+    const times = p.inIssue.dividedBy(from.shares);
+    const change = times.minus(1);
+    if (change.abs().lessThan(WORTH_TELLING)) return [];
+    return [{ ticker: p.code, shares: p.inIssue, before: from.shares, beforeOn: from.on, change, large: change.abs().greaterThanOrEqualTo(LARGE_MOVE), split: isSplit(times) }];
+  });
 }

@@ -89,7 +89,7 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
   {
     id: "asic-short-selling",
     name: "ASIC short position reports",
-    provides: "Share of each ASX company sold short",
+    provides: "Share of each ASX company sold short, and its listed share count",
     state: "In use (free, no key, CC BY 4.0): read daily, about three business days late",
     decision: "#199",
   },

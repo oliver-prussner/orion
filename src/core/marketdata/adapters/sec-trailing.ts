@@ -49,6 +49,9 @@ const AS_US_TAG: Readonly<Record<string, readonly string[]>> = {
   PaymentsToAcquirePropertyPlantAndEquipment: ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"],
   PaymentsToAcquireIntangibleAssets: ["PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"],
   DepreciationDepletionAndAmortization: ["AdjustmentsForDepreciationAndAmortisationExpense", "DepreciationAndAmortisationExpense"],
+  Depreciation: ["AdjustmentsForDepreciationExpense", "DepreciationExpense"],
+  AmortizationOfIntangibleAssets: ["AdjustmentsForAmortisationExpense", "AmortisationExpense"],
+  ShortTermInvestments: ["CurrentInvestments"],
   ShareBasedCompensation: ["AdjustmentsForSharebasedPayments"],
 };
 
@@ -85,6 +88,10 @@ const CHANGING_LINES: ReadonlySet<string> = new Set(["revenue", "pretax_income",
 const NET_INTEREST_TAGS = ["InterestIncomeExpenseNonoperatingNet", "InterestIncomeExpenseNet", "InterestRevenueExpenseNet"] as const;
 const WRITE_DOWN_TAGS: ReadonlySet<string> = new Set(IMPAIRMENT_TAGS);
 const SHORT_LOAN_TAGS = ["ShortTermBorrowings", "CommercialPaper", "OtherShortTermBorrowings"] as const;
+/** What a property trust paid for buildings, by the one tag it uses; building new ones is a line of its own. */
+const PROPERTY_BOUGHT_TAGS = ["PaymentsToAcquireCommercialRealEstate", "PaymentsToAcquireRealEstateHeldForInvestment", "PaymentsToAcquireResidentialRealEstate", "PaymentsToAcquireRealEstate", "PaymentsToAcquireRealEstateAndRealEstateJointVentures"] as const;
+/** From this share of all assets, customers' deposits make a bank, and rented buildings a property trust. */
+const MOSTLY = "0.4";
 const PRETAX_TAGS = SEC_LINES.find((l) => l.code === "pretax_income")!.concepts.flat();
 
 const REPORT = /^(10-Q|10-K|10-KT|20-F|40-F)$/;
@@ -108,6 +115,10 @@ export interface SecYear {
 }
 
 export interface SecTrailing {
+  /** Customers' deposits, when the company is a bank; its sales are then interest earned less interest paid, plus fees. */
+  readonly deposits: Decimal | null;
+  /** Buildings bought and built over the twelve months, when it is a property trust; null inside when not given. */
+  readonly propertyTrust: { readonly bought: Decimal | null } | null;
   readonly currency: string;
   /** Under international rules: all leases are of one kind, and stand in operatingLeases. */
   readonly international: boolean;
@@ -121,8 +132,10 @@ export interface SecTrailing {
   readonly debtHoldsLeases: boolean;
   /** Loans due within a year when the part of long-term debt due then is not given, so it can be short of that. */
   readonly shortLoans: Decimal | null;
-  /** What the interest line holds when the company gives no interest expense. */
-  readonly interestIs: "paid" | "net" | null;
+  /** What the interest line holds when the company gives no interest expense; finance costs can hold losses on currencies and on its own notes. */
+  readonly interestIs: "paid" | "net" | "allFinanceCosts" | null;
+  /** What outside owners and preferred holders have, at book value. */
+  readonly otherClaims: Decimal | null;
   readonly operatingLeases: Decimal | null;
   readonly sharePay: Decimal | null;
   /** The newest count on a cover that is for the whole company; companies with several share classes mostly have none. */
@@ -154,6 +167,14 @@ function asPretax(lines: Map<string, StatementLineItem>, reported: readonly Deci
   if (!operating || !pretax || !interest?.greaterThan(operating.value.abs().times("0.05")) || ![pretax.value, ...reported].some((v) => v.equals(operating.value))) return;
   lines.set("pretax_income", { ...pretax, value: operating.value });
   lines.delete("operating_income");
+}
+
+/** A bank's sales are what it keeps of its interest, plus fees. Its tag for sales often holds the fees only, or all interest before what it pays. */
+function bankSales(lines: Map<string, StatementLineItem>, of: (tag: string) => Decimal | undefined): void {
+  const [interest, fees] = [of("InterestIncomeExpenseNet"), of("NoninterestIncome")];
+  const value = of("RevenuesNetOfInterestExpense") ?? (interest && fees ? interest.plus(fees) : undefined);
+  lines.delete("revenue");
+  if (value) lines.set("revenue", { label: "Net interest income and fees", code: "revenue", value });
 }
 
 /** Both tags were used for one period with one amount, and never with different ones. */
@@ -272,6 +293,7 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   const ofYear = (tag: string, end: string) => flows(tag).filter((f) => f.end === end && isYear(f) && ANNUAL.test(f.form));
   for (const [end, year] of years) asPretax(year, PRETAX_TAGS.flatMap((tag) => ofYear(tag, end).map(number)));
   const writeDownsOf = (end: string) => [...WRITE_DOWN_TAGS].flatMap((tag) => { const all = ofYear(tag, end); return all.length > 0 ? [number(all.reduce(newestFiled))] : []; }).filter((v) => v.greaterThan(0)).sort((a, b) => b.comparedTo(a));
+  const newestOf = (tag: string, end: string) => { const all = ofYear(tag, end); return all.length > 0 ? number(all.reduce(newestFiled)) : undefined; };
   const filedOn = (end: string) => {
     const of = ["OperatingIncomeLoss", "NetIncomeLoss", "ProfitLoss"].map((tag) => flows(tag).filter((f) => f.end === end && isYear(f) && ANNUAL.test(f.form))).find((list) => list.length > 0);
     return of ? plainDate(of.reduce(newestFiled).filed) : null;
@@ -281,6 +303,17 @@ export function parseSecTrailing(body: string): SecTrailing | null {
     const at = usd(tag).filter((f) => f.start === undefined && f.end === balanceDay);
     return at.length > 0 ? number(at.reduce(newestFiled)) : undefined;
   };
+  const largely = (v: Decimal | undefined) => (v?.greaterThan(wholeAssets.times(MOSTLY)) ? v : null);
+  const deposits = largely(balance("Deposits"));
+  if (deposits) {
+    bankSales(lines, total);
+    for (const [end, year] of years) bankSales(year, (tag) => newestOf(tag, end));
+    const cash = balance("CashAndDueFromBanks");
+    if (cash && !lines.has("cash")) lines.set("cash", { label: "Cash and due from banks", code: "cash", value: cash });
+  }
+  const bought = [PROPERTY_BOUGHT_TAGS.map(total).find((v) => v !== undefined), total("PaymentsToDevelopRealEstateAssets")].filter((v): v is Decimal => v !== undefined);
+  const claims = [balance("MinorityInterest"), balance("RedeemableNoncontrollingInterestEquityCarryingAmount"), balance("TemporaryEquityCarryingAmountAttributableToParent") ?? balance("TemporaryEquityCarryingAmount"), balance("PreferredStockValue") ?? balance("PreferredStockValueOutstanding")].filter((v): v is Decimal => v !== undefined && !v.isZero());
+  if (international && lines.has("interest_expense") && !(parsed.facts["ifrs-full"]?.InterestExpense?.units[currency] ?? []).some((f) => f.end === balanceDay)) interestIs = "allFinanceCosts";
   const leaseParts = [balance("OperatingLeaseLiabilityCurrent"), balance("OperatingLeaseLiabilityNoncurrent")];
   const shortLoans = SHORT_LOAN_TAGS.map(balance).filter((v): v is Decimal => v !== undefined);
   const sharePay = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"].map((tag) => asYear[tag] && overTheYear(tag)?.value).find((v) => v !== undefined);
@@ -293,6 +326,9 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   return {
     currency,
     international,
+    deposits,
+    propertyTrust: largely(balance("RealEstateInvestmentPropertyNet")) ? { bought: bought.length > 0 ? bought.reduce((a, v) => a.plus(v)) : null } : null,
+    otherClaims: claims.length > 0 ? claims.reduce((a, v) => a.plus(v)) : null,
     balanceDay: plainDate(balanceDay),
     report: { accession: report.accn, form: report.form, filedOn: plainDate(report.filed) },
     from: from ? plainDate(from) : null,
