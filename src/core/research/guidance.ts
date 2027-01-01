@@ -57,7 +57,7 @@ const CASH = /\bfree cash flow\b/i;
 const PROFIT = /\badj(\.|usted)? ebitda\b/i;
 
 /** A forecast set out line by line, as "Forecasted capital expenditures | (215)". Not "Expected volatility", which values staff options. */
-const FORECAST_ROW = /^(forecasted|projected|expected|estimated) (full[- ]year )?((net )?cash (flows? )?(provided|from)|(adjusted )?free cash|operating cash|capital expenditures?|(net )?(sales|revenues?|income)|adj|ebitda|(diluted )?earnings)/i;
+const FORECAST_ROW = /^(forecasted|projected|expected|estimated) (full[- ]year )?(gaap )?((net )?cash (flows? )?(provided|from)|(adjusted )?free cash|operating cash|capital expenditures?|(net )?(sales|revenues?|income)|adj|ebitda|(diluted )?earnings)/i;
 /** The result held against an old guide, as "at the top of its previously issued guidance range": not a guide. */
 const AGAINST_OLD_GUIDE = /\b(previously (issued|announced|provided|given|communicated)|prior|earlier|exceed\w*|surpass\w*|(above|within|at|near|beat|topped|ahead of|in line with|(top|high|low|upper|lower|mid)\w*([- ]?(end|half|point))? of)( \w+){0,3})\b.{0,60}\bguidance\b/i;
 const LOOKS_AHEAD = /\b(expects?|expecting|(is|are|be) expected|anticipat\w+|forecasts?|projects|targets|reaffirm\w*|rais(e|es|ed|ing)|lower(s|ed|ing)|narrow(s|ed|ing)|tighten\w*|updat(es?|ed|ing)|increas(es|ed|ing) (its|our|the)|reduc(es|ed|ing) (its|our|the)|will)\b/i;
@@ -136,7 +136,7 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
     // The table that ends in free cash flow, from the profit or the operating cash it starts with.
     if (isRow(line) && CASH.test(line.split(" | ")[0]!)) {
       const before = lines.slice(Math.max(0, i - 22), i);
-      const start = before.findLastIndex((l) => /^((forecasted|projected|expected|estimated) )?(adj(\.|usted)? ebitda|net cash (provided|from|\(used)|(net )?cash (flows? )?(provided|from) (by )?operat|operating cash flow)/i.test(l) && isRow(l));
+      const start = before.findLastIndex((l) => /^((forecasted|projected|expected|estimated) (gaap )?)?(adj(\.|usted)? ebitda|net cash (provided|from|\(used)|(net )?cash (flows? )?(provided|from) (by )?operat|operating cash flow)/i.test(l) && isRow(l));
       if (start !== -1) for (const l of [...before.slice(start), line]) if (isRow(l)) cash.add(clip(l));
     }
     const cells = line.split(" | ");
