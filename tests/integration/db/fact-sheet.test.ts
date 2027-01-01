@@ -198,7 +198,7 @@ describe("the tools", () => {
             newestReport: expect.stringContaining("10-Q to 2026-09-30, filed 2026-11-04"),
             shares: { millions: "33.000", on: "2026-10-27", yearBefore: "30.000 on 2025-10-28" },
             // 7 of interest on 20 of debt is too much for it to be all.
-            balance: { cash: "70.0", debt: "20.0", debtPartlyFound: true, debtMayBeMissing: true, loansInTheReport: ["Senior notes net: 90.0"], financeLeases: "3.0", operatingLeases: "13.0", outsideOwnersAndPreferred: null },
+            balance: { cash: "70.0", debt: null, partOfDebtFound: "20.0", debtMayBeMissing: true, loansInTheReport: ["Senior notes net: 90.0"], financeLeases: "3.0", operatingLeases: "13.0", outsideOwnersAndPreferred: null },
             lastTwelveMonths: { sales: "440.0", operatingProfit: "47.0", depreciation: null, cashFromOperations: "69.0", capitalSpending: "24.0", freeCashFlow: "45.0", sharePay: "9.0", restated: true },
             years: [{ to: YEAR, filed: "2026-02-20", operatingProfit: "40.0" }, { to: "2024-12-31", operatingProfit: "30.0" }],
             filedSince: ["2026-12-01 8-K: issued shares privately"],

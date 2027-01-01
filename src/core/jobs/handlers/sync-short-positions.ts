@@ -61,7 +61,7 @@ export function shortPositionEvents(
 const millionShares = (v: Decimal) => `${v.dividedBy(1_000_000).toFixed(1)} million`;
 
 /**
- * Listed share counts that moved (D-182), from the same file: a share issue, a
+ * Listed share counts that moved (D-183), from the same file: a share issue, a
  * large buy-back or a split shows here within days, also while no source of
  * ASX announcements can be read.
  */

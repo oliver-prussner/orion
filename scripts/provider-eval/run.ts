@@ -299,7 +299,7 @@ async function main(): Promise<void> {
       const { InMemoryRawResponseStore } = await import("../../src/core/marketdata/index.ts");
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const r = await loadAsxShareChanges({ store: new InMemoryRawResponseStore() }, plainDate(isoDate(today)));
-      // How many companies the daily job would tell of (D-182), if it followed them all.
+      // How many companies the daily job would tell of (D-183), if it followed them all.
       const { monthAgoDay, shareMoves } = await import("../../src/core/marketdata/asx-share-counts.ts");
       const { latestAsicShortPositions } = await import("../../src/core/marketdata/index.ts");
       const store = new InMemoryRawResponseStore();

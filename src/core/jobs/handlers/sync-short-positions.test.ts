@@ -32,7 +32,7 @@ describe("shortPositionEvents", () => {
   });
 });
 
-describe("shareMoveEvents (D-182)", () => {
+describe("shareMoveEvents (D-183)", () => {
   const of = (tradeDate: string, counts: [string, string][]): ShortPositionReport => ({ ...report, tradeDate: plainDate(tradeDate), positions: counts.map(([code, n]) => ({ code, product: `${code} LTD ORDINARY`, reportedShort: toDecimal("1"), inIssue: toDecimal(n), percent: toDecimal("0.1") })) });
   it("says what changed, and keeps the count for the next day", () => {
     const events = shareMoveEvents(of("2027-02-03", [["AAA", "112300000"], ["BBB", "97000000"], ["CCC", "1000000000"]]), of("2026-12-31", [["AAA", "100000000"], ["BBB", "100000000"], ["CCC", "100000000"]]), targets, new Map());

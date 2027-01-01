@@ -26,7 +26,7 @@ describe("ASX share counts from ASIC's file (D-180)", () => {
     expect([yearAgoDay(plainDate("2027-01-02")), yearAgoDay(plainDate("2027-01-31"))]).toEqual(["2026-01-01", "2026-01-01"]);
   });
 
-  it("tells each move of 2% or more once (D-182)", () => {
+  it("tells each move of 2% or more once (D-183)", () => {
     const named = (day: string, counts: Record<string, number>) => { const r = report(day, Object.fromEntries(Object.entries(counts).map(([c, n]) => [c, String(n)]))); return { ...r, positions: r.positions.map((p) => ({ ...p, product: `${p.code} LTD ${p.code === "FFF" ? "UNITS" : "ORDINARY"}` })) }; };
     const older = named("2026-11-30", { AAA: 100, BBB: 100, CCC: 100, DDD: 100, EEE: 100, FFF: 100 });
     const now = named("2026-12-23", { AAA: 107, BBB: 101, CCC: 97, DDD: 1000, EEE: 110, FFF: 150 });
