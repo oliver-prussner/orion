@@ -408,8 +408,9 @@ async function main(): Promise<void> {
           const why = spans.length === 0 ? "no flows" : spans.some((x) => x.days > 349 && x.days < 381 && /^10-K$|^20-F$/.test(x.f.form)) ? "has a year, pieces do not fit" : spans.some((x) => x.days > 349) ? `a year only in ${[...new Set(spans.filter((x) => x.days > 349).map((x) => x.f.form))].join("/")}` : "under a year of accounts";
           noYear[why] = (noYear[why] ?? 0) + 1;
         }
+        const yearAgo = new Date(Date.parse(sheet.facts.balanceDay) - 365 * 86_400_000).toISOString().slice(0, 10);
         for (const gap of view.lastTwelveMonths ? gaps : []) {
-          const newest = Object.entries(gaap).filter(([tag, { units }]) => tagsOf[gap].test(tag) && Object.values(units).flat().some((f) => f.end >= sheet.facts.years[0]!.end && f.val !== 0)).map(([tag]) => tag);
+          const newest = Object.entries(gaap).filter(([tag, { units }]) => tagsOf[gap].test(tag) && Object.values(units).flat().some((f) => f.end >= yearAgo && f.val !== 0)).map(([tag]) => tag);
           for (const tag of newest.length > 0 ? newest : ["(none)"]) { const t = (used[gap] ??= {}); t[tag] = (t[tag] ?? 0) + 1; }
         }
       }
