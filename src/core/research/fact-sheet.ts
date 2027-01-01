@@ -14,9 +14,9 @@ const MOST_LOANS = 8;
 const REPORT = /^(10-Q|10-K|10-KT|20-F|40-F)$/;
 const YEARS = 5;
 const MOST_LATER = 6;
-/** More interest than this share of the debt means some debt is probably not in the figure. */
 /** A count that moved this much in a year is more often a split than shares sold or bought back. */
 const SPLIT_TIMES = "1.5";
+/** More interest than this share of the debt means some debt is probably not in the figure. */
 const MOST_INTEREST = "0.15";
 
 export interface FactSheet {
@@ -74,15 +74,16 @@ export interface DebtFigure {
 }
 
 /** Loans of every length, without finance leases unless the company gives them together. */
-export function debtOf(lines: SecYear["lines"]): DebtFigure | null {
-  const [soon, later] = [lines.get("current_debt")?.value, lines.get("long_term_debt")?.value];
+export function debtOf(lines: SecYear["lines"], shortLoans: Decimal | null = null): DebtFigure | null {
+  const [current, later] = [lines.get("current_debt")?.value, lines.get("long_term_debt")?.value];
+  const soon = current ?? shortLoans;
   if (!soon && !later) return null;
-  return { debt: soon && later ? soon.plus(later) : (soon ?? later)!, partly: !soon || !later };
+  return { debt: soon && later ? soon.plus(later) : (soon ?? later)!, partly: !current || !later };
 }
 
 /** Why the debt figure may not be all there is; null when nothing points to that. */
 function debtDoubt(facts: SecTrailing): "notFound" | "partly" | "interest" | "international" | null {
-  const debt = debtOf(facts.lines);
+  const debt = debtOf(facts.lines, facts.shortLoans);
   if (!debt) return "notFound";
   const interest = facts.from ? facts.lines.get("interest_expense")?.value.abs() : undefined;
   if (interest?.greaterThan(debt.debt.times(MOST_INTEREST))) return "interest";
@@ -94,11 +95,25 @@ function debtDoubt(facts: SecTrailing): "notFound" | "partly" | "interest" | "in
 const millions = (v: Decimal | null | undefined, places = 1) => (v ? v.dividedBy(1_000_000).toFixed(places) : null);
 const sum = (...values: (Decimal | undefined)[]) => values.reduce<Decimal | undefined>((a, v) => (a && v ? a.plus(v) : (a ?? v)), undefined);
 
+/** Some companies put profit before tax under the tag for operating profit: the same amount, though there is interest between them. */
+function operatingProfit(lines: SecYear["lines"]): Decimal | undefined {
+  const [operating, beforeTax, interest] = ["operating_income", "pretax_income", "interest_expense"].map((code) => lines.get(code)?.value);
+  return operating && beforeTax?.equals(operating) && interest?.abs().greaterThan(operating.abs().times("0.05")) ? undefined : operating;
+}
+
+/** Without the write-down the profit would be above sales: it was of a business since sold, and is not in this profit. */
+function writeDowns(lines: SecYear["lines"]): { writeDowns?: string | null; writeDownsOutsideProfit?: string | null } {
+  const [written, sales] = [lines.get("impairment")?.value, lines.get("revenue")?.value];
+  const profit = operatingProfit(lines) ?? lines.get("pretax_income")?.value;
+  if (!written) return {};
+  return sales && profit?.plus(written).greaterThan(sales) ? { writeDownsOutsideProfit: millions(written) } : { writeDowns: millions(written) };
+}
+
 /** The sheet as Claude reads it, in millions of the company's currency. Null is not found, never zero. */
 export function factSheetView(sheet: FactSheet) {
   const { facts, cover, newest } = sheet;
   const at = (code: string) => facts.lines.get(code)?.value;
-  const debt = debtOf(facts.lines);
+  const debt = debtOf(facts.lines, facts.shortLoans);
   const doubt = debtDoubt(facts);
   const year = debt || !facts.years[0] || !debtOf(facts.years[0].lines) ? null : facts.years[0];
   const cash = at("operating_cash_flow");
@@ -109,7 +124,7 @@ export function factSheetView(sheet: FactSheet) {
   const times = before && cover!.total.dividedBy(before.shares);
   const isForeign = FOREIGN.test(newest.form);
   const profit = (lines: SecYear["lines"]) => {
-    const operating = lines.get("operating_income")?.value;
+    const operating = operatingProfit(lines);
     return operating ? { operatingProfit: millions(operating) } : { operatingProfit: null, profitBeforeTax: millions(lines.get("pretax_income")?.value) };
   };
   return {
@@ -152,8 +167,9 @@ export function factSheetView(sheet: FactSheet) {
           sales: millions(at("revenue")),
           ...profit(facts.lines),
           depreciation: millions(at("depreciation_amortization")),
-          ...(at("impairment") ? { writeDowns: millions(at("impairment")) } : {}),
+          ...writeDowns(facts.lines),
           interest: millions(interest),
+          ...(facts.interestIs ? { interestIs: facts.interestIs === "paid" ? "paid in cash, not the expense" : "after interest earned" } : {}),
           cashFromOperations: millions(cash),
           capitalSpending: millions(spent),
           freeCashFlow: cash && spent ? millions(cash.minus(spent)) : null,
@@ -161,7 +177,7 @@ export function factSheetView(sheet: FactSheet) {
           ...(facts.restated ? { restated: true } : {}),
         }
       : null,
-    years: facts.years.slice(0, YEARS).map((y) => ({ to: y.end, filed: y.filedOn, sales: millions(y.lines.get("revenue")?.value), ...profit(y.lines), ...(y.lines.has("impairment") ? { writeDowns: millions(y.lines.get("impairment")!.value) } : {}) })),
+    years: facts.years.slice(0, YEARS).map((y) => ({ to: y.end, filed: y.filedOn, sales: millions(y.lines.get("revenue")?.value), ...profit(y.lines), ...writeDowns(y.lines) })),
     filedSince: sheet.later.slice(0, MOST_LATER).map(({ filing, about }) => `${filing.filingDate} ${filing.form}: ${about.join(", ")}`),
     ...(sheet.later.length > MOST_LATER ? { moreFiledSince: sheet.later.length - MOST_LATER } : {}),
   };

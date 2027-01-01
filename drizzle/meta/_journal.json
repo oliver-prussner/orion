@@ -568,6 +568,13 @@
       "when": 1798620118230,
       "tag": "0080_withdrawn_looks",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798837620306,
+      "tag": "0081_listing_currency",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
+import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
 import { companyHref } from "@/lib/company-links";
@@ -2082,7 +2082,7 @@ const saveFirstLooks = defineTool({
           security: Listing,
           name: z.string().trim().min(2).max(120).optional().describe("Only for a company Orion does not list; it fills in the rest."),
           lookedOn: z.iso.date(),
-          currency: z.enum(SUPPORTED_CURRENCIES as [string, ...string[]]).optional().describe("Only outside ASX, NASDAQ and NYSE, when the share is not priced in its exchange's usual currency."),
+          currency: z.enum(SUPPORTED_CURRENCIES as [string, ...string[]]).optional().describe("Only outside ASX, NASDAQ and NYSE, when the price is not in the exchange's usual currency. Outside London give the price in the exchange's own currency when you can: Orion watches the price only then."),
           price: Amount,
           priceDate: z.iso.date(),
           bear: Amount.optional(),
@@ -2132,9 +2132,15 @@ const saveFirstLooks = defineTool({
     if (problems.length > 0) throw new ToolInputError(`Nothing was saved. ${problems.join(" ")}`);
     // The morning price job reads companies Orion holds, so one abroad with a price source is added (D-167).
     for (const look of parsed.filter((l) => PRICED_ABROAD.includes(l.exchangeCode)))
-      await securityMasterRepository(ctx.db).ensure({ exchangeCode: look.exchangeCode, ticker: look.ticker, name: look.companyName, type: "stock", currency: look.currency }, ctx.userId, "First look saved by Claude");
+      await securityMasterRepository(ctx.db).ensure({ exchangeCode: look.exchangeCode, ticker: look.ticker, name: look.companyName, type: "stock", currency: listingCurrency(look.exchangeCode as ListingExchange, look.ticker, look.currency) }, ctx.userId, "First look saved by Claude");
     const { added, known } = await firstLooksRepository(ctx.db, ctx.userId).add(parsed, "Orion connector");
-    return { saved: added, alreadyRecorded: known, seeAt: `${ctx.origin}/research/discover?show=looks` };
+    const unwatched = parsed.filter((l) => l.lookAgainBelow && l.currency !== listingCurrency(l.exchangeCode as ListingExchange, l.ticker, l.currency)).map(listingKey);
+    return {
+      saved: added,
+      alreadyRecorded: known,
+      ...(unwatched.length > 0 ? { priceNotWatched: `${unwatched.join(", ")}: these looks are not in the currency the shares trade in there, so Orion cannot tell when the price comes down. Save the look in that currency, or look at the price yourself.` } : {}),
+      seeAt: `${ctx.origin}/research/discover?show=looks`,
+    };
   },
 });
 
@@ -2314,7 +2320,7 @@ const getUsFactSheets = defineTool({
   name: "get_us_fact_sheets",
   title: "First screen of many US companies",
   description:
-    "Use this for the first screen of a list of US companies, in place of a data site: up to 25 at once, a short sheet each, read from SEC at the moment of asking and not stored. shares is the newest count from a report's cover with its day, all share classes added up (byClass names them: they can be worth different amounts or stand for partners' units), the count a year before (yearBefore, not corrected for a share split; maybeSplit marks a jump so large that one is likely), and averageAboveCover, which means shares bought back since or warrants already paid for. balance is the newest balance sheet: cash, debt without leases, finance and operating leases, and what belongs to outside owners and preferred holders. lastTwelveMonths is the last full year plus this year so far less the same months a year before; years are the last five full years, newest first, as restated since. Money and shares are in millions, money in US dollars unless currency names another. filed is the day the report came out: cite it. null means SEC has no such figure, not zero; profitBeforeTax stands in where a company gives no operating profit. Warnings: figuresBehind, SEC's figures are one report older than the newest; debtPartlyFound, only the part due soon or later is known; debtMayBeMissing, it pays more interest than the debt found explains (in both cases, when debt is null, and under international rules, where bonds are often apart from debt, loansInTheReport lists the loans as the report itself names them: a total and its parts can both be there, so pick, do not sum); debtHoldsFinanceLeases; restated, last year's figures were changed since, as after selling a business, so the twelve months mix two bases; old, no report for over four months. filedSince names later filings that may change shares or debts, unread. A screen only: before valuing one, read check_share_count_and_debt (warrants, loan terms, what those filings say) and get_company_guidance. Prices are not here: get_us_closes. Foreign companies (20-F, 40-F) are covered once a year, so lastTwelveMonths is their last full year and may be old; their newer results are in a 6-K (list_recent_filings). shares are then ordinaryShares, of which one US-listed share can stand for several or for a part; internationalRules means all leases are one figure and lease payments are mostly not in cashFromOperations.",
+    "Use this for the first screen of a list of US companies, in place of a data site: up to 25 at once, a short sheet each, read from SEC at the moment of asking and not stored. shares is the newest count from a report's cover with its day, all share classes added up, shares held as American depositary shares counted once (byClass names them: they can be worth different amounts or stand for partners' units), the count a year before (yearBefore, not corrected for a share split; maybeSplit marks a jump so large that one is likely), and averageAboveCover, which means shares bought back since or warrants already paid for. balance is the newest balance sheet: cash, debt without leases, finance and operating leases, and what belongs to outside owners and preferred holders. lastTwelveMonths is the last full year plus this year so far less the same months a year before; years are the last five full years, newest first, as restated since. Money and shares are in millions, money in US dollars unless currency names another. filed is the day the report came out: cite it. null means SEC has no such figure, not zero; profitBeforeTax stands in where a company gives no operating profit; interestIs says when interest is what was paid or what is left after interest earned; writeDownsOutsideProfit is a write-down too large to be in the profit beside it, mostly of a business since sold. Warnings: figuresBehind, SEC's figures are one report older than the newest; debtPartlyFound, only the part due soon or later is known; debtMayBeMissing, it pays more interest than the debt found explains (in both cases, when debt is null, and under international rules, where bonds are often apart from debt, loansInTheReport lists the loans as the report itself names them: a total and its parts can both be there, so pick, do not sum); debtHoldsFinanceLeases; restated, last year's figures were changed since, as after selling a business, so the twelve months mix two bases; old, no report for over four months. filedSince names later filings that may change shares or debts, unread. A screen only: before valuing one, read check_share_count_and_debt (warrants, loan terms, what those filings say) and get_company_guidance. Prices are not here: get_us_closes. Foreign companies (20-F, 40-F) are covered once a year, so lastTwelveMonths is their last full year and may be old; their newer results are in a 6-K (list_recent_filings). shares are then ordinaryShares, of which one US-listed share can stand for several or for a part; internationalRules means all leases are one figure and lease payments are mostly not in cashFromOperations.",
   input: z.object({ securities: z.array(Listing).min(1).max(25) }),
   readOnly: true,
   async run(ctx, { securities }) {

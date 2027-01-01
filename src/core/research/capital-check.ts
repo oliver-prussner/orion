@@ -192,6 +192,8 @@ export interface CoverCount {
   readonly classes: readonly { readonly name: string; readonly shares: Decimal }[];
 }
 
+const DEPOSITARY = /deposit[ao]ry|\bADSs?\b|\bADRs?\b/i;
+
 /** The share count on a report's cover, which is weeks newer than its balance sheet. */
 export function coverCount(facts: readonly SecInstanceFact[]): CoverCount | null {
   const all = facts.filter((f) => f.concept === "EntityCommonStockSharesOutstanding" && isUnit(f, SHARES) && f.value.greaterThan(0));
@@ -200,7 +202,10 @@ export function coverCount(facts: readonly SecInstanceFact[]): CoverCount | null
   const newest = all.filter((f) => f.to === on);
   const whole = newest.find((f) => f.members.length === 0);
   if (whole) return { on, total: whole.value, classes: [] };
-  const classes = [...new Map(newest.map((f) => [f.members.join(), { name: nameOf(f.members)!, shares: f.value }])).values()];
+  const named = [...new Map(newest.map((f) => [f.members.join(), { name: nameOf(f.members)!, shares: f.value }])).values()];
+  // Shares held as American depositary shares are already in the count of ordinary shares.
+  const ordinary = named.filter((c) => !DEPOSITARY.test(c.name));
+  const classes = ordinary.some((c) => /ordinary|common/i.test(c.name)) ? ordinary : named;
   return { on, total: classes.reduce((a, c) => a.plus(c.shares), toDecimal(0)), classes: classes.length > 1 ? classes : [] };
 }
 
@@ -241,7 +246,7 @@ export interface TrailingYear {
   readonly from: PlainDate;
   readonly to: PlainDate;
   readonly items: Readonly<Partial<Record<CashFlowItem, Decimal>>>;
-  /** Operating cash flow less equipment and software; null when the cash flow is not found. */
+  /** Operating cash flow less equipment and software; null when the cash flow or the spending is not found. */
   readonly freeCashFlow: Decimal | null;
 }
 
@@ -285,7 +290,7 @@ export function trailingYear(newest: readonly SecInstanceFact[], annual: readonl
   }
   if (!from) return null;
   const cash = items.operatingCashFlow;
-  return { unit, from, to: balanceDay, items, freeCashFlow: cash ? cash.minus(items.equipment ?? 0).minus(items.software ?? 0) : null };
+  return { unit, from, to: balanceDay, items, freeCashFlow: cash && (items.equipment || items.software) ? cash.minus(items.equipment ?? 0).minus(items.software ?? 0) : null };
 }
 
 /** 8-K items that can change what a share is worth or how many there are, in plain words. */

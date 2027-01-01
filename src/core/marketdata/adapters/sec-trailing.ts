@@ -3,7 +3,7 @@ import { addDays, daysBetween, plainDate, toDecimal, type Decimal, type PlainDat
 import { ProviderError } from "../errors";
 import { fetchProviderText } from "../http";
 import type { StatementLineItem } from "../types";
-import { paddedCik, parseSecCompanyFacts, SEC_PROVIDER_ID, type SecEdgarProviderOptions } from "./sec-edgar";
+import { IMPAIRMENT_TAGS, INTEREST_PAID_LABEL, paddedCik, parseSecCompanyFacts, SEC_LINES, SEC_PROVIDER_ID, type SecEdgarProviderOptions } from "./sec-edgar";
 
 /**
  * A US company's last twelve months and newest balance sheet from SEC's company
@@ -79,6 +79,14 @@ function inUsTags(us: Tags | undefined, foreign: Tags | undefined): { currency: 
   return { currency: abroad, international: true, gaap };
 }
 
+/** Lines whose tag some companies change between the year's report and the next quarter's. */
+const CHANGING_LINES: ReadonlySet<string> = new Set(["revenue", "pretax_income", "interest_expense", "depreciation_amortization", "capital_expenditure"]);
+/** Interest less the interest earned, read only when nothing else is given. Negative when more is paid. */
+const NET_INTEREST_TAGS = ["InterestIncomeExpenseNonoperatingNet", "InterestIncomeExpenseNet", "InterestRevenueExpenseNet"] as const;
+const WRITE_DOWN_TAGS: ReadonlySet<string> = new Set(IMPAIRMENT_TAGS);
+const SHORT_LOAN_TAGS = ["ShortTermBorrowings", "CommercialPaper", "OtherShortTermBorrowings"] as const;
+const PRETAX_TAGS = SEC_LINES.find((l) => l.code === "pretax_income")!.concepts.flat();
+
 const REPORT = /^(10-Q|10-K|10-KT|20-F|40-F)$/;
 const ANNUAL = /^(10-K|10-KT|20-F|40-F)$/;
 /** Periods that follow each other can be a few days apart in a year of whole weeks. */
@@ -109,6 +117,10 @@ export interface SecTrailing {
   readonly lines: ReadonlyMap<string, StatementLineItem>;
   /** Long-term debt is given with finance leases in it. */
   readonly debtHoldsLeases: boolean;
+  /** Loans due within a year when the part of long-term debt due then is not given, so it can be short of that. */
+  readonly shortLoans: Decimal | null;
+  /** What the interest line holds when the company gives no interest expense. */
+  readonly interestIs: "paid" | "net" | null;
   readonly operatingLeases: Decimal | null;
   readonly sharePay: Decimal | null;
   /** The newest count on a cover that is for the whole company; companies with several share classes mostly have none. */
@@ -128,6 +140,12 @@ const days = (f: Flow) => daysBetween(plainDate(f.start), plainDate(f.end));
 const isYear = (f: Flow) => days(f) >= 350 && days(f) <= 380;
 const near = (a: string, b: string) => Math.abs(daysBetween(plainDate(a), plainDate(b))) <= WEEK;
 const number = (f: Fact) => toDecimal(String(f.val));
+
+/** Both tags were used for one period with one amount, and never with different ones. */
+function sameLine(a: readonly Flow[], b: readonly Flow[]): boolean {
+  const shared = a.flatMap((f) => b.filter((g) => g.start === f.start && g.end === f.end).map((g) => number(f).minus(number(g)).abs().lessThanOrEqualTo(number(f).abs().times("0.01"))));
+  return shared.length > 0 && shared.every(Boolean);
+}
 
 /** Null when the company has no balance sheet there. */
 export function parseSecTrailing(body: string): SecTrailing | null {
@@ -172,15 +190,59 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   // A company that sold a business can change its cash flow tag between the year's report and the next quarter.
   const [cash, continuing] = ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"] as const;
   const eitherCash = yearEnd && !overTheYear(cash) && !overTheYear(continuing) ? overTheYear(cash, [...flows(cash), ...flows(continuing)]) : undefined;
-  for (const tag of Object.keys(gaap)) {
+  const pieced = new Map<string, { start: string; value: Decimal }>();
+  if (eitherCash) pieced.set(cash, eitherCash);
+  for (const line of yearEnd && yearEnd !== balanceDay ? SEC_LINES.filter((l) => CHANGING_LINES.has(l.code)) : []) {
+    const tags = line.concepts.filter((c): c is string => typeof c === "string" && gaap[c] !== undefined);
+    if (tags.some((tag) => overTheYear(tag))) continue;
+    for (const [a, b] of tags.flatMap((a) => tags.filter((b) => b !== a).map((b) => [a, b] as const))) {
+      if (!sameLine(flows(a), flows(b))) continue;
+      const over = overTheYear(a, [...flows(a), ...flows(b)]);
+      if (!over) continue;
+      pieced.set(a, over);
+      break;
+    }
+  }
+  /** A write-down is tagged only in the periods that had one, so a missing piece is none. */
+  const writtenDown = (tag: string): { start: string; value: Decimal } | undefined => {
+    const all = flows(tag);
+    const last = yearEnd === null || yearEnd === balanceDay ? undefined : Object.keys(gaap).flatMap(flows).find((f) => f.end === yearEnd && isYear(f) && ANNUAL.test(f.form));
+    if (!last) return undefined;
+    const of = (list: Flow[], pick: (a: Flow, b: Flow) => Flow) => (list.length > 0 ? number(list.reduce(pick)) : toDecimal(0));
+    const soFar = all.filter((f) => f.end === balanceDay && near(f.start, last.end));
+    const full = all.filter((f) => f.end === yearEnd && isYear(f) && ANNUAL.test(f.form));
+    const before = all.filter((f) => near(f.start, last.start) && near(f.end, addDays(plainDate(balanceDay), -365)));
+    const value = of(soFar, newestFiled).plus(of(full, newestFiled)).minus(of(before, (a, b) => (b.filed < a.filed ? b : a)));
+    return value.greaterThan(0) ? { start: addDays(plainDate(balanceDay), -364), value } : undefined;
+  };
+  // Write-downs last: they stand for a whole year only once another line gave one.
+  for (const tag of Object.keys(gaap).sort((a, b) => Number(WRITE_DOWN_TAGS.has(a)) - Number(WRITE_DOWN_TAGS.has(b)))) {
     const at = usd(tag).filter((f) => f.start === undefined && f.end === balanceDay);
-    const over = tag === cash && eitherCash ? eitherCash : yearEnd ? overTheYear(tag) : undefined;
+    const over: { start: string; value: Decimal } | undefined = pieced.get(tag) ?? (yearEnd ? (overTheYear(tag) ?? (from && WRITE_DOWN_TAGS.has(tag) ? writtenDown(tag) : undefined)) : undefined);
     const common = { end: balanceDay, accn: report.accn, fy: Number(balanceDay.slice(0, 4)), fp: "FY", form: "10-K", filed: report.filed };
     const facts = [...(at.length > 0 ? [{ ...common, val: at.reduce(newestFiled).val }] : []), ...(over ? [{ ...common, start: over.start, val: over.value.toNumber() }] : [])];
     if (facts.length > 0) asYear[tag] = { units: { USD: facts } };
     if (over) from ??= over.start;
   }
+  // A company can put the sum of its divisions' profits under the tag for profit before tax. Profit after tax and the tax tell.
+  const total = (tag: string) => overTheYear(tag)?.value;
+  const [after, tax, wholeAssets] = [total("ProfitLoss") ?? total("NetIncomeLoss"), total("IncomeTaxExpenseBenefit"), number(assets.filter((f) => f.end === balanceDay).reduce(newestFiled))];
+  if (after && tax) {
+    const expected = after.plus(tax).minus(total("IncomeLossFromDiscontinuedOperationsNetOfTax") ?? 0);
+    const without = expected.minus(total("IncomeLossFromEquityMethodInvestments") ?? 0);
+    for (const tag of PRETAX_TAGS) {
+      const given = pieced.get(tag)?.value ?? total(tag);
+      if (given && [expected, without].every((v) => given.minus(v).abs().greaterThan(v.abs().times("0.25")) && given.minus(v).abs().greaterThan(wholeAssets.times("0.01")))) delete asYear[tag];
+    }
+  }
   const lines = new Map<string, StatementLineItem>(parseSecCompanyFacts({ body: JSON.stringify({ cik: parsed.cik, entityName: parsed.entityName, facts: { "us-gaap": asYear } }) }).flatMap((s) => s.lineItems.map((i) => [i.code ?? i.label, i] as const)));
+
+  let interestIs: SecTrailing["interestIs"] = lines.get("interest_expense")?.label === INTEREST_PAID_LABEL ? "paid" : null;
+  const netInterest = lines.has("interest_expense") ? undefined : NET_INTEREST_TAGS.map(total).find((v) => v !== undefined);
+  if (netInterest?.isNegative()) {
+    lines.set("interest_expense", { label: "Interest less interest earned (no interest expense is given)", code: "interest_expense", value: netInterest.abs() });
+    interestIs = "net";
+  }
 
   // Silence about loans means none only under US tags, where every kind of loan is looked for.
   if (international) for (const code of ["current_debt", "long_term_debt"]) if (lines.get(code)?.value.isZero()) lines.delete(code);
@@ -201,6 +263,7 @@ export function parseSecTrailing(body: string): SecTrailing | null {
     return at.length > 0 ? number(at.reduce(newestFiled)) : undefined;
   };
   const leaseParts = [balance("OperatingLeaseLiabilityCurrent"), balance("OperatingLeaseLiabilityNoncurrent")];
+  const shortLoans = SHORT_LOAN_TAGS.map(balance).filter((v): v is Decimal => v !== undefined);
   const sharePay = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"].map((tag) => asYear[tag] && overTheYear(tag)?.value).find((v) => v !== undefined);
   const covers = (parsed.facts.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? []).filter((f) => REPORT.test(f.form) && f.val > 0);
   const asShares = (f: Fact): SecDatedShares => ({ on: plainDate(f.end), shares: number(f), accession: f.accn });
@@ -216,12 +279,15 @@ export function parseSecTrailing(body: string): SecTrailing | null {
     from: from ? plainDate(from) : null,
     lines,
     debtHoldsLeases: balance("LongTermDebtNoncurrent") === undefined && balance("LongTermDebtAndCapitalLeaseObligations") !== undefined,
+    shortLoans: lines.has("current_debt") || shortLoans.length === 0 ? null : shortLoans.reduce((a, v) => a.plus(v)),
+    interestIs,
     operatingLeases: leaseParts[1] !== undefined ? leaseParts[1].plus(leaseParts[0] ?? 0) : (balance("OperatingLeaseLiability") ?? null),
     sharePay: sharePay ?? null,
     cover: cover && asShares(cover),
     coverYearBefore: yearBefore && asShares(yearBefore),
     averageBasic: averages.length > 0 ? number(averages.reduce((a, b) => (days(b) < days(a) ? b : a))) : null,
-    years: [...years].sort(([a], [b]) => b.localeCompare(a)).map(([end, y]) => ({ end: plainDate(end), filedOn: filedOn(end), lines: y })),
+    // A 10-K also gives balances at quarter ends; a year has sales or a profit.
+    years: [...years].filter(([, y]) => y.has("revenue") || y.has("operating_income") || y.has("pretax_income")).sort(([a], [b]) => b.localeCompare(a)).map(([end, y]) => ({ end: plainDate(end), filedOn: filedOn(end), lines: y })),
     restated: restatedTags.some((tag) => tag === "OperatingIncomeLoss" || /^(Revenue|SalesRevenue)/.test(tag)),
   };
 }

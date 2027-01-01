@@ -31,6 +31,7 @@
  *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
  *   capital-check What list_share_count_and_debt answers for well-known US companies (SEC_USER_AGENT)
  *   fact-sheets   What get_us_fact_sheets answers for well-known US companies, and how long 25 take (SEC_USER_AGENT)
+ *   fact-gaps     How often get_us_fact_sheets leaves a figure out, over 200 listed US companies taken at even steps: counts and tag names only (SEC_USER_AGENT)
  *   recent-filings  What list_recent_filings and the share count tool answer for well-known US and foreign companies (SEC_USER_AGENT)
  *   guidance     What get_company_guidance answers for well-known US companies (SEC_USER_AGENT)
  *   xbrl-filings Whether filings.xbrl.org lets programs read its list of UK and EU annual reports, and what one holds
@@ -57,7 +58,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "guidance", "recent-filings", "xbrl-filings"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "fact-gaps", "guidance", "recent-filings", "xbrl-filings"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -370,6 +371,52 @@ async function main(): Promise<void> {
         results.push(!("problem" in sheet));
       }
       log({ provider: "sec-edgar", companies: tickers.length, ms: Date.now() - started });
+      break;
+    }
+    case "fact-gaps": {
+      const { loadFactSheets, factSheetView } = await import("../../src/core/research/fact-sheet.ts");
+      const { plainDate } = await import("../../src/core/finance/index.ts");
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers_exchange.json", { "User-Agent": userAgent })).text) as { data: [cik: number, name: string, ticker: string, exchange: string | null][] };
+      const own = [...new Map(listed.data.filter(([, , t, e]) => (e === "Nasdaq" || e === "NYSE") && /^[A-Z]{1,4}$/.test(t)).map((c) => [c[0], c] as const)).values()];
+      const sample = own.filter((_, i) => i % Math.floor(own.length / 200) === 0).slice(0, 200);
+      const sheets = await loadFactSheets(sample.map(([cik, , ticker]) => ({ cik: String(cik), ticker, exchange: "NYSE" })), sample.map(([, , t]) => `NYSE:${t}`), plainDate(isoDate(today)), { secUserAgent: userAgent });
+      const counts: Record<string, number> = {};
+      const add = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
+      for (const sheet of sheets) {
+        if ("problem" in sheet) { add(`problem: ${sheet.problem}`); continue; }
+        const view = factSheetView(sheet);
+        const kind = sheet.facts.lines.has("current_liabilities") ? "ordinary" : "bank or property";
+        add(`${kind}: read`);
+        if (!view.shares) add(`${kind}: no shares`);
+        if (!view.lastTwelveMonths) add(`${kind}: no twelve months`);
+        for (const part of [view.balance, view.lastTwelveMonths ?? {}]) for (const [k, v] of Object.entries(part)) if (v === null || v === true) add(`${kind}: ${k}${v === true ? " (mark)" : " null"}`);
+      }
+      // Which tags those companies do use, so the commonest can be added.
+      const tagsOf = { capitalSpending: /^Payments\w*(Acquire|Develop|Capital|Propert|Equipment|Software|Oil|Explor)/, debt: /Debt|Notes(Payable|AndLoans)|Loans?Payable|LineOfCredit|Borrowing|CommercialPaper/, interest: /^Interest/, depreciation: /Depreciation|Amortization/, cashFromOperations: /^NetCash/, sales: /Revenue|Sales/ } as const;
+      const used: Record<string, Record<string, number>> = {};
+      const noYear: Record<string, number> = {};
+      for (const [i, sheet] of sheets.entries()) {
+        if ("problem" in sheet) continue;
+        const view = factSheetView(sheet);
+        const gaps = [...Object.entries(view.lastTwelveMonths ?? {}), ...Object.entries(view.balance)].filter(([k, v]) => v === null && k in tagsOf).map(([k]) => k as keyof typeof tagsOf);
+        if (gaps.length === 0 && view.lastTwelveMonths) continue;
+        const raw = JSON.parse((await get(`https://data.sec.gov/api/xbrl/companyfacts/CIK${String(sample[i]![0]).padStart(10, "0")}.json`, { "User-Agent": userAgent })).text) as { facts: Record<string, Record<string, { units: Record<string, { start?: string; end: string; form: string; val: number }[]> }>> };
+        const gaap = raw.facts["us-gaap"] ?? raw.facts["ifrs-full"] ?? {};
+        if (!view.lastTwelveMonths) {
+          const spans = Object.values(gaap).flatMap(({ units }) => Object.values(units).flat()).filter((f) => f.start).map((f) => ({ f, days: (Date.parse(f.end) - Date.parse(f.start!)) / 86_400_000 }));
+          const why = spans.length === 0 ? "no flows" : spans.some((x) => x.days > 349 && x.days < 381 && /^10-K$|^20-F$/.test(x.f.form)) ? "has a year, pieces do not fit" : spans.some((x) => x.days > 349) ? `a year only in ${[...new Set(spans.filter((x) => x.days > 349).map((x) => x.f.form))].join("/")}` : "under a year of accounts";
+          noYear[why] = (noYear[why] ?? 0) + 1;
+        }
+        const yearAgo = new Date(Date.parse(sheet.facts.balanceDay) - 365 * 86_400_000).toISOString().slice(0, 10);
+        for (const gap of view.lastTwelveMonths ? gaps : []) {
+          const newest = Object.entries(gaap).filter(([tag, { units }]) => tagsOf[gap].test(tag) && Object.values(units).flat().some((f) => f.end >= yearAgo && f.val !== 0)).map(([tag]) => tag);
+          for (const tag of newest.length > 0 ? newest : ["(none)"]) { const t = (used[gap] ??= {}); t[tag] = (t[tag] ?? 0) + 1; }
+        }
+      }
+      log({ provider: "sec-edgar", noYear, used: Object.fromEntries(Object.entries(used).map(([k, t]) => [k, Object.entries(t).sort(([, a], [, b]) => b - a).slice(0, 22)])) });
+      log({ provider: "sec-edgar", sample: sample.length, counts: Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) });
+      results.push(true);
       break;
     }
     case "guidance": {

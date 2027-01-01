@@ -48,6 +48,16 @@ export const PRICED_EXCHANGES = [...FOLLOWED_EXCHANGES, "LSE", "TSX", "TSXV", "X
 /** Exchanges Orion reads prices for without following their companies' news or accounts. */
 export const PRICED_ABROAD: readonly string[] = PRICED_EXCHANGES.filter((e) => !isFollowedExchange(e));
 
+/**
+ * The currency a listing trades in, when a look at it is in another (D-179):
+ * that look's price can be from its shares in another country. London has
+ * dollar and euro lines of its own, and Toronto marks a dollar line with .U.
+ */
+export function listingCurrency(exchange: ListingExchange, ticker: string, lookCurrency: string): string {
+  if (exchange === "LSE") return lookCurrency;
+  return (exchange === "TSX" || exchange === "TSXV") && ticker.endsWith(".U") ? "USD" : LISTING_EXCHANGES[exchange];
+}
+
 /** What a writer must know about a company on an exchange Orion does not follow; empty for the others. */
 export function listingNote(exchange: ListingExchange): string {
   if (isFollowedExchange(exchange)) return "";

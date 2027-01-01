@@ -159,6 +159,18 @@ describe("capital check figures (D-171)", () => {
     expect([year.unit, year.freeCashFlow!.toString(), year.items.paidToOutsideOwners!.toString()]).toEqual(["EUR", "120000000", "3000000"]);
   });
 
+  it("counts shares held as American depositary shares once", () => {
+    const cover = coverCount(
+      parseSecInstance(
+        instance([
+          ["dei:EntityCommonStockSharesOutstanding", "1000", "shares", "2026-10-26", { members: ["mkup:OrdinarySharesMember"] }],
+          ["dei:EntityCommonStockSharesOutstanding", "300", "shares", "2026-10-26", { members: ["mkup:AmericanDepositarySharesMember"] }],
+        ]),
+      ),
+    )!;
+    expect([cover.total.toString(), cover.classes.length]).toEqual(["1000", 0]);
+  });
+
   it("adds up share classes on the cover and draws no conclusion from their average", () => {
     const cover = coverCount(
       parseSecInstance(
