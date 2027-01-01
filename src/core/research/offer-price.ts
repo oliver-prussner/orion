@@ -16,22 +16,42 @@ export function offerPrice(lines: readonly string[]): string | null {
   return null;
 }
 
+export interface Offer {
+  readonly price: string | null;
+  /** Sold in units of a share and warrants. */
+  readonly perUnit: boolean;
+  /** The shares had a market price already, so this is not their first listing. */
+  readonly tradedBefore: boolean;
+  /** Listed without a sale by the company. */
+  readonly direct: boolean;
+}
+
+/** Not the units partners hold in the business under an "Up-C" company, which every such prospectus prices too. */
+const PER_UNIT = /\beach unit (consist|includ)|\boffering price\b.{0,60}\bper unit\b|\bprice per unit\b/i;
+const TRADED = /\blast (reported |quoted )?(sales? |closing |trading )?price\b.{0,80}\b(our|the|common|ordinary|class|ads)|\b(closing|last) (sales? )?price of our\b/i;
+const DIRECT = /\bdirect listing\b|\bnot an (underwritten )?(initial public )?offering\b/i;
+
+/** What the cover says beside the price. Pure. */
+export function offerOf(lines: readonly string[]): Offer {
+  const cover = lines.slice(0, COVER_LINES);
+  return { price: offerPrice(lines), perUnit: cover.some((l) => PER_UNIT.test(l)), tradedBefore: cover.some((l) => TRADED.test(l)), direct: cover.some((l) => DIRECT.test(l)) };
+}
+
 const MOST_READ = 20;
 const AT_ONCE = 4;
 const BETWEEN_MS = 450;
 
 /** Reads the covers of the first twenty prospectuses; one that cannot be read has no price. */
-export async function readOfferPrices(urls: readonly string[], options: { readonly userAgent: string; readonly fetchImpl?: typeof fetch; readonly wait?: (ms: number) => Promise<void> }): Promise<Map<string, string>> {
+export async function readOfferPrices(urls: readonly string[], options: { readonly userAgent: string; readonly fetchImpl?: typeof fetch; readonly wait?: (ms: number) => Promise<void> }): Promise<Map<string, Offer>> {
   const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const prices = new Map<string, string>();
+  const prices = new Map<string, Offer>();
   const asked = urls.slice(0, MOST_READ);
   for (let i = 0; i < asked.length; i += AT_ONCE) {
     if (i > 0) await wait(BETWEEN_MS);
     await Promise.all(
       asked.slice(i, i + AT_ONCE).map(async (url) => {
         const html = await fetchSecDocument(options, url).catch(() => null);
-        const price = html === null ? null : offerPrice(htmlText(html, url).lines);
-        if (price !== null) prices.set(url, price);
+        if (html !== null) prices.set(url, offerOf(htmlText(html, url).lines));
       }),
     );
   }

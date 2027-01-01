@@ -11,6 +11,7 @@ export * from "./adapters/eodhd";
 export * from "./quality";
 export * from "./adapters/sec-filings";
 export * from "./adapters/sec-instance";
+export * from "./adapters/sec-trailing";
 export * from "./adapters/sec-form4";
 export * from "./adapters/sec-schedule13d";
 export * from "./adapters/sec-daily-index";

@@ -86,6 +86,16 @@ describe("guidance lines (D-173)", () => {
     expect(found.guide[0]).toContain("$4.35");
   });
 
+  it("keeps the rest of a guide that names neither the year nor the word again", () => {
+    const [sales, profit] = ["We now expect full-year 2026 revenue of $4.70 to $4.85 billion.", "Adjusted EBITDA of $500 to $535 million and EPS of $4.00 to $4.35."];
+    expect(guidanceLines([`${sales} ${profit} Sales were $90 million to $95 million in two quarters that are over. We like sheds.`.replace("Sales were", "We opened 2 sheds. Sales were")], 2026).guide).toEqual([sales, profit]);
+  });
+
+  it("puts a cash table's own period over it", () => {
+    const period = "Three months ended March 31, 2026";
+    expect(guidanceLines([period, "(in millions)", "Adjusted EBITDA | $55", "Free cash flow | $25"], 2026).profitToCash).toEqual([period, "Adjusted EBITDA | $55", "Free cash flow | $25"]);
+  });
+
   it("tells next year from this one, and leaves legal words out", () => {
     const found = guidanceLines(
       ["For fiscal 2026 we expect sales of $400 million.", "In 2027 we expect interest to fall by about $5 million.", "Forward-looking statements such as our 2026 guidance of $400 million may prove wrong."],

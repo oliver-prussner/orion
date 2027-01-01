@@ -96,6 +96,11 @@ function tableFrom(lines: readonly string[], at: number): string[] {
   return out.slice(0, out.findLastIndex(isRow) + 1);
 }
 
+/** The dates over a table, as "Three months ended September 30, 2026" or "Q3 2026". */
+const TABLE_PERIOD = /\b(months|quarter|year)s? end(ed|ing)\b|\b(january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2},? (\| )?20\d\d\b|\bQ[1-4]\b.{0,4}\b(20)?\d\d\b/i;
+/** A figure given as a range, as a guide mostly is. */
+const RANGE = /\d\s?(%|million|billion)?\s?(-|–|—|to|and)\s?(US)?[$€£]?\s?\d/i;
+
 /** What a guide is about. A long report also expects approvals, openings and trials. */
 const MEASURE = /\b(sales|revenues?|turnover|profit|earnings|eps|ebitda?|margins?|cash flow|income|growth)\b/i;
 
@@ -147,7 +152,11 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
     if (isRow(line) && CASH.test(line.split(" | ")[0]!)) {
       const before = lines.slice(Math.max(0, i - 22), i);
       const start = before.findLastIndex((l) => /^((forecasted|projected|expected|estimated) (gaap )?)?(adj(\.|usted)? ebitda|net cash (provided|from|\(used)|(net )?cash (flows? )?(provided|from) (by )?operat|operating cash flow)/i.test(l) && isRow(l));
-      if (start !== -1) for (const l of [...before.slice(start), line]) if (isRow(l)) cash.add(clip(l));
+      if (start !== -1) {
+        // Old tables can hide behind a slide's picture, so the table's own period goes with it.
+        const period = before.slice(0, start).findLast((l) => l.length <= LINE_KEPT && TABLE_PERIOD.test(l));
+        for (const l of [...(period ? [period] : []), ...before.slice(start).filter(isRow), line]) cash.add(clip(l));
+      }
     }
     const cells = line.split(" | ");
     if (isRow(line) && ONE_OFF.test(cells[0]!) && !NOT_A_COST.test(cells[0]!) && cells[0]!.length < HEADING && digits(line) > 1 && !named.has(cells[0]!)) {
@@ -156,13 +165,23 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
     }
     const quoted = guide.has(clip(line));
     // Some releases set their text in a table.
+    let saidGuide = false;
     for (const said of cells.filter((c) => !isRow(line) || c.length > 200).flatMap(sentences)) {
+      // The rest of a guide can follow without naming the year or the word again: "EBITDA of $500 to $535 million."
+      const goesOn = saidGuide && MEASURE.test(said) && RANGE.test(said) && !AGAINST_OLD_GUIDE.test(said);
+      saidGuide = false;
       if (LEGAL.test(said)) continue;
       const m = FIGURE.exec(said);
       if (!m) continue;
       if (nextYear.test(said) && EXPECTS.test(said)) next.add(aroundMatch(said, m.index));
       else if (AGAINST_OLD_GUIDE.test(said) && !LOOKS_AHEAD.test(said)) continue;
-      else if (!quoted && EXPECTS.test(said) && PERIOD.test(said) && (GUIDE.test(said) || /\bexpects?\b|\b(is|are) expected\b|\banticipat/i.test(said))) guide.add(said.length <= GUIDE_KEPT ? said : aroundMatch(said, m.index));
+      else if (!quoted && goesOn) {
+        guide.add(said.length <= GUIDE_KEPT ? said : aroundMatch(said, m.index));
+        saidGuide = true;
+      } else if (!quoted && EXPECTS.test(said) && PERIOD.test(said) && (GUIDE.test(said) || /\bexpects?\b|\b(is|are) expected\b|\banticipat/i.test(said))) {
+        guide.add(said.length <= GUIDE_KEPT ? said : aroundMatch(said, m.index));
+        saidGuide = true;
+      }
       if (ONE_OFF.test(said) && (EXPECTS.test(said) || PROFIT.test(said))) costs.add(aroundMatch(said, m.index));
     }
   }

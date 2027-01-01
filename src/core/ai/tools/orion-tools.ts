@@ -73,12 +73,14 @@ import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/c
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { loadGuidance } from "@/core/research/guidance-load";
 import { loadRecentFilings, NEWS_OPENED } from "@/core/research/recent-filings";
+import { factSheetView, loadFactSheets } from "@/core/research/fact-sheet";
 import { capitalSheetBrief, capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { ISHARES_CREDIT, readFundLists } from "@/core/marketdata/adapters/ishares-holdings";
 import { newestCloses, type KnownClose } from "@/core/marketdata/newest-closes";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeCheap } from "@/core/research/cheap-list";
 import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
+import { looksUnderOldTickers } from "@/core/research/renamed-looks";
 import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, isPassedOver, listingKey, lookAgainPrices, newestLooks, type FirstLook } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
 import { InsiderBuyingRowSchema, type InsiderBuyingRow } from "@/core/research/insider-scan";
@@ -94,7 +96,7 @@ import { findInReport, MAX_PAGES_PER_READ, readReportPages, ReportReadError } fr
 import { FINANCIAL_FILINGS_PROVIDER_ID } from "@/core/sources/financial-filings";
 import { reportUrlProblem } from "@/core/sources/polite-fetch";
 import { MAX_FILINGS_FOUND, searchFilings } from "@/core/sources/filing-search";
-import { readOfferPrices } from "@/core/research/offer-price";
+import { readOfferPrices, type Offer } from "@/core/research/offer-price";
 import { FILED_SITUATION_KINDS, FILED_SITUATIONS, filedSituations } from "@/core/sources/special-situations";
 import { MAX_FIND_TERMS, readWebPage } from "@/core/sources/web-page";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
@@ -2162,7 +2164,7 @@ const listFirstLooks = defineTool({
   name: "list_first_looks",
   title: "Companies already looked at",
   description:
-    "Companies Claude valued roughly before, newest first: the price then, the rough values, the verdict, the reason and what would make it worth another look. Check it before picking companies, so nobody looks twice. Give securities to check a list of tickers at once (every look at each), or a verdict; counts covers every company. `lookAgainNow` names those whose price has since come down to the one worth another look: take these first, find today's price yourself (the later close is up to six weeks old for US companies), and record what you find as a new look. `dateHasCome` names those whose awaited date, such as February results, has gone by: read what happened, then record a new look. A session writing an independent bear case must not read it.",
+    "Companies Claude valued roughly before, newest first: the price then, the rough values, the verdict, the reason and what would make it worth another look. Check it before picking companies, so nobody looks twice. Give securities to check a list of tickers at once (every look at each), or a verdict; counts covers every company. A US company that has changed its ticker since is found by its names at SEC: lookedAtUnderAnOldTicker gives the old one. `lookAgainNow` names those whose price has since come down to the one worth another look: take these first, find today's price yourself (the later close is up to six weeks old for US companies), and record what you find as a new look. `dateHasCome` names those whose awaited date, such as February results, has gone by: read what happened, then record a new look. A session writing an independent bear case must not read it.",
   input: z.object({ securities: z.array(Listing).min(1).max(60).optional(), verdict: z.enum(FIRST_LOOK_VERDICTS).optional(), limit: z.number().int().min(1).max(200).default(50) }),
   readOnly: true,
   async run(ctx, { securities, verdict, limit }) {
@@ -2179,7 +2181,17 @@ const listFirstLooks = defineTool({
       const wanted = new Set(securities);
       const looks = all.filter((l) => wanted.has(listingKey(l)));
       const seen = new Set(looks.map(listingKey));
-      return { counts, lookAgainNow, dateHasCome, neverLookedAt: securities.filter((s) => !seen.has(s)), looks: looks.map(lookView) };
+      const never = securities.filter((s) => !seen.has(s));
+      const renamed = never.length > 0 ? await looksUnderOldTickers(await universeRepository(ctx.db).companies(), never, newestLooks(all), today(ctx), { secUserAgent: process.env.SEC_USER_AGENT }) : [];
+      const old = new Set(renamed.map((r) => r.lookedAtAs));
+      return {
+        counts,
+        lookAgainNow,
+        dateHasCome,
+        neverLookedAt: never.filter((s) => !renamed.some((r) => r.security === s)),
+        ...(renamed.length > 0 ? { lookedAtUnderAnOldTicker: renamed } : {}),
+        looks: [...looks, ...all.filter((l) => old.has(listingKey(l)))].map(lookView),
+      };
     }
     const shown = newest.filter((l) => !verdict || l.verdict === verdict);
     return { counts, lookAgainNow, dateHasCome, of: shown.length, looks: shown.slice(0, limit).map(lookView) };
@@ -2295,6 +2307,19 @@ const checkShareCountAndDebt = defineTool({
     if (!brief && wanted.length > MAX_FULL_SHEETS) throw new ToolInputError(`Up to ${MAX_FULL_SHEETS} companies at a time, or up to 20 with brief.`);
     const sheets = await loadCapitalSheets(await universeRepository(ctx.db).companies(), wanted, today(ctx), { secUserAgent: process.env.SEC_USER_AGENT, brief });
     return { companies: sheets.map((s) => ("problem" in s ? s : brief ? capitalSheetBrief(s) : capitalSheetView(s))) };
+  },
+});
+
+const getUsFactSheets = defineTool({
+  name: "get_us_fact_sheets",
+  title: "First screen of many US companies",
+  description:
+    "Use this for the first screen of a list of US companies, in place of a data site: up to 25 at once, a short sheet each, read from SEC at the moment of asking and not stored. shares is the newest count from a report's cover with its day, all share classes added up (byClass names them: they can be worth different amounts or stand for partners' units), the count a year before (yearBefore, not corrected for a share split; maybeSplit marks a jump so large that one is likely), and averageAboveCover, which means shares bought back since or warrants already paid for. balance is the newest balance sheet: cash, debt without leases, finance and operating leases, and what belongs to outside owners and preferred holders. lastTwelveMonths is the last full year plus this year so far less the same months a year before; years are the last five full years, newest first, as restated since. Money and shares are in millions, money in US dollars. filed is the day the report came out: cite it. null means SEC has no such figure, not zero; profitBeforeTax stands in where a company gives no operating profit. Warnings: figuresBehind, SEC's figures are one report older than the newest; debtPartlyFound, only the part due soon or later is known; debtMayBeMissing, it pays more interest than the debt found explains; debtHoldsFinanceLeases; restated, last year's figures were changed since, as after selling a business, so the twelve months mix two bases; old, no report for over four months. filedSince names later filings that may change shares or debts, unread. A screen only: before valuing one, read check_share_count_and_debt (warrants, loan terms, what those filings say) and get_company_guidance. Prices are not here: get_us_closes. Foreign companies that report in another currency or under international rules give a problem instead; the other tool reads them.",
+  input: z.object({ securities: z.array(Listing).min(1).max(25) }),
+  readOnly: true,
+  async run(ctx, { securities }) {
+    const sheets = await loadFactSheets(await universeRepository(ctx.db).companies(), [...new Set(securities)], today(ctx), { secUserAgent: process.env.SEC_USER_AGENT });
+    return { units: "millions; money in US$", companies: sheets.map((s) => ("problem" in s ? s : factSheetView(s))) };
   },
 });
 
@@ -2589,7 +2614,7 @@ const listSpecialSituations = defineTool({
   name: "list_special_situations",
   title: "US companies something unusual just happened to",
   description:
-    `A reading list for screens, from US filings, one kind a call, newest first, leaving out companies Claude looked at in the last 180 days. Kinds: ${FILED_SITUATION_KINDS.map((k) => `${k} (${FILED_SITUATIONS[k].what})`).join("; ")}; insider_buying (directors and officers who bought at least US$50,000 together within 30 days, from Orion's own daily scan, most buyers first; onePrice means all bought at one price, which usually is a share offering, not buying on the market). new_listing reaches back 550 days; \`offerPrice\` is read from the prospectus for the first 20 shown, so page on with offset and a limit of 20, and it is missing where the cover words it differently. \`security\` is null for a company not on NASDAQ or NYSE, or not split off yet. \`close\` is from SEC and two to six weeks old: find today's price yourself. The kinds are found by form, item number and words, so open the filing with read_web_page before relying on it, and expect some misses. US-registered companies only. For London, read https://www.thetakeoverpanel.org.uk/disclosure/disclosure-table with read_web_page when a screen needs it: every company with a bid or possible bid, who is bidding and the date by which a bidder must commit. Quote it with its source and do not copy the table anywhere. Search the web for other London events. For ASX demergers and share issues, and for index removals anywhere, search the web. Being on a list is no reason to buy. Save what you value with save_first_looks.`,
+    `A reading list for screens, from US filings, one kind a call, newest first, leaving out companies Claude looked at in the last 180 days. Kinds: ${FILED_SITUATION_KINDS.map((k) => `${k} (${FILED_SITUATIONS[k].what})`).join("; ")}; insider_buying (directors and officers who bought at least US$50,000 together within 30 days, from Orion's own daily scan, most buyers first; onePrice means all bought at one price, which usually is a share offering, not buying on the market). new_listing reaches back 550 days; \`offerPrice\` is read from the prospectus for the first 20 shown, so page on with offset and a limit of 20, and it is missing where the cover words it differently. The same reading marks tradedBefore (its shares already had a market price, so it is a further sale or a move between exchanges, not a first listing), priceIsPerUnit (each unit holds a share and warrants, so it is not the price of a share) and directListing (existing holders sell, at no set price). \`security\` is null for a company not on NASDAQ or NYSE, or not split off yet. \`close\` is from SEC and two to six weeks old: find today's price yourself. The kinds are found by form, item number and words, so open the filing with read_web_page before relying on it, and expect some misses. US-registered companies only. For London, read https://www.thetakeoverpanel.org.uk/disclosure/disclosure-table with read_web_page when a screen needs it: every company with a bid or possible bid, who is bidding and the date by which a bidder must commit. Quote it with its source and do not copy the table anywhere. Search the web for other London events. For ASX demergers and share issues, and for index removals anywhere, search the web. Being on a list is no reason to buy. Save what you value with save_first_looks.`,
   input: z.object({
     kind: z.enum([...FILED_SITUATION_KINDS, "insider_buying"]),
     days: z.number().int().min(1).max(MAX_SITUATION_DAYS).default(45).describe("How far back; the longer, the slower. Use over 240 only for new_listing."),
@@ -2636,7 +2661,7 @@ const listSpecialSituations = defineTool({
     const shown = fresh.slice(offset, offset + limit);
     const prices = await universe.closesOf(shown.flatMap((c) => listing(c.cik)?.ticker ?? []));
     const userAgent = process.env.SEC_USER_AGENT;
-    const soldAt = kind === "new_listing" && userAgent ? await readOfferPrices(shown.map((c) => String(c.url)), { userAgent }) : new Map<string, string>();
+    const soldAt = kind === "new_listing" && userAgent ? await readOfferPrices(shown.map((c) => String(c.url)), { userAgent }) : new Map<string, Offer>();
     return {
       from,
       to: day,
@@ -2647,8 +2672,8 @@ const listSpecialSituations = defineTool({
         const l = listing(cik);
         const price = l && prices.get(l.ticker);
         const look = l && looks.get(l.security);
-        const offer = soldAt.get(String(rest.url));
-        return { security: l?.security ?? null, name, ...rest, ...(offer ? { offerPrice: offer } : {}), ...(price ? { close: price.close.toString(), closeOn: price.on } : {}), ...(look ? { lookedOn: look.lookedOn, verdict: look.verdict } : {}) };
+        const sold = soldAt.get(String(rest.url));
+        return { security: l?.security ?? null, name, ...rest, ...(sold?.price ? { offerPrice: sold.price } : {}), ...(sold?.perUnit ? { priceIsPerUnit: true } : {}), ...(sold?.tradedBefore ? { tradedBefore: true } : {}), ...(sold?.direct ? { directListing: true } : {}), ...(price ? { close: price.close.toString(), closeOn: price.on } : {}), ...(look ? { lookedOn: look.lookedOn, verdict: look.verdict } : {}) };
       }),
     };
   },
@@ -2732,6 +2757,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listLookAgainPrices,
   listComingDates,
   checkShareCountAndDebt,
+  getUsFactSheets,
   getCompanyGuidance,
   listRecentFilings,
   getAsxCloses,
