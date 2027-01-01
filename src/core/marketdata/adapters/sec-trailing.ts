@@ -13,11 +13,71 @@ import { paddedCik, parseSecCompanyFacts, SEC_PROVIDER_ID, type SecEdgarProvider
  * same in both. Nothing is stored.
  */
 
-const fact = z.object({ start: z.string().optional(), end: z.string(), val: z.number(), accn: z.string(), form: z.string(), filed: z.string() });
+const fact = z.object({ start: z.string().optional(), end: z.string(), val: z.number(), accn: z.string(), fy: z.number().nullish(), fp: z.string().nullish(), form: z.string(), filed: z.string() });
 type Fact = z.infer<typeof fact>;
 type Flow = Fact & { start: string };
 const tags = z.record(z.string(), z.object({ units: z.record(z.string(), z.array(fact)) }));
-const shape = z.object({ cik: z.union([z.number(), z.string()]), entityName: z.string(), facts: z.object({ "us-gaap": tags.optional(), dei: tags.optional() }) });
+const shape = z.object({ cik: z.union([z.number(), z.string()]), entityName: z.string(), facts: z.object({ "us-gaap": tags.optional(), "ifrs-full": tags.optional(), dei: tags.optional() }) });
+
+type Tags = z.infer<typeof tags>;
+
+/**
+ * International tags by the US tag that means the same, the best first. A
+ * foreign company's accounts are read as if they were in US tags, in its own
+ * currency. Leases are all of one kind there.
+ */
+const AS_US_TAG: Readonly<Record<string, readonly string[]>> = {
+  Revenues: ["Revenue", "RevenueFromContractsWithCustomers"],
+  OperatingIncomeLoss: ["ProfitLossFromOperatingActivities"],
+  IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest: ["ProfitLossBeforeTax"],
+  ProfitLoss: ["ProfitLoss"],
+  InterestExpense: ["InterestExpense", "FinanceCosts"],
+  Assets: ["Assets"],
+  AssetsCurrent: ["CurrentAssets"],
+  Liabilities: ["Liabilities"],
+  LiabilitiesCurrent: ["CurrentLiabilities"],
+  StockholdersEquity: ["EquityAttributableToOwnersOfParent"],
+  MinorityInterest: ["NoncontrollingInterests"],
+  CashAndCashEquivalentsAtCarryingValue: ["CashAndCashEquivalents"],
+  DebtCurrent: ["CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings", "ShorttermBorrowings"],
+  LongTermDebtNoncurrent: ["LongtermBorrowings", "NoncurrentPortionOfNoncurrentBorrowings"],
+  LongTermDebt: ["Borrowings"],
+  OperatingLeaseLiabilityCurrent: ["CurrentLeaseLiabilities"],
+  OperatingLeaseLiabilityNoncurrent: ["NoncurrentLeaseLiabilities"],
+  OperatingLeaseLiability: ["LeaseLiabilities"],
+  NetCashProvidedByUsedInOperatingActivities: ["CashFlowsFromUsedInOperatingActivities"],
+  PaymentsToAcquirePropertyPlantAndEquipment: ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"],
+  PaymentsToAcquireIntangibleAssets: ["PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"],
+  DepreciationDepletionAndAmortization: ["AdjustmentsForDepreciationAndAmortisationExpense", "DepreciationAndAmortisationExpense"],
+  ShareBasedCompensation: ["AdjustmentsForSharebasedPayments"],
+};
+
+/** The currency most of the total assets are given in; some repeat a year in dollars for their readers. */
+function currencyOf(assets: Tags[string] | undefined): string | null {
+  const units = Object.entries(assets?.units ?? {}).filter(([unit, facts]) => /^[A-Z]{3}$/.test(unit) && facts.length > 0);
+  const newest = (facts: readonly Fact[]) => facts.reduce((a, f) => (f.end > a ? f.end : a), "");
+  return units.sort(([, a], [, b]) => newest(b).localeCompare(newest(a)) || b.length - a.length)[0]?.[0] ?? null;
+}
+
+/** The figures in one currency under US tags, written as dollars for the shared parser. */
+function inUsTags(us: Tags | undefined, foreign: Tags | undefined): { currency: string; international: boolean; gaap: Tags } | null {
+  const [own, abroad] = [currencyOf(us?.Assets), currencyOf(foreign?.Assets)];
+  if (own) return { currency: own, international: false, gaap: own === "USD" ? us! : Object.fromEntries(Object.entries(us!).map(([tag, { units }]) => [tag, { units: { ...units, USD: units[own] ?? [] } }])) };
+  if (!abroad) return null;
+  const gaap: Tags = {};
+  for (const [tag, same] of Object.entries(AS_US_TAG)) {
+    const facts = same.map((t) => foreign?.[t]?.units[abroad] ?? []).filter((list) => list.length > 0);
+    // Each period from the best tag that has it: a company can change its tag from one year to the next.
+    const seen = new Set<string>();
+    const kept = facts.flatMap((list) => {
+      const fresh = list.filter((f) => !seen.has(`${f.start}|${f.end}`));
+      for (const f of fresh) seen.add(`${f.start}|${f.end}`);
+      return fresh;
+    });
+    if (kept.length > 0) gaap[tag] = { units: { USD: kept } };
+  }
+  return { currency: abroad, international: true, gaap };
+}
 
 const REPORT = /^(10-Q|10-K|10-KT|20-F|40-F)$/;
 const ANNUAL = /^(10-K|10-KT|20-F|40-F)$/;
@@ -38,6 +98,9 @@ export interface SecYear {
 }
 
 export interface SecTrailing {
+  readonly currency: string;
+  /** Under international rules: all leases are of one kind, and stand in operatingLeases. */
+  readonly international: boolean;
   readonly balanceDay: PlainDate;
   readonly report: { readonly accession: string; readonly form: string; readonly filedOn: PlainDate };
   /** The first day of the twelve months; null when there is no full year to start from. */
@@ -66,7 +129,7 @@ const isYear = (f: Flow) => days(f) >= 350 && days(f) <= 380;
 const near = (a: string, b: string) => Math.abs(daysBetween(plainDate(a), plainDate(b))) <= WEEK;
 const number = (f: Fact) => toDecimal(String(f.val));
 
-/** Null when the company does not report in US dollars under US rules. */
+/** Null when the company has no balance sheet there. */
 export function parseSecTrailing(body: string): SecTrailing | null {
   let parsed: z.infer<typeof shape>;
   try {
@@ -74,7 +137,9 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   } catch (error) {
     throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company facts did not match the expected shape", { cause: error });
   }
-  const gaap = parsed.facts["us-gaap"] ?? {};
+  const read = inUsTags(parsed.facts["us-gaap"], parsed.facts["ifrs-full"]);
+  if (!read) return null;
+  const { currency, international, gaap } = read;
   const usd = (tag: string) => (gaap[tag]?.units.USD ?? []).filter((f) => REPORT.test(f.form));
   const assets = usd("Assets");
   const balanceDay = assets.reduce<string | null>((a, f) => (a === null || f.end > a ? f.end : a), null);
@@ -115,10 +180,13 @@ export function parseSecTrailing(body: string): SecTrailing | null {
     if (facts.length > 0) asYear[tag] = { units: { USD: facts } };
     if (over) from ??= over.start;
   }
-  const lines = new Map(parseSecCompanyFacts({ body: JSON.stringify({ cik: parsed.cik, entityName: parsed.entityName, facts: { "us-gaap": asYear } }) }).flatMap((s) => s.lineItems.map((i) => [i.code ?? i.label, i] as const)));
+  const lines = new Map<string, StatementLineItem>(parseSecCompanyFacts({ body: JSON.stringify({ cik: parsed.cik, entityName: parsed.entityName, facts: { "us-gaap": asYear } }) }).flatMap((s) => s.lineItems.map((i) => [i.code ?? i.label, i] as const)));
+
+  // Silence about loans means none only under US tags, where every kind of loan is looked for.
+  if (international) for (const code of ["current_debt", "long_term_debt"]) if (lines.get(code)?.value.isZero()) lines.delete(code);
 
   const years = new Map<string, Map<string, StatementLineItem>>();
-  for (const s of parseSecCompanyFacts({ body })) {
+  for (const s of parseSecCompanyFacts(international || currency !== "USD" ? { body: JSON.stringify({ cik: parsed.cik, entityName: parsed.entityName, facts: { "us-gaap": gaap } }) } : { body })) {
     const year = years.get(s.periodEnd) ?? new Map<string, StatementLineItem>();
     years.set(s.periodEnd, year);
     for (const i of s.lineItems) if (i.code) year.set(i.code, i);
@@ -141,6 +209,8 @@ export function parseSecTrailing(body: string): SecTrailing | null {
   const averages = ["WeightedAverageNumberOfSharesOutstandingBasic", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"].flatMap((tag) => (gaap[tag]?.units.shares ?? []).filter((f): f is Flow => REPORT.test(f.form) && f.start !== undefined && f.end === balanceDay));
 
   return {
+    currency,
+    international,
     balanceDay: plainDate(balanceDay),
     report: { accession: report.accn, form: report.form, filedOn: plainDate(report.filed) },
     from: from ? plainDate(from) : null,
