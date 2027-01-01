@@ -204,8 +204,14 @@ describe("the tools", () => {
 
   it("does not take profit before tax for operating profit, nor a sold business's write-down for this one's (made up)", async () => {
     const all = (v: number, tag: string): Row => [tag, v, YEAR, "2025-01-01"];
-    body = companyFacts({ gaap: { ...rows, year: [...rows.year, all(40, PRETAX), all(900, "GoodwillImpairmentLoss")] } });
-    expect(await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] })).toMatchObject({ result: { companies: [{ years: [{ to: YEAR, operatingProfit: null, profitBeforeTax: "40.0", writeDownsOutsideProfit: "900.0" }, { operatingProfit: "30.0" }] }] } });
+    body = companyFacts({ gaap: { ...rows, year: [...rows.year, all(40, PRETAX), all(900, "GoodwillImpairmentLoss"), all(7, "AssetImpairmentCharges"), ["InterestExpense", 6, "2024-12-31", "2024-01-01"], [PRETAX, 55, "2024-12-31", "2024-01-01"]], before: [...rows.before, [PRETAX, 30, "2024-12-31", "2024-01-01"]] } }).replace(/"10-Q"(,"fy":2025,"fp":"Q3","filed":"2025-11-04","start":"2024-01-01")/, '"10-K"$1');
+    expect(await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] })).toMatchObject({ result: { companies: [{ years: [{ to: YEAR, operatingProfit: null, profitBeforeTax: "40.0", writeDowns: "7.0", writeDownsOutsideProfit: "900.0" }, { operatingProfit: null, profitBeforeTax: "30.0" }] }] } });
+  });
+
+  it("gives no count of a year before when that count is from long before (made up)", async () => {
+    body = companyFacts({ covers: [[3 * M, "2011-10-28", "before"], [33 * M, "2012-10-27", "before"]] });
+    const r = (await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] })) as { result: { companies: [{ shares: object }] } };
+    expect(r.result.companies[0].shares).not.toHaveProperty("yearBefore");
   });
 
   it("marks a jump in the count that is likely a split", async () => {

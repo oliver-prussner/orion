@@ -1,4 +1,4 @@
-import { addDays, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, daysBetween, type Decimal, type PlainDate } from "@/core/finance";
 import { fetchSecFilings, fetchSecInstance, fetchSecTrailing, ProviderError, type SecTrailing, type SecYear } from "@/core/marketdata";
 import { capitalFigures, coverCount, laterFilings, sharesBeyondCover, SHOWN, type CapitalLine, type CoverCount, type LaterFiling } from "./capital-check";
 import { readEachUsCompany, type SecCompanies, type SecReading, type SecReadingOptions } from "./sec-reading";
@@ -95,18 +95,15 @@ function debtDoubt(facts: SecTrailing): "notFound" | "partly" | "interest" | "in
 const millions = (v: Decimal | null | undefined, places = 1) => (v ? v.dividedBy(1_000_000).toFixed(places) : null);
 const sum = (...values: (Decimal | undefined)[]) => values.reduce<Decimal | undefined>((a, v) => (a && v ? a.plus(v) : (a ?? v)), undefined);
 
-/** Some companies put profit before tax under the tag for operating profit: the same amount, though there is interest between them. */
-function operatingProfit(lines: SecYear["lines"]): Decimal | undefined {
-  const [operating, beforeTax, interest] = ["operating_income", "pretax_income", "interest_expense"].map((code) => lines.get(code)?.value);
-  return operating && beforeTax?.equals(operating) && interest?.abs().greaterThan(operating.abs().times("0.05")) ? undefined : operating;
-}
-
-/** Without the write-down the profit would be above sales: it was of a business since sold, and is not in this profit. */
-function writeDowns(lines: SecYear["lines"]): { writeDowns?: string | null; writeDownsOutsideProfit?: string | null } {
+/** Without such a write-down the profit would be above sales: it was of a business since sold, and is not in this profit. */
+function writeDowns(lines: SecYear["lines"], all: readonly Decimal[]): { writeDowns?: string | null; writeDownsOutsideProfit?: string | null } {
   const [written, sales] = [lines.get("impairment")?.value, lines.get("revenue")?.value];
-  const profit = operatingProfit(lines) ?? lines.get("pretax_income")?.value;
+  const profit = (lines.get("operating_income") ?? lines.get("pretax_income"))?.value;
   if (!written) return {};
-  return sales && profit?.plus(written).greaterThan(sales) ? { writeDownsOutsideProfit: millions(written) } : { writeDowns: millions(written) };
+  const fits = (v: Decimal) => !sales || !profit?.plus(v).greaterThan(sales);
+  if (fits(written)) return { writeDowns: millions(written) };
+  const within = all.find(fits);
+  return { ...(within ? { writeDowns: millions(within) } : {}), writeDownsOutsideProfit: millions(written) };
 }
 
 /** The sheet as Claude reads it, in millions of the company's currency. Null is not found, never zero. */
@@ -120,11 +117,12 @@ export function factSheetView(sheet: FactSheet) {
   const spent = sum(at("capital_expenditure"), at("other_capital_expenditure"));
   const interest = at("interest_expense")?.abs();
   const beyond = sheet.figuresBehind ? null : sharesBeyondCover(cover, facts.averageBasic);
-  const before = cover && cover.classes.length === 0 ? facts.coverYearBefore : null;
+  // A company that gives its count by class has only old counts there, from before it did.
+  const before = cover && cover.classes.length === 0 && facts.coverYearBefore && Math.abs(daysBetween(facts.coverYearBefore.on, cover.on) - 365) <= 45 ? facts.coverYearBefore : null;
   const times = before && cover!.total.dividedBy(before.shares);
   const isForeign = FOREIGN.test(newest.form);
   const profit = (lines: SecYear["lines"]) => {
-    const operating = operatingProfit(lines);
+    const operating = lines.get("operating_income")?.value;
     return operating ? { operatingProfit: millions(operating) } : { operatingProfit: null, profitBeforeTax: millions(lines.get("pretax_income")?.value) };
   };
   return {
@@ -167,7 +165,7 @@ export function factSheetView(sheet: FactSheet) {
           sales: millions(at("revenue")),
           ...profit(facts.lines),
           depreciation: millions(at("depreciation_amortization")),
-          ...writeDowns(facts.lines),
+          ...writeDowns(facts.lines, []),
           interest: millions(interest),
           ...(facts.interestIs ? { interestIs: facts.interestIs === "paid" ? "paid in cash, not the expense" : "after interest earned" } : {}),
           cashFromOperations: millions(cash),
@@ -177,7 +175,7 @@ export function factSheetView(sheet: FactSheet) {
           ...(facts.restated ? { restated: true } : {}),
         }
       : null,
-    years: facts.years.slice(0, YEARS).map((y) => ({ to: y.end, filed: y.filedOn, sales: millions(y.lines.get("revenue")?.value), ...profit(y.lines), ...writeDowns(y.lines) })),
+    years: facts.years.slice(0, YEARS).map((y) => ({ to: y.end, filed: y.filedOn, sales: millions(y.lines.get("revenue")?.value), ...profit(y.lines), ...writeDowns(y.lines, y.writeDowns) })),
     filedSince: sheet.later.slice(0, MOST_LATER).map(({ filing, about }) => `${filing.filingDate} ${filing.form}: ${about.join(", ")}`),
     ...(sheet.later.length > MOST_LATER ? { moreFiledSince: sheet.later.length - MOST_LATER } : {}),
   };
