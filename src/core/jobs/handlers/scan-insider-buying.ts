@@ -20,11 +20,18 @@ const LOOKBACK_FILINGS = 40;
 /** Requests go out in groups of four, at most one group each half second: 8 a second, under SEC's limit of 10. */
 const GROUP = 4;
 const GROUP_MS = 500;
+/** Wait before filings that did not answer are asked for once more. */
+const SECOND_TRY_MS = 5_000;
 /** Form 4s per saved step, so a run cut short carries on where it stopped. */
 const CHUNK = 200;
 
 /** On a day SEC was closed (or late), the newest index of this many days before it is read instead. */
 const INDEX_LOOKBACK_DAYS = 5;
+
+/** Why a filing could not be read, without its address: "unavailable: HTTP 503". */
+function reasonOf(error: ProviderError): string {
+  return error.message.replace(/^\[[^\]]*\] /, "").replace(/(?: for|:) GET .*$/, "");
+}
 
 /** Every weekday has an index except US holidays. */
 function isWeekday(day: PlainDate): boolean {
@@ -60,19 +67,34 @@ export function scanInsiderBuyingHandler(deps: {
 }): JobHandler {
   const pause = deps.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
-  /** Runs `read` over the items at a pace SEC allows; items that fail are counted, a rate limit stops the job. */
-  async function paced<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<{ read: { item: T; value: R }[]; failed: number }> {
+  /** Runs `read` over the items at a pace SEC allows; items that fail are kept with their error, a rate limit stops the job. */
+  async function onePass<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<{ read: { item: T; value: R }[]; failed: { item: T; error: ProviderError }[] }> {
     const out: { item: T; value: R }[] = [];
-    let failed = 0;
+    const failed: { item: T; error: ProviderError }[] = [];
     for (let i = 0; i < items.length; i += GROUP) {
       const [results] = await Promise.all([Promise.allSettled(items.slice(i, i + GROUP).map(read)), pause(GROUP_MS)]);
       results.forEach((r, n) => {
         if (r.status === "fulfilled") return void out.push({ item: items[i + n]!, value: r.value });
         if (!(r.reason instanceof ProviderError) || r.reason.kind === "rate_limited") throw r.reason;
-        failed += 1;
+        failed.push({ item: items[i + n]!, error: r.reason });
       });
     }
     return { read: out, failed };
+  }
+
+  /**
+   * One pass, then once more for the filings that gave no answer: 3 to 12 in a
+   * hundred did not on the last days of December 2026, and the same filings
+   * all opened later. Not when most failed, because then SEC is down.
+   */
+  async function paced<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<{ read: { item: T; value: R }[]; failed: number; secondTry: number; why: string[] }> {
+    const one = await onePass(items, read);
+    const again = one.failed.filter((f) => f.error.kind === "unavailable").map((f) => f.item);
+    if (again.length === 0 || (items.length > GROUP && again.length * 2 > items.length)) return { read: one.read, failed: one.failed.length, secondTry: 0, why: one.failed.map((f) => reasonOf(f.error)) };
+    await pause(SECOND_TRY_MS);
+    const two = await onePass(again, read);
+    const left = [...one.failed.filter((f) => f.error.kind !== "unavailable"), ...two.failed];
+    return { read: [...one.read, ...two.read], failed: left.length, secondTry: two.read.length, why: left.map((f) => reasonOf(f.error)) };
   }
 
   return async (ctx) => {
@@ -113,13 +135,20 @@ export function scanInsiderBuyingHandler(deps: {
     // Step 1: which companies had a director or officer buying that day.
     const buying: string[] = [];
     let failed = 0;
+    let secondTry = 0;
+    const failedWhy: Record<string, number> = {};
+    const count = (r: { failed: number; secondTry: number; why: readonly string[] }) => {
+      failed += r.failed;
+      secondTry += r.secondTry;
+      for (const w of r.why) failedWhy[w] = (failedWhy[w] ?? 0) + 1;
+    };
     for (let i = 0; i < toRead.length; i += CHUNK) {
       const r = await ctx.step(`form4:${filed}:${i}`, async () => {
         const chunk = await paced(toRead.slice(i, i + CHUNK), deps.fetchSubmission);
-        return { ciks: chunk.read.filter((x) => isInsiderPurchase(x.value)).map((x) => x.item.cik), failed: chunk.failed };
+        return { ciks: chunk.read.filter((x) => isInsiderPurchase(x.value)).map((x) => x.item.cik), failed: chunk.failed, secondTry: chunk.secondTry, why: chunk.why };
       });
       buying.push(...r.ciks);
-      failed += r.failed;
+      count(r);
     }
     const buysPerCompany = new Map<string, number>();
     for (const cik of buying) buysPerCompany.set(cik, (buysPerCompany.get(cik) ?? 0) + 1);
@@ -134,7 +163,7 @@ export function scanInsiderBuyingHandler(deps: {
         const recent = await deps.fetchFilings(cik, addDays(filed, -INSIDER_SCAN.lateReportDays));
         const filings = recent.filter((f) => f.form === "4" && f.filingDate >= since && f.filingDate <= filed).slice(0, LOOKBACK_FILINGS);
         const r = await paced(filings, (f) => deps.fetchForm4(f.accessionNumber, f.url));
-        failed += r.failed;
+        count(r);
         const purchases = r.read.map(({ item, value }) => ({ accessionNumber: item.accessionNumber, filedOn: item.filingDate, form4: value }));
         const cluster = insiderCluster(purchases, filed);
         const totals = buyingTotals(purchases, filed);
@@ -142,7 +171,7 @@ export function scanInsiderBuyingHandler(deps: {
         if (cluster) clusters.push({ cik, cluster, filings: r.read.map((x) => x.item), summaries: new Map(r.read.map((x) => [x.item.accessionNumber, x.value])), purchases, late: lateReportNotice(recent, filed) });
       } catch (error) {
         if (!(error instanceof ProviderError) || error.kind === "rate_limited") throw error;
-        failed += 1;
+        count({ failed: 1, secondTry: 0, why: [reasonOf(error)] });
       }
     }
 
@@ -171,7 +200,7 @@ export function scanInsiderBuyingHandler(deps: {
       }
       if (isNew) signals += 1;
     }
-    return { status: "read", filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), ...(alsoRead.length > 0 ? { alsoRead } : {}), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, lateFilers: clusters.filter((c) => c.late !== null).length, signals, opened, buying: buyingNow };
+    return { status: "read", filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), ...(alsoRead.length > 0 ? { alsoRead } : {}), form4s: form4s.length, read: toRead.length, failed, ...(secondTry > 0 ? { secondTry } : {}), ...(failed > 0 ? { failedWhy } : {}), companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, lateFilers: clusters.filter((c) => c.late !== null).length, signals, opened, buying: buyingNow };
   };
 }
 

@@ -13,7 +13,7 @@ import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "warning_signal" | "new_pick";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "warning_signal" | "new_pick" | "share_count";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
@@ -27,12 +27,15 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   linked_news: "News at a linked company",
   warning_signal: "Warning from Orion's daily scan",
   new_pick: "Became one of Orion's picks",
+  share_count: "Share count moved",
 };
 
 export const RESULTS_SOON_DAYS = 7;
 /** A sourced claim whose source is older than this many days counts as aged (a year of results and announcements has passed). */
 export const CLAIMS_MAX_AGE_DAYS = 365;
 export const SHORTS_LOOKBACK_DAYS = 7;
+/** ASIC's file is four trading days late, more over holidays, so its share counts are looked at for longer. */
+export const SHARE_COUNT_LOOKBACK_DAYS = 16;
 /** On-market insider sales (not under a 10b5-1 plan) in the lookback that together reach this many US dollars raise a signal. */
 export const INSIDER_SELLING_USD = "1000000";
 
@@ -50,6 +53,8 @@ export interface RiskSignalInputs {
   concentration: { limitPercent: Decimal; policyVersion: number; weights: ReadonlyMap<string, Decimal> } | null;
   /** Short position events of the last SHORTS_LOOKBACK_DAYS. */
   shorts: readonly { eventId: string; securityId: string; occurredOn: PlainDate; percent: string; changePoints: string | null; material: boolean; source: string; url: string | null }[];
+  /** Share count events of the last SHARE_COUNT_LOOKBACK_DAYS (D-183). */
+  shareCounts?: readonly { eventId: string; securityId: string; title: string; occurredOn: PlainDate; up: boolean; split: boolean; material: boolean; source: string; url: string | null }[];
   /** Insider trade events of the last SHORTS_LOOKBACK_DAYS that sold shares (US dollars). */
   insiderSales: readonly { eventId: string; securityId: string; occurredOn: PlainDate; owner: string; soldValue: string; underPlan: boolean; url: string | null }[];
   /** Directors of ASX companies selling on market in the last SIGNAL_THRESHOLDS.directorClusterDays (Appendix 3Y notices Orion has read). */
@@ -161,6 +166,24 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       title: `${t(s.securityId)}: short position up to ${s.percent}%`,
       reason: `Reported short positions rose ${s.changePoints} points to ${s.percent}% of shares on ${s.occurredOn}. Source: ${s.source}.`,
       figures: { signal: "shorts_rising", eventId: s.eventId, percent: s.percent, changePoints: s.changePoints },
+      evidence: [{ source: s.source, url: s.url }],
+    });
+  }
+
+  for (const s of input.shareCounts ?? []) {
+    const advice = s.split
+      ? "A split or consolidation changes the number of shares, not the value of the company. Check that prices and values a share are on the new basis."
+      : s.up
+        ? "Each share is now a smaller part of the company. Read why the shares were issued and at what price, and use the new count in any value a share."
+        : "Each remaining share is now a larger part of the company. Check what was paid for the cancelled shares, and whether it came from spare cash or from loans.";
+    out.push({
+      signal: "share_count",
+      key: `shares:${s.eventId}`,
+      securityId: s.securityId,
+      materiality: s.material ? "material" : "notable",
+      title: `${t(s.securityId)}: ${s.title.charAt(0).toLowerCase()}${s.title.slice(1)}`.slice(0, 200),
+      reason: `${advice} Counted on ${s.occurredOn}. Source: ${s.source}.`,
+      figures: { signal: "share_count", eventId: s.eventId },
       evidence: [{ source: s.source, url: s.url }],
     });
   }
