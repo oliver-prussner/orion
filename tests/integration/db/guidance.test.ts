@@ -91,6 +91,10 @@ describe("guidance lines (D-173)", () => {
     expect(guidanceLines([`${sales} ${profit} Sales were $90 million to $95 million in two quarters that are over. We like sheds.`.replace("Sales were", "We opened 2 sheds. Sales were")], 2026).guide).toEqual([sales, profit]);
   });
 
+  it("mends a forecast broken over two lines", () => {
+    expect(guidanceLines(["We like sheds very much. For the third quarter of 2026, the Company expects", "revenue of $105 to $115 million."], 2026).guide).toEqual(["For the third quarter of 2026, the Company expects revenue of $105 to $115 million."]);
+  });
+
   it("puts a cash table's own period over it", () => {
     const period = "Three months ended March 31, 2026";
     expect(guidanceLines([period, "(in millions)", "Adjusted EBITDA | $55", "Free cash flow | $25"], 2026).profitToCash).toEqual([period, "Adjusted EBITDA | $55", "Free cash flow | $25"]);

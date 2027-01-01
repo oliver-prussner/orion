@@ -206,7 +206,7 @@ describe("capital check quotes", () => {
   it("quotes what is still owed for a business bought, not money due to the company", () => {
     const owed = "We will also pay the sellers $75 million in installments (the “Deferred Consideration”), of which $37.5 million remains payable.";
     const more = "The sellers can also earn up to $60 million in earnout payments if the business meets its targets.";
-    const quotes = reportQuotes([`${owed} ${more}`, "We may receive contingent consideration of up to $20 million from the buyer of our old rail unit.", "The earnout shares vest when the price is above $12.50, up to 3 million shares in all.", "At September 30, 2026 we had $52.2 million in deferred revenue payable over time."]);
+    const quotes = reportQuotes([`${owed} ${more}`, "We may receive contingent consideration of up to $20 million from the buyer of our old rail unit.", "The earnout shares vest when the price is above $12.50, up to 3 million shares in all.", "The remeasurement brought the contingent consideration liability to $6,173 million, which was paid in March 2025.", "At September 30, 2026 we had $52.2 million in deferred revenue payable over time."]);
     expect(quotes).toEqual([{ about: "purchase price still to pay", quote: owed }, { about: "more to pay if a bought business does well", quote: more }]);
   });
 
