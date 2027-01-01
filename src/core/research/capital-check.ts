@@ -362,6 +362,8 @@ interface Sign {
 }
 /** Risk factors say all of this could happen; only what did is wanted. */
 const COULD_HAPPEN = /\b(could|may|might|would) (be|become|result|have|also|not)\b|\bhave often been\b|\bif (we|not)\b/i;
+/** Money coming in from a business sold, pay, and share counts that hang on a price. */
+const PURCHASE_NOT_OWED = /\b(we|company) (may|will|could|are entitled to|is entitled to|expects? to) (also )?receive\b|\breceivable\b|\bearn-?out shares\b|\bpro forma\b|\b(and|which) (was|were) (fully )?paid in\b|\bdeferred (compensation|revenue)\b/i;
 const REPORT_SIGNS: readonly Sign[] = [
   { about: "warrants already paid for", sign: /\bpre-?funded warrants?\b.{0,250}\d|\d.{0,250}\bpre-?funded warrants?\b/i },
   { about: "share split or consolidation", sign: /\b(reverse (stock|share) split|share consolidation|\w+-for-\w+ (stock|share) split)\b/i },
@@ -370,6 +372,9 @@ const REPORT_SIGNS: readonly Sign[] = [
   { about: "class action", sign: /\bclass action\b.*\b(filed|named|v\.|captioned|settle\w*)|\b(filed|named|v\.|captioned|settle\w*)\b.*\bclass action\b/i, not: COULD_HAPPEN },
   { about: "shareholder rights plan", sign: /\b(stockholder|shareholder)s?['’]? rights plan\b|\bpreferred (share|stock) purchase right\b|\bpoison pill\b/i, not: COULD_HAPPEN },
   { about: "receivables sold", sign: /\b(receivables? (purchase|securitization|sales?) (agreement|facility|program)|factoring (agreement|arrangement|facility))\b/i },
+  // Often in words alone: the tags give what was agreed, not what is left.
+  { about: "purchase price still to pay", sign: /(?=.*[$€£]\s?\d[\d.,]*(,\d{3}| (thousand|million|billion))\b)(?=.*\b(remain\w*|unpaid|payable|due|will (also )?pay|installments?|instalments?|to be paid|owed)\b).*\b(deferred (purchase |cash |acquisition )?(consideration|payments?|purchase price)|holdback)\b/i, not: PURCHASE_NOT_OWED },
+  { about: "more to pay if a bought business does well", sign: /(?=.*[$€£]\s?\d[\d.,]*(,\d{3}| (thousand|million|billion))\b)(?=.*\b(up to|maximum|as much as|remain\w*|fair value|payable|liabilit(y|ies)|will (also )?pay)\b).*\b(earn-?outs?|contingent consideration)\b/i, not: PURCHASE_NOT_OWED },
 ];
 const QUOTES_A_SIGN = 2;
 

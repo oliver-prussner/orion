@@ -117,7 +117,20 @@ function guideYear(lines: readonly string[], filed: number): number {
   return (votes.get(filed + 1) ?? 0) > (votes.get(filed) ?? 0) ? filed + 1 : filed;
 }
 
-export function guidanceLines(lines: readonly string[], filedIn: number): GuidanceLines {
+/** Sentences a release breaks over two lines, put back together. */
+function mended(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const line of lines) {
+    const last = out.at(-1);
+    const broken = last !== undefined && last.length >= 60 && last.length + line.length <= 1_500 && !isRow(last) && !isRow(line) && /[a-z,]$/.test(last) && /^[a-z]{2,}/.test(line);
+    if (broken) out[out.length - 1] = `${last} ${line}`;
+    else out.push(line);
+  }
+  return out;
+}
+
+export function guidanceLines(asRead: readonly string[], filedIn: number): GuidanceLines {
+  const lines = mended(asRead);
   const year = guideYear(lines, filedIn);
   const guide = new Set<string>();
   const cash = new Set<string>();
