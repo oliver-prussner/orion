@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-01
+- 2027-01-01 `get_company_guidance` on long foreign reports: the guide's year comes only from lines about sales, profit or cash, its section ends at the report's highlights, risk lists are left out, a section on next year counts as a word on it, and a paragraph or headline holding results against the old guide is not taken for a guide (`guidance.ts`, `guidance-load.ts`).
 - 2027-01-01 First real use of the new research tools, five fixes: `get_company_guidance` shows a free cash flow forecast set out line by line and compares with the last results that held a guide; `check_share_count_and_debt` leaves out the terms of repaid loans; `list_special_situations` leaves out family trusts; `list_claims_to_check` says how many claims wait beyond the 40 shown. Five more sites whose terms forbid automated reading are refused (`guidance.ts`, `guidance-load.ts`, `capital-check.ts`, `special-situations.ts`, `polite-fetch.ts`).
 
 ## 2026-12-30

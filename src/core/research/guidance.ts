@@ -48,7 +48,7 @@ const FIGURE = /(\$|€|£)\s?\(?\d|\b\d[\d,.]*\s?(%|million|billion|bps\b)|\b\d
 const EXPECTS = /\b(expect(s|ed|ing)?|anticipat(es?|ed|ing)|guidance|outlook|forecasts?|project(s|ed)?|targets?|reaffirm\w*|rais(es|ed|ing)|lower(s|ed|ing)|narrow(s|ed|ing)|tighten\w*)\b/i;
 const PERIOD = /\b(full[- ]year|fiscal|quarter|20\d\d|FY ?\d\d)\b/i;
 /** Where the guide's section ends. */
-const NEXT_SECTION = /^(conference call|webcast|forward[- ]looking|cautionary|about\b|non-gaap|use of non-gaap|contacts?\b|investor|media|condensed|consolidated|segment (results|information)|share repurchase|dividend|quarterly results|\W*key metrics)/i;
+const NEXT_SECTION = /^((results|performance|financial|operating|business) highlights|conference call|webcast|forward[- ]looking|cautionary|about\b|non-gaap|use of non-gaap|contacts?\b|investor|media|condensed|consolidated|segment (results|information)|share repurchase|dividend|quarterly results|\W*key metrics)/i;
 const LEGAL = /forward-looking statements?|without unreasonable effort|\bitem 10\(e\)|risk factors|not a guarantee|undertakes? no obligation|private securities litigation|should not be considered|webcast|dial(ing|-in)|all rights reserved|further clarification/i;
 const ONE_OFF = /\b(restructuring|severance|transaction[- ]related|integration|acquisition[- ]related|legal settlements?|litigation|one-time|non-recurring|impairments?|strategic (review|initiatives?)|exit costs?)\b/i;
 /** Rows that name such a cost only to leave it out, or that hold ordinary costs beside it. */
@@ -67,16 +67,18 @@ const isCapitals = (line: string) => /[A-Z]{3}.* .*[A-Z]{3}/.test(line) && !/[a-
 
 const digits = (s: string) => (s.match(/\d/g) ?? []).length;
 const isRow = (line: string) => line.includes(" | ");
+/** A paragraph on how the quarter went against its guide reads like a slide: long, with many figures. */
+const isPastParagraph = (line: string) => /[.”"]$/.test(line) && sentences(line).length > 2 && AGAINST_OLD_GUIDE.test(line) && !LOOKS_AHEAD.test(line);
 /** Legal words stand on slides full of figures too. */
-const isSlide = (line: string) => line.length >= SLIDE && !isRow(line) && digits(line) >= (LEGAL.test(line) ? 40 : 14) && sentences(line).length * 90 < line.length;
+const isSlide = (line: string) => line.length >= SLIDE && !isRow(line) && digits(line) >= (LEGAL.test(line) ? 40 : 14) && sentences(line).length * 90 < line.length && !isPastParagraph(line);
 const clip = (line: string, most = LINE_KEPT) => (line.length <= most ? line : `${line.slice(0, line.lastIndexOf(" ", most))}…`);
 
 /** A slide's title stands at its start or, as some are read, at its end; one that names the guide twice is about it too. */
 const isGuideSlide = (slide: string) => GUIDE.test(slide.slice(0, 140)) || GUIDE.test(slide.slice(-170)) || (slide.match(new RegExp(GUIDE.source, "gi")) ?? []).length > 1;
 
 /** A title over the guide, and not a headline about it or a sentence. */
-const isGuideHeading = (line: string) => line.length <= 80 && GUIDE.test(line) && !/^[•◦■–\-]|[.;]$|\b(raises?|updates?|reports?|releases?|narrows?|lowers?|reaffirms?|reconcil\w+|we|our|and (raises|updates))\b/i.test(line);
-const isGuideRow = (line: string) => isRow(line) && line.length <= 260 && /\b(outlook|guidance|forecast|targets?)\b/i.test(line) && !/reconcil/i.test(line);
+const isGuideHeading = (line: string) => line.length <= 80 && GUIDE.test(line) && !AGAINST_OLD_GUIDE.test(line) && !/^[•◦■–\-]|[.;]$|\b(raises?|updates?|reports?|announces?|releases?|narrows?|lowers?|reaffirms?|reconcil\w+|we|our|and (raises|updates))\b/i.test(line);
+const isGuideRow = (line: string) => isRow(line) && line.length <= 260 && /\b(outlook|guidance|forecast|targets?)\b/i.test(line) && !/reconcil|;$/i.test(line);
 /** Lines of plain text in a row before a table is over. */
 const TABLE_ENDS_AFTER = 2;
 
@@ -92,11 +94,14 @@ function tableFrom(lines: readonly string[], at: number): string[] {
   return out.slice(0, out.findLastIndex(isRow) + 1);
 }
 
+/** What a guide is about. A long report also expects approvals, openings and trials. */
+const MEASURE = /\b(sales|revenues?|turnover|profit|earnings|eps|ebitda?|margins?|cash flow|income|growth)\b/i;
+
 /** The fiscal year the guide is for: the one its sentences name most. */
 function guideYear(lines: readonly string[], filed: number): number {
   const votes = new Map<number, number>();
   for (const line of lines) {
-    if (!EXPECTS.test(line) || LEGAL.test(line)) continue;
+    if (!EXPECTS.test(line) || LEGAL.test(line) || !(GUIDE.test(line) || MEASURE.test(line))) continue;
     for (const [, long, short] of line.matchAll(/\b(?:(20\d\d)|FY ?'?(\d\d))\b/g)) {
       const year = long ? Number(long) : 2000 + Number(short);
       if (year >= filed && year <= filed + 1) votes.set(year, (votes.get(year) ?? 0) + 1);
