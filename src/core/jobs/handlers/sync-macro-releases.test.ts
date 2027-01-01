@@ -90,4 +90,25 @@ describe("ABS release events", () => {
     // 22:00 UTC on 18 Dec is 19 Dec in Sydney.
     expect(recorded.filter((e) => e.externalId.startsWith("abs:")).map((e) => e.occurredOn)).toEqual(["2026-12-19", "2026-12-19", "2026-12-19"]);
   });
+
+  it("job: reads the RBA's copy while the ABS does not answer, under the ABS's own id (D-163)", async () => {
+    const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
+    const recorded: ProviderEvent[] = [];
+    const result = <T,>(data: T) => ({ data, provider: "x", licence: "public" as const, retrievedAt: new Date(), raw: { request: "", contentType: "", body: "" } });
+    const out = (await syncMacroReleasesHandler({
+      now: () => new Date("2026-12-18T22:00:00Z"),
+      fetchCashRate: async () => result(points),
+      fetchAbs: async () => {
+        throw new ProviderError("abs", "unavailable", "down");
+      },
+      fetchRbaCopy: async (s) => {
+        if (s.id === "gdp") throw new ProviderError("rba-abs-figures", "not_found", "gone");
+        return result([obs("2026-11", "4.8"), obs("2026-10", "4.9")]);
+      },
+      events: { record: async (_s, items) => (recorded.push(...items), items.length) },
+    })(ctx)) as { abs: Record<string, unknown> };
+    expect(out.abs.unemployment).toEqual({ status: "stored", period: "2026-11", added: 1, from: "rba", abs: "unavailable" });
+    expect(out.abs.gdp).toMatchObject({ status: "failed", reason: "unavailable", rba: expect.stringContaining("gone") });
+    expect(recorded.find((e) => e.externalId === "abs:unemployment:2026-11")).toMatchObject({ title: "Unemployment rate 4.8% (seasonally adjusted), November 2026 (previous 4.9%)", details: { readFrom: "Reserve Bank of Australia, statistical tables" } });
+  });
 });

@@ -13,7 +13,7 @@ import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/reposi
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { getDb } from "@/core/db/server";
-import { addDays, groupDigits, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, groupDigits, plainDate, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import type { TimelineKind } from "@/core/research/timeline";
@@ -305,7 +305,9 @@ export async function PriceRight({ db, userId, securityId, today, title = "Is th
   }
   const cases = { low: value.low, base: value.valuePerShare, high: value.high };
   const buyBelow = buy && buy.currency === value.currency && buy.price.isPositive() ? buy.price : null;
-  const price = last && last.currency === value.currency ? last.close : null;
+  // Without a recent close, such as for a London company (D-166), the price the valuation was made at still says something.
+  const valued = last ? null : saved ? (worth?.price ? { price: worth.price, on: worth.priceDate } : null) : draft?.inputs.price ? { price: toDecimal(draft.inputs.price), on: draft.inputs.priceDate ? plainDate(draft.inputs.priceDate) : null } : null;
+  const price = last && last.currency === value.currency ? last.close : (valued?.price ?? null);
   const marks = price && priceScale(price, cases, buyBelow);
   const figures: readonly (readonly [string, Decimal | null])[] = [
     ["If it goes badly", cases.low],
@@ -317,6 +319,11 @@ export async function PriceRight({ db, userId, securityId, today, title = "Is th
     <Section title={title}>
       <div className="card p-4 text-[0.9375rem]">
         <p className="font-semibold">{price ? priceWords(price, cases, buyBelow) : last ? "The price and the valuation are in different currencies, so they can't be compared." : "No recent price to compare with."}</p>
+        {valued && (
+          <p className="mt-1 text-sm text-muted">
+            At {priceText(valued.price, value.currency)}{valued.on && ` on ${shortDate(valued.on, today)}`}, the price it was valued at. Orion has no newer one.
+          </p>
+        )}
         {marks && (
           <div className="mt-5 mb-1">
             <PriceScale marks={marks} />

@@ -32,6 +32,9 @@ const NOT_A_REASON = (e: StaleEvent) => e.materiality === "info" || (e.category 
 const RESULTS_CATEGORIES = new Set(["results", "periodic_report"]);
 const BIG_CATEGORIES = new Set(["takeover", "guidance", "capital"]);
 
+/** On an exchange without a feed Orion sees no news, so its valuation needs a look by hand this often (D-166). */
+export const NO_FEED_LOOK_DAYS = 30;
+
 export interface StaleEvent {
   readonly occurredOn: PlainDate;
   readonly category: string;
@@ -52,10 +55,12 @@ export interface StaleInput {
   readonly agreedThrough?: PlainDate | null;
   /** Stored closes, any order. */
   readonly closes: readonly { readonly date: PlainDate; readonly close: Decimal }[];
+  /** Set to today for a company on an exchange Orion collects nothing for. */
+  readonly noFeedAsAt?: PlainDate | null;
 }
 
 export interface StaleTrigger {
-  readonly kind: "results" | "announcement" | "price_move";
+  readonly kind: "results" | "announcement" | "price_move" | "no_feed";
   readonly on: PlainDate;
   readonly text: string;
   readonly url: string | null;
@@ -125,7 +130,10 @@ export function staleResearch(input: StaleInput): StaleItem | null {
     const after = events.filter((t) => t.on > (t.kind === "results" ? doneOn : readTo));
     const move = priceMove(input.closes, readTo);
     const moved = move !== null && move.move.abs().greaterThanOrEqualTo(STALE_PRICE_MOVE);
-    if (after.length === 0 && !moved) continue;
+    const lookBy = what === "valuation" && input.noFeedAsAt ? addDays(readTo, NO_FEED_LOOK_DAYS) : null;
+    const unseen = lookBy !== null && lookBy <= input.noFeedAsAt!;
+    if (after.length === 0 && !moved && !unseen) continue;
+    if (unseen) triggers.set("no_feed", { kind: "no_feed", on: lookBy, text: `Orion does not follow this company's news, and nobody has looked since ${readTo}. Find today's price and any results.`, url: null });
     stale.push({ what, doneOn });
     for (const t of after) triggers.set(`${t.kind}|${t.on}|${t.text}`, t);
     if (moved && (priceSince === null || readTo < priceSince)) priceSince = readTo;
@@ -145,6 +153,7 @@ export function staleResearch(input: StaleInput): StaleItem | null {
       return k === "results" ? (n === 1 ? "new results" : `${n} results or reports`) : n === 1 ? "a big announcement" : `${n} big announcements`;
     })
     .filter((s): s is string => s !== null);
+  if (counts.length === 0) counts.push(`the last ${NO_FEED_LOOK_DAYS} days, whose news Orion does not follow`);
   const reason = `${stale.map((s) => ARTEFACT_LABELS[s.what]).join(", ")} done before ${counts.join(", ")}`;
   return { securityId: input.security.id, code: input.security.code, name: input.security.name, held: input.security.held, watched: input.security.watched, stale, triggers: list, reason };
 }

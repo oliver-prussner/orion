@@ -1,3 +1,4 @@
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { z } from "zod";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
 import { judgementHeavyWarning, olderFormatWarning, strictEvidenceIssues } from "./evidence-rules";
@@ -48,7 +49,7 @@ const BaseSchema = z.strictObject({
   format: z.literal(BEAR_CASE_FILE_FORMAT),
   formatVersion: z.union(SUPPORTED_BEAR_CASE_FILE_VERSIONS.map((v) => z.literal(v))),
   security: z.strictObject({
-    exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
+    exchange: z.enum(LISTING_EXCHANGE_CODES),
     code: z
       .string()
       .trim()

@@ -1,3 +1,4 @@
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { z } from "zod";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
 import { citedClaimRefs, MAX_RESEARCH_FILE_BYTES, ResearchClaimSchema, ResearchSourceSchema } from "./report-file";
@@ -46,7 +47,7 @@ const BaseSchema = z.strictObject({
   format: z.literal(DEBATE_FILE_FORMAT),
   formatVersion: z.literal(DEBATE_FILE_VERSION),
   security: z.strictObject({
-    exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
+    exchange: z.enum(LISTING_EXCHANGE_CODES),
     code: z
       .string()
       .trim()

@@ -1,5 +1,6 @@
 "use client";
 
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { codeKeys } from "@/lib/ui/code-keys";
 import Link from "next/link";
 import { startTransition, useState, type FormEvent } from "react";
@@ -28,9 +29,9 @@ export function StatementsTemplateForm() {
         <label className="flex flex-col gap-1 text-sm">
           Exchange
           <select name="exchange" defaultValue="ASX" className={FIELD}>
-            <option>ASX</option>
-            <option>NASDAQ</option>
-            <option>NYSE</option>
+            {LISTING_EXCHANGE_CODES.map((code) => (
+              <option key={code}>{code}</option>
+            ))}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">

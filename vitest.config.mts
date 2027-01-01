@@ -10,6 +10,8 @@ export default defineConfig({
     environment: "node",
     // Migrates the integration test database once per run; each file loads a copy.
     globalSetup: ["tests/global-setup.ts"],
+    // Shifts the clock when TEST_DAYS_AHEAD is set (CI runs the tests both ways).
+    setupFiles: ["tests/clock-ahead.ts"],
     // Integration tests build a fresh PGlite database and replay every migration
     // (40+), sometimes inside the test itself; on a busy CI runner that passes
     // the 5 s default. Unit tests finish far below either limit.

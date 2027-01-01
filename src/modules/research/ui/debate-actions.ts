@@ -1,5 +1,6 @@
 "use server";
 
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { fullDate } from "@/lib/ui/dates";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -26,7 +27,7 @@ export type DebateImportState =
   | { status: "checked"; message: string; warnings: string[] };
 export type DebatePublishState = { status: "idle" | "error"; message: string };
 
-const EXCHANGES = z.enum(["ASX", "NASDAQ", "NYSE"]);
+const EXCHANGES = z.enum(LISTING_EXCHANGE_CODES);
 
 /** The bear case and its security, for the signed-in user. */
 async function loadBearCase(userId: string, id: unknown) {

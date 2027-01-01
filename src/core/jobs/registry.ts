@@ -31,7 +31,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchFailsCloses, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider, TiingoProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchRbaCopy, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchFailsCloses, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider, TiingoProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -54,7 +54,7 @@ import { READ_ASX_NOTICES_JOB, readAsxNoticesHandler } from "./handlers/read-asx
 import { HISTORY_DAYS } from "./health";
 import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
 import { AUSTENDER_PROVIDER_ID, fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
-import { SCAN_INSIDER_BUYING_JOB, scanInsiderBuyingHandler } from "./handlers/scan-insider-buying";
+import { daysReadIn, SCAN_INSIDER_BUYING_JOB, scanInsiderBuyingHandler } from "./handlers/scan-insider-buying";
 import { COMPARE_FILING_WORDING_JOB, compareFilingWordingHandler } from "./handlers/compare-filing-wording";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
@@ -72,7 +72,7 @@ import { FIND_FILING_MENTIONS_JOB, findFilingMentionsHandler } from "./handlers/
 import { searchFilings } from "@/core/sources/filing-search";
 import { readWebPage } from "@/core/sources/web-page";
 import { SYNC_ROUGH_PRICES_JOB, syncRoughPricesHandler } from "./handlers/sync-rough-prices";
-import { laterCloses } from "@/core/research/first-looks-load";
+import { addUsLooks, laterCloses } from "@/core/research/first-looks-load";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -96,6 +96,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       providerId: EODHD_PROVIDER_ID,
       // US shares come from Tiingo once its free key is set, which leaves EODHD's calls to the ASX (D-151).
       usProvider: () => (process.env.TIINGO_API_KEY ? new TiingoProvider({ apiKey: process.env.TIINGO_API_KEY, store }) : null),
+      addUsLooks: async () => addUsLooks(db, await allUserIds(db)),
     }),
     [SYNC_CORPORATE_ACTIONS_JOB]: syncCorporateActionsHandler({
       provider: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }),
@@ -182,6 +183,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       securities: securityMasterRepository(db),
       events: sharedEventsRepository(db),
       users: () => allUserIds(db),
+      daysRead: async () => daysReadIn(await jobsRepository(db).resultsSince(SCAN_INSIDER_BUYING_JOB, new Date(Date.now() - 10 * 24 * 60 * 60 * 1000))),
       ideasFor: (userId) => ideasRepository(db, userId),
     }),
     [READ_ASX_NOTICES_JOB]: readAsxNoticesHandler({
@@ -319,6 +321,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [SYNC_MACRO_RELEASES_JOB]: syncMacroReleasesHandler({
       fetchCashRate: () => fetchRbaCashRate({ store }),
       fetchAbs: (series) => fetchAbsSeries({ store }, series),
+      fetchRbaCopy: (series) => fetchRbaCopy({ store }, series),
       events: sharedEventsRepository(db),
     }),
     [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({
@@ -385,7 +388,7 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
   { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // And once when Orion learns to read more figures, instead of the next morning. Change the text when that happens again.
-  { type: SYNC_UNIVERSE_JOB, timeZone: "Australia/Sydney", onceFor: "figures for the reading list of cheap companies (D-157)" },
+  { type: SYNC_UNIVERSE_JOB, timeZone: "Australia/Sydney", onceFor: "newest quarter for the reading list of cheap companies (D-159)" },
   // Rough closes of every US company from SEC (D-156), before the search, which passes over companies looked at.
   { type: SYNC_ROUGH_PRICES_JOB, ...MARKETS_CLOSED },
   // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.

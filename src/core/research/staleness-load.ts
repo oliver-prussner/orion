@@ -12,6 +12,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import type * as schema from "@/core/db/schema";
 import { addDays, dateInTimeZone, type PlainDate } from "@/core/finance";
+import { isFollowedExchange } from "@/core/marketdata/exchanges";
 import { judgedOn } from "./opportunity-refresh";
 import { staleResearchQueue, type StaleArtefact, type StaleInput, type StaleItem } from "./staleness";
 
@@ -69,10 +70,11 @@ export async function loadStaleResearch(db: Database, userId: string, today: Pla
   if (withWork.length === 0) return [];
   const earliest = [...done.values()].flatMap((d) => Object.values(d)).reduce((a, b) => (a < b ? a : b));
   const from = earliest < floor ? floor : earliest;
-  const [events, closes, agreed] = await Promise.all([
+  const [events, closes, agreed, listed] = await Promise.all([
     eventsRepository(db, userId).between(addDays(from, 1), today, withWork),
     pricesRepository(db).closesBetween(withWork, addDays(from, -10), today),
     newsChecksRepository(db, userId).agreedThrough(withWork),
+    securityMasterRepository(db).findByIdsWithExchange(withWork),
   ]);
   const inputs: StaleInput[] = companies
     .filter((s) => done.has(s.id))
@@ -82,6 +84,7 @@ export async function loadStaleResearch(db: Database, userId: string, today: Pla
       events: withoutRepeats(events.filter((e) => e.securities.some((x) => x.id === s.id))),
       closes: closes.filter((c) => c.securityId === s.id),
       agreedThrough: agreed.get(s.id) ?? null,
+      noFeedAsAt: isFollowedExchange(listed.get(s.id)?.exchangeCode ?? "ASX") ? null : today,
     }));
   return staleResearchQueue(inputs);
 }

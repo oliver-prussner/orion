@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
-import { cheapList, cheapListRequests, newestQuarter, type PricedCompany } from "./cheap-list";
+import { cheapList, cheapListRequests, mayBeCheap, newestQuarter, type PricedCompany } from "./cheap-list";
 import type { UniverseFigure } from "./universe";
 
 // Made-up companies.
@@ -65,17 +65,53 @@ describe("cheap US companies with more cash than loans (D-157)", () => {
   it("leaves out losses, more loans than cash, no cash figure, tiny companies and share counts that cannot be right", () => {
     expect(list({ "net_income 2025": -1 }).companies).toEqual([]);
     expect(list({ "long_term_debt 2025": 40 }).companies).toEqual([]);
-    expect(list({ "cash 2025": undefined })).toMatchObject({ companies: [], noBalance: 1, checked: 1 });
+    expect(list({ "cash 2025": undefined })).toMatchObject({ companies: [], noBalance: 1 });
     expect(list({}, company({ close: toDecimal("1.5") })).companies).toEqual([]);
     // 4m shares: $32m against $30m of profit, as when the count is wrong.
     expect(list({ "diluted_shares 2025": 4, "net_income 2025": 30, "operating_income 2025": 40 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
     expect(list({ "shareholders_equity 2025": 2000 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
   });
 
+  it("reads every figure only of companies that could make the list", () => {
+    // $152m against the larger of $14m profit and $22m cash from operations: 6.9 times.
+    const likely = (over: Record<string, number>, most: string) => mayBeCheap([company()], figures({ ...BASE, ...over }), TODAY, toDecimal(most));
+    expect(likely({}, "7")).toMatchObject({ checked: 1, companies: [{ cik: "1" }] });
+    expect(likely({}, "6.9")).toMatchObject({ checked: 1, companies: [] });
+    expect(likely({ "net_income 2025": -1 }, "10")).toMatchObject({ checked: 1, companies: [] });
+    expect(mayBeCheap([company({ cik: "9" })], figures(BASE), TODAY, toDecimal("10"))).toEqual({ checked: 0, companies: [] });
+  });
+
   it("uses cash with restricted cash only when nothing else is stated, and says so", () => {
     expect(list({ "cash_with_restricted 2025": 99 }).companies[0]).toMatchObject({ cashWithRestricted: false });
     const c = list({ "cash 2025": undefined, "cash_with_restricted 2025": 12 }).companies[0]!;
     expect([String(c.cash), c.cashWithRestricted]).toEqual(["42000000", true]);
+  });
+
+  it("takes cash, loans and the share count from the newest quarter (D-159, hand-worked)", () => {
+    const quarter = (metric: string, concept: string, value: number, period = "CY2026Q3I"): UniverseFigure => ({ cik: "1", metric, concept, period, periodEnd: plainDate("2026-09-30"), value: toDecimal(value).times(M) });
+    const withQuarter = (...more: UniverseFigure[]) => cheapList([company()], [...figures(BASE), ...more], TODAY, toDecimal("20"));
+    const cash = quarter("cash", "CashAndCashEquivalentsAtCarryingValue", 30);
+    // Cash 30, a credit line of 12 in place of the old loan of 15, and the 5 due within a year still owed: 17.
+    const c = withQuarter(cash, quarter("long_term_debt", "LongTermLineOfCredit", 12)).companies[0]!;
+    expect([c.cash, c.loans, c.balanceOn].map(String)).toEqual(["30000000", "17000000", "2026-09-30"]);
+    // Cash spent since the year end: 19 does not cover 20.
+    expect(withQuarter({ ...cash, value: toDecimal(19 * M) }).companies).toEqual([]);
+    // Two shares for one: 38m at $8 = $304m, and 304 / 14 = 21.7, 304 / 16 = 19.
+    const split = withQuarter(quarter("diluted_shares", TAGS.diluted_shares!, 38, "CY2026Q3")).companies[0]!;
+    expect([split.marketValue, split.timesCash, split.sharesChange].map(String)).toEqual(["304000000", "19", "-0.05"]);
+    // A count filed in thousands is not a split.
+    expect(String(withQuarter({ ...quarter("diluted_shares", TAGS.diluted_shares!, 1, "CY2026Q3"), value: toDecimal(19000) }).companies[0]!.marketValue)).toBe("152000000");
+  });
+
+  it("counts only the part of the business the listed shares own (hand-worked)", () => {
+    const also = (metric: string, concept: string, period: string, value: number): UniverseFigure => ({ cik: "1", metric, concept, period, periodEnd: plainDate("2025-12-31"), value: toDecimal(value).times(M) });
+    // Profit 14 of 28 is theirs: half. Spare cash 16 / 2 = 8: 152 / 8 = 19. Operating profit 15.8 / 2 = 7.9: 19.24 times.
+    const half = cheapList([company()], [...figures(BASE), also("net_income", "ProfitLoss", "CY2025", 28)], TODAY, toDecimal("20")).companies[0]!;
+    expect([half.ownersShare, half.timesCash, half.timesProfit!.toFixed(2)].map(String)).toEqual(["0.5", "19", "19.24"]);
+    // The same from equity when both profits are filed as one.
+    const equity = also("shareholders_equity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "CY2025Q4I", 125);
+    expect(String(cheapList([company()], [...figures(BASE), equity], TODAY, toDecimal("20")).companies[0]!.ownersShare)).toBe("0.8");
+    expect(list().companies[0]!.ownersShare).toBeNull();
   });
 
   it("does not count loans due within a year twice when the debt tag holds them already", () => {

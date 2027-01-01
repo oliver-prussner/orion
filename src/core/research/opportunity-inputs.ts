@@ -1,3 +1,4 @@
+import { PRICED_EXCHANGES } from "@/core/marketdata/exchanges";
 import { exactPriceText, priceText, rebaseYearlyReturn, toDecimal, worthToHolder, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
 import { adjustedReturn, METHOD_LABELS, type ReturnAdjustment, type ValuationMethod } from "@/core/predictions/track-record";
 import type { PriceOutput } from "@/core/valuation/inputs";
@@ -86,6 +87,9 @@ export interface OpportunityFacts {
   readonly belowRequiredReturn: boolean;
 }
 
+/** True for a new company and for one on an exchange without a price feed (D-166). */
+const NO_CLOSES = `No stored price yet. Orion collects prices for ${PRICED_EXCHANGES.join(", ")} only.`;
+
 const pct = (d: Decimal, places = 1) => `${d.times(100).toFixed(places)}%`;
 const money = (d: Decimal, currency: string) => (d.abs().lessThan(1) ? exactPriceText(d, currency) : priceText(d, currency));
 
@@ -97,7 +101,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
 
   // The 200-day average needs only prices.
   const recent = [...closes].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, MOVING_AVERAGE_DAYS);
-  if (!latestClose) gaps.price_to_200d = "No stored price yet.";
+  if (!latestClose) gaps.price_to_200d = NO_CLOSES;
   else if (recent.length < MOVING_AVERAGE_DAYS) gaps.price_to_200d = `Only ${recent.length} days of prices so far; ${MOVING_AVERAGE_DAYS} needed for the average.`;
   else {
     const average = recent.reduce((s, c) => s.plus(c.close), toDecimal(0)).dividedBy(MOVING_AVERAGE_DAYS);
@@ -126,7 +130,8 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
 
   // How easily the shares trade, against the most ollie's policy lets them put in one company.
   const month = [...trading.days].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, LIQUIDITY_DAYS);
-  if (month.length < LIQUIDITY_DAYS) gaps.liquidity_multiple = `Only ${month.length} days with a price and the number of shares traded; ${LIQUIDITY_DAYS} needed.`;
+  if (month.length === 0) gaps.liquidity_multiple = NO_CLOSES;
+  else if (month.length < LIQUIDITY_DAYS) gaps.liquidity_multiple = `Only ${month.length} days with a price and the number of shares traded; ${LIQUIDITY_DAYS} needed.`;
   else if ("gap" in trading.position) gaps.liquidity_multiple = trading.position.gap;
   else {
     const daily = month.reduce((s, d) => s.plus(d.close.times(d.volume)), toDecimal(0)).dividedBy(LIQUIDITY_DAYS);

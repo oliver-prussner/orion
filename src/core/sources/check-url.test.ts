@@ -5,7 +5,7 @@ import { checkSourceUrl, excerptFound, pageText, unsafeUrlReason, type FetchLike
 const respond =
   (routes: Record<string, () => Response>): FetchLike =>
   async (url) => {
-    const r = routes[url];
+    const r = routes[url] ?? (url.endsWith("/robots.txt") ? () => new Response("", { status: 404 }) : undefined);
     if (!r) throw new Error(`unexpected ${url}`);
     return r();
   };
@@ -47,6 +47,15 @@ describe("checkSourceUrl", () => {
   it("refuses a redirect to a local address", async () => {
     const check = await checkSourceUrl("https://example.com/go", respond({ "https://example.com/go": () => new Response(null, { status: 302, headers: { location: "https://10.0.0.1/admin" } }) }));
     expect(check.outcome).toBe("refused");
+  });
+
+  it("leaves sites that keep programs out for ollie to open", async () => {
+    const never = respond({});
+    expect((await checkSourceUrl("https://someone.substack.com/p/note", never)).outcome).toBe("refused");
+    const closed = respond({ "https://closed.example.com/robots.txt": () => new Response("User-agent: *\nDisallow: /") });
+    expect(await checkSourceUrl("https://closed.example.com/a", closed)).toMatchObject({ outcome: "refused", httpStatus: null, bytesRead: 0 });
+    const moved = respond({ "https://example.com/short": () => new Response(null, { status: 302, headers: { location: "https://stockanalysis.com/x" } }) });
+    expect((await checkSourceUrl("https://example.com/short", moved)).note).toMatch(/Open it yourself/);
   });
 
   it("reports a missing page, a blocked check and a PDF link that returns a web page", async () => {

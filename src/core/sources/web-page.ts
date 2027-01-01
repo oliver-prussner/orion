@@ -82,7 +82,7 @@ async function openPage(url: string, options: WebPageOptions): Promise<Page> {
   return page;
 }
 
-const plain = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—−]/g, "-").replace(/ \| /g, " ").replace(/\s+/g, " ");
+const plain = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—−]/g, "-").replace(/[|\s]+/g, " ").trim();
 
 /** The stretch of a long line around the term, so the match is never cut off. */
 function around(line: string, term: string): string {
@@ -102,7 +102,7 @@ export async function readWebPage(url: string, options: WebPageOptions = {}) {
       }
     : {};
   if (options.find) {
-    const wanted = options.find.map((term) => ({ term, plain: plain(term) }));
+    const wanted = options.find.map((term) => ({ term, plain: plain(term) })).filter((w) => w.plain !== "");
     const hits = page.parts.flatMap((lines, i) =>
       lines.flatMap((line, n) => {
         const p = plain(line);

@@ -81,13 +81,22 @@ export function dataQualityRepository(db: Database) {
       return rows.length;
     },
 
-    /** Securities with prices or statements stored: the ones to check. Active only. */
+    /**
+     * Securities with prices or statements stored: the ones to check. Active only. Leaves out companies priced only
+     * because Claude passed them over (D-170): small shares jump often, and nobody follows these.
+     */
     async securitiesWithData(): Promise<string[]> {
       const result = await db.execute(sql`
         select s.id from securities s
         where s.status = 'active'
-          and (exists (select 1 from prices_daily p where p.security_id = s.id)
-            or exists (select 1 from financial_reports r where r.security_id = s.id))
+          and (exists (select 1 from financial_reports r where r.security_id = s.id)
+            or (exists (select 1 from prices_daily p where p.security_id = s.id)
+              and (not exists (select 1 from first_looks l join exchanges e on e.code = l.exchange_code where e.id = s.exchange_id and l.ticker = s.ticker)
+                or exists (select 1 from transactions t where t.security_id = s.id)
+                or exists (select 1 from watchlist_items w where w.security_id = s.id)
+                or exists (select 1 from research_reports r where r.security_id = s.id)
+                or exists (select 1 from valuation_versions v where v.security_id = s.id)
+                or exists (select 1 from idea_steps i where i.security_id = s.id))))
         order by s.ticker`);
       const rows = Array.isArray(result) ? (result as { id: string }[]) : ((result as { rows: { id: string }[] }).rows ?? []);
       return rows.map((r) => r.id);

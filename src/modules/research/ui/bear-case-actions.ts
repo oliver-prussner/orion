@@ -1,5 +1,6 @@
 "use server";
 
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { fullDate } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import { revalidatePath } from "next/cache";
@@ -23,7 +24,7 @@ export type BearCaseImportState =
   | { status: "error"; message: string; problems: string[] }
   | { status: "checked"; message: string; warnings: string[] };
 
-const EXCHANGES = z.enum(["ASX", "NASDAQ", "NYSE"]);
+const EXCHANGES = z.enum(LISTING_EXCHANGE_CODES);
 
 async function securityFor(id: unknown) {
   const parsed = z.uuid().safeParse(id);

@@ -1,5 +1,6 @@
 "use server";
 
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { fullDate } from "@/lib/ui/dates";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -20,7 +21,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 export type TemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 
 const TemplateInput = z.object({
-  exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
+  exchange: z.enum(LISTING_EXCHANGE_CODES),
   code: z
     .string()
     .trim()
@@ -52,7 +53,7 @@ export async function refreshAction(_prev: TemplateState, form: FormData): Promi
   if (!id.success) return { status: "error", message: "That research version was not found." };
   const view = await researchRepository(db, user.id).getVersion(id.data);
   if (!view || view.version.status !== "published") return { status: "error", message: "Only accepted research can be refreshed." };
-  const exchange = z.enum(["ASX", "NASDAQ", "NYSE"]).safeParse(view.security.exchange);
+  const exchange = z.enum(LISTING_EXCHANGE_CODES).safeParse(view.security.exchange);
   if (!exchange.success) return { status: "error", message: `Research on ${view.security.exchange} companies cannot be refreshed yet.` };
   const conclusion = Conclusion.safeParse(view.version.assessment);
   const checklist = await researchChecklistRepository(db, user.id).current();

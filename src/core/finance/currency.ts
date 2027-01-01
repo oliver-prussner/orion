@@ -15,6 +15,7 @@ const MINOR_UNITS = {
   SGD: 2,
   CNY: 2,
   JPY: 0,
+  SEK: 2,
 } as const satisfies Record<string, number>;
 
 export type CurrencyCode = keyof typeof MINOR_UNITS;
@@ -41,4 +42,10 @@ export function minorUnits(code: CurrencyCode): number {
   return MINOR_UNITS[code];
 }
 
+/** Currencies the RBA, Orion's source of exchange rates, publishes none for: a company may trade in one, but nothing can be converted to it. */
+const WITHOUT_RATES: readonly CurrencyCode[] = ["SEK"];
+
 export const SUPPORTED_CURRENCIES: readonly CurrencyCode[] = Object.keys(MINOR_UNITS) as CurrencyCode[];
+
+/** Currencies a portfolio can be reported in. */
+export const CONVERTIBLE_CURRENCIES: readonly CurrencyCode[] = SUPPORTED_CURRENCIES.filter((c) => !WITHOUT_RATES.includes(c));

@@ -48,7 +48,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "suggest_company", "save_first_looks", "save_sectors", "withdraw_draft"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "save_company_news", "suggest_company", "save_first_looks", "withdraw_first_look", "save_sectors", "withdraw_draft"]);
   });
 
   it("keeps only the newest valuation draft, and lets the proposer take it back (D-129)", async () => {
@@ -548,7 +548,7 @@ describe("Orion connector tools", () => {
 
   it("explains unknown securities and invalid input instead of failing", async () => {
     expect(await call(ALICE, "get_journal", { security: "ASX:NOPE" })).toMatchObject({ ok: false, message: expect.stringContaining("ASX:NOPE is not in Orion") });
-    expect(await call(ALICE, "get_journal", { security: "LSE:VOD" })).toMatchObject({ ok: false, message: expect.stringContaining("Unknown exchange") });
+    expect(await call(ALICE, "get_journal", { security: "BSE:VOD" })).toMatchObject({ ok: false, message: expect.stringContaining("Unknown exchange") });
     expect(await call(ALICE, "search_securities", { query: "" })).toMatchObject({ ok: false, message: "The input is not valid." });
   });
 

@@ -39,6 +39,18 @@ describe("priceMultiples", () => {
     expect(priceMultiples(at("40"), period())).not.toHaveProperty("reportedPe");
   });
 
+  it("counts only the shareholders' part of the cash when others own much of the business", () => {
+    // Equity 100m beside 300m held by founders: a quarter of 120m = 30m, / 2,000m = 1.5%. Profit is the shareholders' already.
+    const m = priceMultiples(at("40"), period({ shareholders_equity: toDecimal(100_000_000), other_equity_claims: toDecimal(300_000_000) }));
+    if ("missing" in m) throw new Error(m.missing);
+    expect([m.pe?.toFixed(2), m.cashYield?.toFixed(4)]).toEqual(["20.00", "0.0150"]);
+    // Under a twentieth changes nothing, and neither does equity below zero.
+    for (const [equity, others] of [[100, 5], [-10, 50]] as const) {
+      const same = priceMultiples(at("40"), period({ shareholders_equity: toDecimal(equity), other_equity_claims: toDecimal(others) }));
+      expect("missing" in same ? null : same.cashYield?.toFixed(4)).toBe("0.0600");
+    }
+  });
+
   it("turns the price into the currency of the accounts first", () => {
     // A$64 at 0.625 = US$40, so the same 2,000m, 20 times and 6% as above.
     const m = priceMultiples(at("64", "AUD"), period(), toDecimal("0.625"));

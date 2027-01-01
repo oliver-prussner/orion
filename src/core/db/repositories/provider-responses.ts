@@ -74,6 +74,12 @@ export interface ResponseBody {
   readonly retrievedAt: Date;
 }
 
+/** The different requests a provider answered since a moment, for limits a plan sets on different shares. */
+export async function requestKeysSince(db: Database, provider: string, since: Date): Promise<string[]> {
+  const rows = await db.selectDistinct({ requestKey: providerResponses.requestKey }).from(providerResponses).where(and(eq(providerResponses.provider, provider), gte(providerResponses.retrievedAt, since)));
+  return rows.map((r) => r.requestKey);
+}
+
 /** Every different body kept for one request, oldest first. */
 export async function responseBodies(db: Database, provider: string, requestKey: string): Promise<ResponseBody[]> {
   const rows = await db

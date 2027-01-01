@@ -50,6 +50,31 @@ export const cameDown = (look: FirstLook, later: LaterClose | undefined): boolea
   later.close.lessThanOrEqualTo(look.lookAgainBelow) &&
   later.close.greaterThanOrEqualTo(look.price.times(SPLIT_LIKE));
 
+export interface LookAgainPrice {
+  readonly look: FirstLook;
+  readonly price: Decimal;
+  readonly on: PlainDate;
+  /** Whether Orion read the price after the look, or it is still the one looked up then. */
+  readonly readSince: boolean;
+  /** How far the price is above the one worth another look, as a part of the latter: 0.1 is a tenth above, below zero is under it. */
+  readonly above: Decimal;
+  /** The price fell so far since the look that a share split is likelier than a fall: check before relying on it. */
+  readonly maybeSplit: boolean;
+}
+
+/** Passed-over companies by how near their newest known price is to the one worth another look, nearest first. Expects one look a company. */
+export function lookAgainPrices(newest: Iterable<FirstLook>, closes: ReadonlyMap<string, LaterClose>): LookAgainPrice[] {
+  const out: LookAgainPrice[] = [];
+  for (const look of newest) {
+    if (look.verdict === "full_case" || look.lookAgainBelow === null || !look.lookAgainBelow.greaterThan(0)) continue;
+    const later = closes.get(listingKey(look));
+    const readSince = later !== undefined && later.on > look.priceDate;
+    const price = readSince ? later.close : look.price;
+    out.push({ look, price, on: readSince ? later.on : look.priceDate, readSince, above: price.dividedBy(look.lookAgainBelow).minus(1), maybeSplit: price.lessThan(look.price.times(SPLIT_LIKE)) });
+  }
+  return out.sort((a, b) => Number(a.maybeSplit) - Number(b.maybeSplit) || a.above.comparedTo(b.above) || listingKey(a.look).localeCompare(listingKey(b.look)));
+}
+
 /** Whether a recent look decided against a full case, and its price has not since come down to the one named. */
 export const isPassedOver = (look: FirstLook, today: PlainDate, later?: LaterClose): boolean => look.verdict !== "full_case" && daysBetween(look.lookedOn, today) <= LOOK_LASTS_DAYS && !cameDown(look, later);
 

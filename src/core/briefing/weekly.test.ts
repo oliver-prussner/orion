@@ -3,7 +3,7 @@ import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
 import { plainDate, toDecimal, type CurrencyCode } from "@/core/finance";
 import type { CurrentThesis } from "@/core/theses/current";
-import { weeklyBriefing, type BriefingSecurity } from "./weekly";
+import { lookAgainHeadline, weeklyBriefing, type BriefingSecurity } from "./weekly";
 
 // Made-up securities, prices and events; hand-checked expectations.
 const today = plainDate("2027-03-12"); // Friday; window is 2027-03-05 to 2027-03-12.
@@ -176,5 +176,11 @@ describe("weeklyBriefing", () => {
     const seven = ["a", "b", "c", "d", "e", "f", "g"].map((id) => ({ securityId: id, seenAt: null, summary: summary(1, id) }));
     expect(weeklyBriefing({ ...base, sinceLastLooked: seven }).headlines.find((h) => h.startsWith("New since"))).toMatch(/ and 2 more companies\.$/);
     expect(weeklyBriefing(base).sinceLastLooked).toEqual([]);
+  });
+
+  it("names companies cheap enough for another look, five at most", () => {
+    expect(lookAgainHeadline([])).toBeNull();
+    expect(lookAgainHeadline([{ code: "ASX:ONE" }])).toBe("Cheap enough for another look: ASX:ONE. Claude passed over it at a higher price.");
+    expect(lookAgainHeadline(["A", "B", "C", "D", "E", "F"].map((code) => ({ code })))).toBe("Cheap enough for another look: A, B, C, D, E and 1 more. Claude passed over them at a higher price.");
   });
 });

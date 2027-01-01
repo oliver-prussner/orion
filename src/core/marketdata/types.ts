@@ -17,6 +17,8 @@ export type ProviderId = string;
 export interface ProviderSymbol {
   readonly provider: ProviderId;
   readonly symbol: string;
+  /** The currency the share trades in, where one exchange lists shares in several (London, Toronto). */
+  readonly currency?: CurrencyCode;
 }
 
 export interface DateRange {

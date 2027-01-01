@@ -16,7 +16,8 @@ const ORION_KEY = ${JSON.stringify(key)};
 const ORION_EMAILS_URL = ORION_URL.replace("/contract-notes", "/emails");
 const SEARCH = 'from:commsec.com.au subject:"CommSec -" has:attachment filename:pdf newer_than:400d';
 // CommSec alerts (announcements, price, volume, ex-dividend) switched on for email in CommSec.
-const ALERT_SEARCH = "from:commsec.com.au subject:alert newer_than:7d";
+// No alert email had been seen when this was written, so the subject words are broad; newsletters come from msg.email.
+const ALERT_SEARCH = "from:commsec.com.au -from:msg.email.commsec.com.au subject:(alert OR alerts OR announcement OR price OR volume OR dividend) newer_than:7d";
 // Investor-relations senders to forward, e.g. ["investors@example.com"]. Leave empty for none.
 const IR_SENDERS = [];
 

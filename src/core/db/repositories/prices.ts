@@ -1,6 +1,7 @@
+import { LOOK_LASTS_DAYS } from "@/core/research/first-looks";
 import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
+import { currency, plainDate, toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import type { Licence, PriceBar, ProviderId } from "@/core/marketdata/types";
 import * as schema from "../schema";
 import { pricesDaily } from "../schema";
@@ -26,9 +27,11 @@ export interface PriceSyncTarget {
   /** The provider's own symbol from security_identifiers, if mapped. */
   symbol: string | null;
   latestDate: PlainDate | null;
+  /** The currency its shares trade in. */
+  currency: CurrencyCode;
 }
 
-type SyncTargetRow = { security_id: string; ticker: string; exchange_code: string; held: boolean; symbol: string | null; latest_date: string | null };
+type SyncTargetRow = { security_id: string; ticker: string; exchange_code: string; held: boolean; symbol: string | null; latest_date: string | null; currency: string };
 
 type CloseRow = { security_id: string; date: string; close: string; currency: string; provider: string; volume?: string | null };
 const toClose = (r: CloseRow): StoredClose => ({
@@ -39,6 +42,16 @@ const toClose = (r: CloseRow): StoredClose => ({
   provider: r.provider,
   ...(r.volume === undefined ? {} : { volume: r.volume === null ? null : toDecimal(r.volume) }),
 });
+
+const toTarget = (r: SyncTargetRow): PriceSyncTarget => ({
+        securityId: r.security_id,
+        ticker: r.ticker,
+        exchangeCode: r.exchange_code,
+        held: r.held,
+        symbol: r.symbol,
+        latestDate: r.latest_date as PlainDate | null,
+        currency: currency(r.currency),
+      });
 
 /**
  * End-of-day prices (reference data shared by all users, written only by
@@ -156,7 +169,7 @@ export function pricesRepository(db: Database) {
           where j.type = 'sync-prices' and j.created_at > now() - interval '60 days' and st.result->>'reason' is distinct from 'rate_limited'
           group by st.step_key
         )
-        select s.id as security_id, s.ticker, e.code as exchange_code, w.held,
+        select s.id as security_id, s.ticker, s.currency, e.code as exchange_code, w.held,
           (select si.symbol from security_identifiers si
             where si.security_id = s.id and si.provider = ${provider} and si.valid_to is null
             order by si.valid_from desc limit 1) as symbol,
@@ -182,14 +195,67 @@ export function pricesRepository(db: Database) {
             or exists (select 1 from research_reports r where r.security_id = s.id)
             or exists (select 1 from valuation_versions v where v.security_id = s.id)) desc,
           s.ticker`);
-      return rowsOf<SyncTargetRow>(result).map((r) => ({
-        securityId: r.security_id,
-        ticker: r.ticker,
-        exchangeCode: r.exchange_code,
-        held: r.held,
-        symbol: r.symbol,
-        latestDate: r.latest_date as PlainDate | null,
-      }));
+      return rowsOf<SyncTargetRow>(result).map(toTarget);
+    },
+
+    /**
+     * ASX companies Claude passed over with a price worth another look (D-161),
+     * for the calls the morning prices leave over, across all users (server job
+     * only): those not read for four weeks first, nearest to that price first.
+     * With `everyDays`, only those not read for that long, in turn, companies on hold before those set aside (D-167),
+     * or with `onHoldOnly` those alone.
+     */
+    async lookTargets(provider: ProviderId, day: PlainDate, limit: number, { exchanges: codes, everyDays, onHoldOnly = false }: { exchanges: readonly string[]; everyDays: number | null; onHoldOnly?: boolean } = { exchanges: ["ASX"], everyDays: null }): Promise<PriceSyncTarget[]> {
+      if (limit <= 0) return [];
+      const result = await db.execute<SyncTargetRow>(sql`
+        with newest as (
+          select distinct on (user_id, exchange_code, ticker) exchange_code, ticker, looked_on, verdict, price, look_again_below
+          from first_looks where withdrawn_at is null and exchange_code in (${sql.join(codes.map((c) => sql`${c}`), sql`, `)})
+          order by user_id, exchange_code, ticker, looked_on desc, created_at desc, id desc
+        ), wanted as (
+          select exchange_code, ticker, min(price / look_again_below) as above, bool_or(verdict = 'on_hold') as on_hold from newest
+          where ${onHoldOnly ? sql`verdict = 'on_hold'` : sql`verdict <> 'full_case'`} and look_again_below > 0 and look_again_below < price and looked_on > ${day}::date - ${LOOK_LASTS_DAYS}::int
+          group by 1, 2
+        ), tried as (
+          select st.step_key as security_id, max(j.payload->>'day')::date as day
+          from job_steps st join jobs j on j.id = st.job_id
+          where j.type = 'sync-prices' and j.created_at > now() - interval '60 days' and st.result->>'reason' is distinct from 'rate_limited'
+          group by st.step_key
+        )
+        select s.id as security_id, s.ticker, s.currency, e.code as exchange_code, false as held,
+          (select si.symbol from security_identifiers si
+            where si.security_id = s.id and si.provider = ${provider} and si.valid_to is null
+            order by si.valid_from desc limit 1) as symbol,
+          c.latest::text as latest_date
+        from wanted w
+        join exchanges e on e.code = w.exchange_code
+        join securities s on s.exchange_id = e.id and s.ticker = w.ticker and s.status = 'active'
+        left join lateral (select max(p.date) as latest from prices_daily p where p.security_id = s.id) c on true
+        left join tried t on t.security_id = s.id::text
+        ${everyDays === null ? sql`` : sql`where coalesce(greatest(c.latest, t.day) <= ${day}::date - ${everyDays}::int, true)`}
+        order by ${everyDays === null ? sql`coalesce(greatest(c.latest, t.day) > ${day}::date - 28, false)` : sql`w.on_hold desc, greatest(c.latest, t.day) nulls first`}, w.above, s.ticker
+        limit ${limit}`);
+      return rowsOf<SyncTargetRow>(result).map(toTarget);
+    },
+
+    /**
+     * The newest share price someone looked up for each company, in the currency its shares trade in: from a first look, a
+     * valuation or a draft of one, across all users (server job only). Checks the first close read abroad (D-167).
+     */
+    async lookedUpPrices(securityIds: readonly string[]): Promise<Map<string, { price: Decimal; on: PlainDate }>> {
+      if (securityIds.length === 0) return new Map();
+      const result = await db.execute<{ security_id: string; price: string; on: string }>(sql`
+        select distinct on (s.id) s.id as security_id, x.price, x.day as on
+        from securities s
+        join exchanges e on e.id = s.exchange_id
+        join lateral (
+          select l.price::text as price, l.price_date::text as day, l.currency from first_looks l where l.exchange_code = e.code and l.ticker = s.ticker and l.withdrawn_at is null
+          union all select v.inputs->>'price', v.inputs->>'priceDate', v.inputs->>'currency' from valuation_versions v where v.security_id = s.id
+          union all select d.inputs->>'price', d.inputs->>'priceDate', d.inputs->>'currency' from valuation_drafts d where d.security_id = s.id
+        ) x on x.currency = s.currency and x.price is not null and x.day is not null
+        where s.id in (${sql.join(securityIds.map((v) => sql`${v}::uuid`), sql`, `)})
+        order by s.id, x.day desc`);
+      return new Map(rowsOf<{ security_id: string; price: string; on: string }>(result).map((r) => [r.security_id, { price: toDecimal(r.price), on: plainDate(r.on) }]));
     },
 
     /**

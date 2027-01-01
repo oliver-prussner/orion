@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { jobRuns, jobs, jobSteps } from "../schema";
@@ -118,6 +118,17 @@ export function jobsRepository(db: Database) {
         .orderBy(desc(jobs.finishedAt))
         .limit(1);
       return row?.value ?? null;
+    },
+
+    /** Results of this type's successful runs that finished since `since`, newest first. */
+    async resultsSince(type: string, since: Date): Promise<unknown[]> {
+      const rows = await db
+        .select({ result: jobs.result })
+        .from(jobs)
+        .where(and(eq(jobs.type, type), eq(jobs.status, "succeeded"), gte(jobs.finishedAt, since)))
+        .orderBy(desc(jobs.finishedAt))
+        .limit(200);
+      return rows.map((r) => r.result);
     },
 
     async get(jobId: string) {

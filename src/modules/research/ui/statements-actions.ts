@@ -1,5 +1,6 @@
 "use server";
 
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
@@ -19,7 +20,7 @@ import type { ApprovalResult } from "@/lib/ui/approval";
 export type StatementsTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 
 const TemplateInput = z.object({
-  exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
+  exchange: z.enum(LISTING_EXCHANGE_CODES),
   code: z
     .string()
     .trim()

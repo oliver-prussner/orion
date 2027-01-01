@@ -38,6 +38,16 @@ export function eventSourceName(source: string, details: Record<string, unknown>
   return `${SOURCE_NAMES[source] ?? source}${form}`;
 }
 
+/** Typed in by ollie, rather than read from an alert email or found on the web by Claude (D-164). */
+export function typedIn(e: { readonly manual: boolean; readonly details: Record<string, unknown> }): boolean {
+  return e.manual && e.details.via !== "email" && e.details.via !== "claude";
+}
+
+/** Who says so, for an entry of ollie's own that was not typed in, or a provider's event. */
+export function eventOrigin(e: { readonly manual: boolean; readonly source: string; readonly sourceDescription: string | null; readonly details: Record<string, unknown> }): string {
+  return e.manual ? (e.sourceDescription ?? "Not named") : eventSourceName(e.source, e.details);
+}
+
 export interface ManualEventInput {
   readonly securityIds: readonly string[];
   readonly kind: "announcement" | "shared_link";

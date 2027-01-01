@@ -1,4 +1,4 @@
-import { unsafeUrlReason, type FetchLike } from "./check-url";
+import { unsafeUrlReason, type FetchLike } from "./safe-url";
 import { robotsAllow } from "./robots";
 
 /**
@@ -18,7 +18,9 @@ const SITE_GAP_MS = 1_000;
 const MAX_WAIT_MS = 30_000;
 const AGENT = "Orion report reader (private research tool)";
 /** Sites whose terms forbid automated reading or any re-use. markitdigital.com serves the ASX's announcements. */
-const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com"];
+const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com", "stockanalysis.com", "marketindex.com.au", "gloom.sh", "finsee.ai", "quartr.com", "itiger.com", "listedcompany.com", "stocktitan.net", "finance.yahoo.com", "247wallst.com", "tradingview.com", "shorted.com.au", "allmind.ai", "dripcalc.com", "fool.com.au", "fool.com", "grafa.com", "stockwirex.com", "earningswhispers.com", "aol.com", "tradingkey.com", "chartmill.com", "substack.com", "businessnewsaustralia.com", "avisonyoung.us", "fxcintel.com", "insurancejournal.com", "claimsjournal.com", "ir.flagstar.com"];
+/** Newsletters under their own address that Substack hosts: its robots.txt is the same on all of them. */
+const substackHosted = (robots: string) => ["/session-attribution-frame", "/visited-surface-frame"].every((path) => robots.includes(path));
 /** What reads a page is Claude, so a site that turns Claude away is not read under Orion's name either. */
 const ROBOTS_NAMES = ["orion", "claude-user"];
 
@@ -38,7 +40,7 @@ export function reportUrlProblem(raw: string): string | null {
   const unsafe = unsafeUrlReason(raw);
   if (unsafe) return unsafe;
   const site = FORBIDDEN_SITES.find((s) => under(hostOf(raw), s));
-  return site ? `${site}'s terms forbid automated reading. Look for the same report on the company's own website` : null;
+  return site ? `${site}'s terms forbid automated reading or re-use. Use the company's own website, or sec.gov for a US company` : null;
 }
 
 export interface PoliteFetchOptions {
@@ -76,7 +78,7 @@ async function takeTurn(host: string, options: PoliteFetchOptions, nextTurn: Map
 }
 
 /** The site's robots.txt, "" when it has none, null when it could not be read (RFC 9309: that counts as "do not read"). */
-async function robotsText(url: URL, agent: string, options: PoliteFetchOptions, fetchImpl: FetchLike): Promise<string | null> {
+async function robotsText(url: URL, agent: string, options: Pick<PoliteFetchOptions, "now">, fetchImpl: FetchLike): Promise<string | null> {
   const now = (options.now ?? Date.now)();
   const kept = mannersOf(fetchImpl).robots;
   const known = kept.get(url.origin);
@@ -94,6 +96,17 @@ async function robotsText(url: URL, agent: string, options: PoliteFetchOptions, 
   }
   kept.set(url.origin, { text, at: now });
   return text;
+}
+
+const robotsOpen = (robots: string, url: URL) => ROBOTS_NAMES.every((name) => robotsAllow(robots, name, url.pathname + url.search));
+
+/** Whether a site lets programs open this address: by its terms, as far as Orion knows them, and by its robots.txt. */
+export async function siteRules(url: string, agent: string, fetchImpl: FetchLike): Promise<"open" | "closed" | "unreadable"> {
+  if (reportUrlProblem(url)) return "closed";
+  const at = new URL(url);
+  const robots = await robotsText(at, agent, {}, fetchImpl);
+  if (robots === null) return "unreadable";
+  return substackHosted(robots) || !robotsOpen(robots, at) ? "closed" : "open";
 }
 
 async function readCapped(response: Response, { maxBytes, noun }: PoliteFetchOptions): Promise<Uint8Array> {
@@ -139,9 +152,10 @@ export async function politeFetch(url: string, options: PoliteFetchOptions): Pro
     const at = new URL(current);
     const agent = under(hostOf(current), "sec.gov") && options.secUserAgent ? options.secUserAgent : AGENT;
     const robots = await robotsText(at, agent, options, fetchImpl);
-    if (robots === null || !ROBOTS_NAMES.every((name) => robotsAllow(robots, name, at.pathname + at.search))) {
+    if (robots === null || !robotsOpen(robots, at)) {
       throw new ReportReadError("Not opened: the site asks automated readers to stay out (robots.txt), or its rules could not be read.");
     }
+    if (substackHosted(robots)) throw new ReportReadError("Not opened: Substack hosts this site, and its terms forbid automated reading. Use the company's own website, or sec.gov for a US company.");
     await takeTurn(hostOf(current), options, mannersOf(fetchImpl).nextTurn);
     let response: Response;
     try {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events";
+import { eventOrigin, typedIn, type OrionEvent } from "@/core/db/repositories/events";
 import { readableTitle } from "@/core/events/routine";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
@@ -73,7 +73,7 @@ function NewsRow({ event: e, today }: { event: OrionEvent; today: string }) {
             </span>
           ))}
           {shortDate(e.occurredOn, today)} · {EVENT_KIND_LABELS[e.kind]}
-          {e.category !== "other" && `, ${EVENT_CATEGORY_LABELS[e.category].toLowerCase()}`} · {e.manual ? `Typed in: ${e.sourceDescription}` : eventSourceName(e.source, e.details)}
+          {e.category !== "other" && `, ${EVENT_CATEGORY_LABELS[e.category].toLowerCase()}`} · {typedIn(e) ? `Typed in: ${e.sourceDescription}` : eventOrigin(e)}
         </>
       }
       right={

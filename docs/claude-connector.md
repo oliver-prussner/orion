@@ -26,7 +26,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_company_figures` | One company's stored annual accounts, ratios, last close, how dear it is, coming results and dividend dates, and the base-year part of a DCF ready for `save_valuation_draft`, with what is still missing | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
-| `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
+| `save_research_draft` | Checks a research file and saves it as a draft. Also for companies on OTC, LSE, HKEX, TSX, TSXV, NZX, SGX, XETRA, EURONEXT, TSE, STO (Stockholm) and HEL (Helsinki), which it adds to Orion; Orion reads prices there for LSE, TSX, TSXV, XETRA, STO and HEL only (D-166, D-167) | Draft only |
 | `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
 | `save_statements` | Checks a statements file and saves it as a draft; ollie imports or discards it on `/research/statements` (D-035) | Draft only |
 | `list_missing_evidence` | For each scored company: how much of its scores is backed by evidence and how many facts Claude can still fill. With a security: every factor without evidence, what it is worth, why, and who can fill it (ollie, Orion or Claude); work already waiting for ollie is never listed for Claude | Read only |
@@ -41,9 +41,21 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_score_draft` | Saves proposed score judgements for one company as a draft; ollie checks them in the score form on the company page and saves the score, or discards it. A newer proposal replaces one still waiting for the same company and kind | Draft only |
 | `save_thesis_draft` | Proposes a thesis for one researched company (statement, what would change ollie's mind, sell conditions, 1 to 3 pillars with kill criteria); ollie saves or discards it (D-064) | Draft only |
 | `save_news_check` | Says that the news on a company's re-research entry changes nothing, with its size and a source; ollie agrees or dismisses it (D-068). Never clears results | Draft only |
+| `list_special_situations` | US companies something unusual just happened to: coming spin-offs, plans to split, activist stakes, bankruptcies, sold or closed units, rights issues, buy-back offers and insider buying, leaving out those already looked at (D-165) | No |
+| `list_news_to_find` | While the free ASX announcement service is out of credits: the ASX companies ollie follows and the day from which their news is missing (D-164) | No |
+| `save_company_news` | Records announcements by those companies that Claude found on the web, with the page it read. Shown as found by Claude; ollie can delete it; changes no figure or score (D-164) | Adds a record |
 | `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (any NASDAQ or NYSE company, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `save_first_looks` | Records companies Claude valued roughly: price, bear, base and bull value, verdict (full case, on hold, set aside) and why. Shown on Discover under Looked at. Rows are only added (D-155) | Adds a record |
-| `list_first_looks` | Companies already looked at, or whether given ones were (D-155), and which have come down to the price worth another look (D-156) | No |
+| `withdraw_first_look` | Takes back one first look saved with a mistake in it, such as a placeholder price; the row, the reason and an audit entry are kept (D-174) | Adds a record |
+| `list_look_again_prices` | Companies on hold by how near the newest price Orion knows is to their look-again price, nearest first (D-170) | No |
+| `check_share_count_and_debt` | A US company's real share count, debts and cash flow from its newest reports, and what it filed since that changes them; up to 5 companies, or 20 in brief, read from SEC when asked (D-171) | No |
+| `get_company_guidance` | What a US company says it will earn, quoted from the press releases and slides with its last two results, foreign companies that file 6-K included; up to 3 companies, read from SEC when asked (D-173) | No |
+| `list_recent_filings` | A US company's newest reports and announcements with the addresses of their press releases and slides, newest first; up to 3 companies, read from SEC's own list when asked (D-176) | No |
+| `get_asx_closes` | The newest dated close of up to 60 ASX companies, from Orion's prices or iShares' daily fund lists, whichever is newer (D-175) | No |
+| `get_us_closes` | The newest close of up to 20 US companies, each with its day and source; needs the free Tiingo key for companies Orion does not price already (D-177) | No |
+| `check_rough_value` | Stress tests a rough value: Claude gives figures, formulas and tests, Orion does the sums; saves nothing (D-172) | No |
+| `list_coming_dates` | When companies on hold, or any given ones, report next, soonest first, and which have reported since the look (D-168) | No |
+| `list_first_looks` | Companies already looked at, or whether given ones were (D-155), and which have come down to the price worth another look (D-156) or whose awaited date has gone by (D-162) | No |
 | `list_cheap_companies` | US companies at most 10 (or up to 20) times last year's profit or spare cash after share pay, with at least as much cash as loans, that nobody looked at in the last 180 days. A reading list, not a signal (D-157) | No |
 | `read_web_page` | Reads a web page, news release or sec.gov filing: the lines that hold given terms, or the text in parts, and the links if asked. Free and outside the hourly limit of Claude's own web reader. Follows robots.txt for Orion and for Claude, one request a second to a site, never asx.com.au or fnarena.com (D-134) | No |
 | `search_us_filings` | Searches the words of every SEC filing since 2001, for one US company or all of them, and gives each document's address to open with `read_web_page` (D-135) | No |

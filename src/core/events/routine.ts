@@ -151,7 +151,7 @@ export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial
   return e.securities?.length === 1 ? withoutOwnName(title, e.securities) : title;
 }
 
-type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities"> & Partial<Pick<OrionEvent, "details">>;
+type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities"> & Partial<Pick<OrionEvent, "details" | "category">>;
 
 /** "NEXTDC Limited: Class Action" and "Class Action" are the same headline for that company. */
 function headline(e: Repeatable): string {
@@ -172,13 +172,17 @@ const unread = (title: string) => /notice not read:/i.test(title);
  * has read replaces the bare form it came from (or the form stays when the
  * notice could not be read), and one company's identical ASX headlines on one
  * day count once. A US filing that turns out to name someone else is left out
- * too. Keeps the given order.
+ * too, and so is news Claude found (D-164) once the announcement itself has
+ * been read: same company, day and kind. Keeps the given order.
  */
 export function withoutRepeats<T extends Repeatable>(events: readonly T[]): T[] {
   const read = new Set(events.flatMap((e) => (e.source === ASX_NOTICES && e.url && !unread(e.title) ? [e.url] : [])));
   const forms = new Set(events.flatMap((e) => (e.source === ASX_ANNOUNCEMENTS && e.url ? [e.url] : [])));
+  const kindOfNews = (e: T) => e.securities.map((s) => [e.occurredOn, s.id, e.category].join("|"));
+  const announced = new Set(events.flatMap((e) => (e.source === ASX_ANNOUNCEMENTS ? kindOfNews(e) : [])));
   const seen = new Set<string>();
   return events.filter((e) => {
+    if (e.details?.via === "claude" && kindOfNews(e).some((k) => announced.has(k))) return false;
     if (e.source === ASX_NOTICES) return !(unread(e.title) && e.url && forms.has(e.url));
     if (e.source !== ASX_ANNOUNCEMENTS) return !namesSomeoneElse(e);
     if (e.url && read.has(e.url)) return false;
