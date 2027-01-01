@@ -91,6 +91,16 @@ describe("twelve months from company facts (D-178)", () => {
     expect([young.from, young.lines.has("revenue"), young.lines.get("cash")!.value.dividedBy(M).toString()]).toEqual([null, false, "70"]);
     expect(parseSecTrailing(JSON.stringify({ cik: 21, entityName: "Abroad Example", facts: { "ifrs-full": {} } }))).toBeNull();
   });
+
+  it("reads a foreign company under international rules in its own currency, and never takes silence for no loans", () => {
+    const on = { accn: "0000000022-26-000001", form: "20-F", fy: 2025, fp: "FY", filed: "2026-03-01", end: YEAR };
+    const over = { ...on, start: "2025-01-01" };
+    const eur = (...facts: unknown[]) => ({ units: { EUR: facts } });
+    const body = (more: object) => JSON.stringify({ cik: 22, entityName: "Abroad Example", facts: { "ifrs-full": { Assets: { units: { EUR: [{ ...on, val: 900 * M }, { ...on, end: "2024-12-31", val: 800 * M }], USD: [{ ...on, val: 990 * M }] } }, CurrentAssets: eur({ ...on, val: 300 * M }), CurrentLiabilities: eur({ ...on, val: 100 * M }), Revenue: eur({ ...over, val: 500 * M }), ProfitLossFromOperatingActivities: eur({ ...over, val: 50 * M }), CashFlowsFromUsedInOperatingActivities: eur({ ...over, val: 70 * M }), LeaseLiabilities: eur({ ...on, val: 12 * M }), ...more } } });
+    const abroad = parseSecTrailing(body({ LongtermBorrowings: eur({ ...on, val: 40 * M }) }))!;
+    expect([abroad.currency, abroad.international, abroad.from, ...["revenue", "operating_income", "long_term_debt"].map((c) => abroad.lines.get(c)!.value.dividedBy(M).toString()), abroad.operatingLeases!.dividedBy(M).toString(), abroad.years.length]).toEqual(["EUR", true, "2025-01-01", "500", "50", "40", "12", 2]);
+    expect(parseSecTrailing(body({}))!.lines.has("long_term_debt")).toBe(false);
+  });
 });
 
 describe("names", () => {
@@ -110,7 +120,7 @@ describe("the tools", () => {
   const call = (name: string, input: unknown) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: NOW }, input);
   const filings = [["8-K", "2026-12-01", "2026-12-01", "sale.htm", "3.02"], ["10-Q", "2026-11-04", DAY, "q3.htm", ""]] as const;
   const list = { cik: "21", name: "Sheet Example Inc", formerNames: [{ name: "Old Example Corp", to: "2026-08-01T00:00:00.000Z" }, { name: "Older Example Corp", to: "2014-08-01T00:00:00.000Z" }], filings: { recent: { accessionNumber: ["0000000021-26-000009", REPORTS.now.accn], form: filings.map((f) => f[0]), filingDate: filings.map((f) => f[1]), reportDate: filings.map((f) => f[2]), primaryDocument: filings.map((f) => f[3]), items: filings.map((f) => f[4]), primaryDocDescription: ["", ""] } } };
-  const byClass = `<xbrl><unit id="s"><measure>shares</measure></unit>${["A", "B"].map((c, i) => `<context id="${c}"><entity><segment><xbrldi:explicitMember dimension="x">us-gaap:CommonClass${c}Member</xbrldi:explicitMember></segment></entity><period><instant>2026-10-27</instant></period></context><dei:EntityCommonStockSharesOutstanding contextRef="${c}" unitRef="s">${(i + 1) * 20 * M}</dei:EntityCommonStockSharesOutstanding>`).join("")}</xbrl>`;
+  const byClass = `<xbrl><unit id="s"><measure>shares</measure></unit>${["A", "B"].map((c, i) => `<context id="${c}"><entity><segment><xbrldi:explicitMember dimension="x">us-gaap:CommonClass${c}Member</xbrldi:explicitMember></segment></entity><period><instant>2026-10-27</instant></period></context><dei:EntityCommonStockSharesOutstanding contextRef="${c}" unitRef="s">${(i + 1) * 20 * M}</dei:EntityCommonStockSharesOutstanding>`).join("")}<context id="D"><entity></entity><period><instant>${DAY}</instant></period></context><unit id="u"><measure>iso4217:USD</measure></unit><shex:SeniorNotesNet contextRef="D" unitRef="u">${90 * M}</shex:SeniorNotesNet></xbrl>`;
 
   beforeAll(async () => {
     ({ client, db } = await createTestDatabase());
@@ -144,7 +154,7 @@ describe("the tools", () => {
             newestReport: expect.stringContaining("10-Q to 2026-09-30, filed 2026-11-04"),
             shares: { millions: "33.000", on: "2026-10-27", yearBefore: "30.000 on 2025-10-28" },
             // 7 of interest on 20 of debt is too much for it to be all.
-            balance: { cash: "70.0", debt: "20.0", debtPartlyFound: true, debtMayBeMissing: true, financeLeases: "3.0", operatingLeases: "13.0", outsideOwnersAndPreferred: null },
+            balance: { cash: "70.0", debt: "20.0", debtPartlyFound: true, debtMayBeMissing: true, loansInTheReport: ["Senior notes net: 90.0"], financeLeases: "3.0", operatingLeases: "13.0", outsideOwnersAndPreferred: null },
             lastTwelveMonths: { sales: "440.0", operatingProfit: "47.0", depreciation: null, cashFromOperations: "69.0", capitalSpending: "24.0", freeCashFlow: "45.0", sharePay: "9.0", restated: true },
             years: [{ to: YEAR, filed: "2026-02-20", operatingProfit: "40.0" }, { to: "2024-12-31", operatingProfit: "30.0" }],
             filedSince: ["2026-12-01 8-K: issued shares privately"],
@@ -153,7 +163,7 @@ describe("the tools", () => {
         ],
       },
     });
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(3);
   });
 
   it("adds up share classes from the report itself when the company facts leave them out", async () => {
