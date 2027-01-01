@@ -76,7 +76,7 @@ import { loadRecentFilings, NEWS_OPENED } from "@/core/research/recent-filings";
 import { factSheetView, loadFactSheets } from "@/core/research/fact-sheet";
 import { capitalSheetBrief, capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { ISHARES_CREDIT, readFundLists } from "@/core/marketdata/adapters/ishares-holdings";
-import { loadAsxShareCounts } from "@/core/marketdata/asx-share-counts";
+import { loadAsxShareChanges, loadAsxShareCounts } from "@/core/marketdata/asx-share-counts";
 import { newestCloses, type KnownClose } from "@/core/marketdata/newest-closes";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeCheap } from "@/core/research/cheap-list";
@@ -2708,6 +2708,45 @@ const listSpecialSituations = defineTool({
   },
 });
 
+const listAsxShareChanges = defineTool({
+  name: "list_asx_share_changes",
+  title: "ASX companies with fewer or more shares than a year ago",
+  description:
+    "A reading list for ASX screens: companies whose listed share count fell (fewer: they bought back and cancelled shares, the largest fall first) or rose (more: they sold shares, paid with them or released locked ones, the largest rise first) over about a year. From ASIC's daily short selling file, a few days old, which covers the roughly 600 companies with a short position, not the rest. Leaves out companies Claude looked at in the last 180 days, funds, shares that stand for a foreign listing, and share splits. Shares are in millions; change is over the year and recent over about three months, both as a fraction (-0.05 is 5% fewer), so a recent fall means the buying goes on. shortPercent is the part of the shares sold short. A fall is a fact, not a reason to buy: check that the company paid from spare cash and not with debt, and that it was not one large holder selling out. A rise matters most for a company you are valuing: count the new shares and ask what the money was for. A count can also fall when shares move to another exchange, so read the company's own report. Get today's price with get_asx_closes and save what you value with save_first_looks.",
+  input: z.object({
+    kind: z.enum(["fewer", "more"]),
+    atLeastPercent: z.number().min(0.5).max(300).default(2),
+    includeLookedAt: z.boolean().default(false),
+    offset: z.number().int().min(0).max(1000).default(0),
+    limit: z.number().int().min(1).max(100).default(50),
+  }),
+  readOnly: true,
+  async run(ctx, { kind, atLeastPercent, includeLookedAt, offset, limit }) {
+    const day = today(ctx);
+    const [read, looks] = await Promise.all([loadAsxShareChanges({ store: providerResponsesRepository(ctx.db) }, day), firstLooksRepository(ctx.db, ctx.userId).all().then(newestLooks)]);
+    if (!read) throw new ToolInputError("ASIC's file did not answer. Try again later.");
+    const least = toDecimal(String(atLeastPercent)).dividedBy(100);
+    const found = (kind === "fewer" ? read.changes : read.changes.toReversed()).filter((c) => (kind === "fewer" ? c.change.negated() : c.change).greaterThanOrEqualTo(least));
+    const closes = await laterCloses(ctx.db, found.flatMap((c) => looks.get(`ASX:${c.ticker}`) ?? []));
+    const fresh = found.filter((c) => {
+      const look = looks.get(`ASX:${c.ticker}`);
+      return includeLookedAt || !look || !(look.verdict === "full_case" || isPassedOver(look, day, closes.get(`ASX:${c.ticker}`)));
+    });
+    return {
+      on: read.on,
+      yearBefore: read.yearBefore,
+      ...(read.quarterBefore ? { recentSince: read.quarterBefore } : {}),
+      credit: ASIC_SHORTS_CREDIT,
+      found: fresh.length,
+      leftOutAlreadyLookedAt: found.length - fresh.length,
+      companies: fresh.slice(offset, offset + limit).map((c) => {
+        const look = looks.get(`ASX:${c.ticker}`);
+        return { security: `ASX:${c.ticker}`, name: c.name, shares: c.shares.dividedBy(1_000_000).toFixed(3), before: c.before.dividedBy(1_000_000).toFixed(3), change: c.change.toFixed(3), ...(c.recent ? { recent: c.recent.toFixed(3) } : {}), shortPercent: c.shortPercent.toFixed(2), ...(look ? { lookedOn: look.lookedOn, verdict: look.verdict } : {}) };
+      }),
+    };
+  },
+});
+
 /** Kinds of draft Claude can take back; the row stays, marked as set aside. A report or case against is replaced by saving a newer one. */
 const WITHDRAWABLE = {
   valuation: (ctx: ToolContext) => valuationDraftsRepository(ctx.db, ctx.userId),
@@ -2794,6 +2833,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   checkRoughValue,
   listCheapCompanies,
   listSpecialSituations,
+  listAsxShareChanges,
   saveSectors,
   withdrawDraft,
 ] as unknown as readonly OrionTool[];

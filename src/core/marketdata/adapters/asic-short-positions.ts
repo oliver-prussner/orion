@@ -37,7 +37,7 @@ export interface ShortPositionReport {
 
 const HEADER = ["product", "product code", "reported short positions", "total product in issue", "% of total product in issue reported as short positions"];
 const WHOLE = /^\d+$/;
-const NUMBER = /^\d*\.?\d+$/;
+const NUMBER = /^(\d+\.?\d*|\.\d+)$/;
 
 function fail(message: string): never {
   throw new ProviderError(ASIC_SHORTS_PROVIDER_ID, "invalid_response", message);
@@ -58,8 +58,10 @@ export function parseAsicShortPositions(raw: Pick<RawResponse, "body">): ShortPo
     const [product, code, short, issue, percent] = row as [string, string, string, string, string];
     if (!/^[A-Z0-9]{2,6}$/.test(code)) fail(`bad product code ${code}`);
     if (!WHOLE.test(short) || !WHOLE.test(issue)) fail(`bad share counts for ${code}`);
+    // A bond or right with nothing in issue has no percentage.
+    if (percent === "-") continue;
     if (!NUMBER.test(percent)) fail(`bad percentage for ${code}: ${percent}`);
-    out.push({ code, product, reportedShort: toDecimal(short), inIssue: toDecimal(issue), percent: toDecimal(percent) });
+    out.push({ code, product, reportedShort: toDecimal(short), inIssue: toDecimal(issue), percent: toDecimal(percent.replace(/\.$/, "")) });
   }
   if (out.length === 0) fail("short position report has no rows");
   return out;
