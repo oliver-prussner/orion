@@ -339,6 +339,19 @@ describe("running automations", () => {
     expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results within 7 days 1, 0 new alerts.");
   });
 
+  it("alerts once to a share count that moved, late as the file is (D-183)", async () => {
+    // Made-up count, ten days old when it arrives, as over Christmas.
+    await sharedEventsRepository(db).record("asic-short-selling", [
+      { externalId: "shares:BBB:112300000", kind: "public_record", category: "capital", occurredOn: plainDate("2026-08-03"), publishedAt: null, title: "Shares on the ASX up 12.3% to 112.3 million since 30 June: new shares were issued", materiality: "material", url: null, details: { record: "share_count", up: true, split: false }, securityIds: [bbb] },
+    ]);
+    const a = await repo().create({ name: "Share counts", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
+    expect(await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-08-13") })).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id);
+    expect(raised).toMatchObject([{ title: "BBB: shares on the ASX up 12.3% to 112.3 million since 30 June: new shares were issued", level: "review_today", materiality: "material" }]);
+    expect(raised[0]!.reason).toContain("smaller part of the company");
+    expect(await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-08-14") })).toMatchObject({ alertsRaised: 0 });
+  });
+
   it("tells a follower about material news at a linked company, once", async () => {
     // Made-up: Alpha (watched) supplies Gamma, which Alice does not follow.
     const ccc = (

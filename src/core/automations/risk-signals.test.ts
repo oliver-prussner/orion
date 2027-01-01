@@ -63,6 +63,13 @@ describe("riskSignals", () => {
     expect(out[0]!.reason).toBe("Reported short positions rose 1.20 points to 6.10% of shares on 2027-02-07. Source: ASIC short position reports.");
   });
 
+  it("tells of a share count that moved, with what to check (D-183)", () => {
+    const moved = (eventId: string, up: boolean, material: boolean, split = false) => ({ eventId, securityId: "s1", title: "Shares on the ASX up 12.3% to 112.3 million since 31 December: new shares were issued", occurredOn: plainDate("2027-02-03"), up, split, material, source: "ASIC short position reports", url: null });
+    const out = riskSignals({ ...base, shareCounts: [moved("e1", true, true), moved("e2", false, false), moved("e3", true, true, true)] });
+    expect(out.map((a) => [a.key, a.materiality, a.reason.slice(0, 40)])).toEqual([["shares:e1", "material", "Each share is now a smaller part of the "], ["shares:e2", "notable", "Each remaining share is now a larger par"], ["shares:e3", "material", "A split or consolidation changes the num"]]);
+    expect(out[0]!.title).toBe("AAA: shares on the ASX up 12.3% to 112.3 million since 31 December: new shares were issued");
+  });
+
   it("flags results dates from today to seven days ahead", () => {
     const r = (catalystId: string, eventDate: string) => ({ catalystId, securityId: "s1", eventDate: plainDate(eventDate), confirmed: true, source: "Company calendar" });
     const out = riskSignals({ ...base, results: [r("c0", "2027-02-09"), r("c1", "2027-02-10"), r("c2", "2027-02-17"), r("c3", "2027-02-18")] });

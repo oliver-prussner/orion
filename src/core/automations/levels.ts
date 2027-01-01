@@ -55,8 +55,8 @@ export function alertLevel(input: AlertLevelInput): AlertLevel {
     case "risk_signals":
       // A good company reached a good price: the "buy candidate" case of PRODUCT_SPEC §20.
       if (input.signal === "new_pick") return "act_now";
-      // A small rise in shorts is for the record; every other signal asks for a look today.
-      return input.signal === "shorts_rising" && input.materiality !== "material" ? "for_record" : "review_today";
+      // A small rise in shorts or a small move in the share count is for the record; every other signal asks for a look today.
+      return (input.signal === "shorts_rising" || input.signal === "share_count") && input.materiality !== "material" ? "for_record" : "review_today";
     case "portfolio_summary":
       return "for_record";
   }

@@ -34,7 +34,7 @@ import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
-import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
+import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHARE_COUNT_LOOKBACK_DAYS, SHORTS_LOOKBACK_DAYS, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
 import { flaggedFilings, isNewToOrion } from "./filing-flags";
 
 /**
@@ -514,6 +514,12 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
         url: e.url,
       })),
     );
+  const countsFrom = addDays(runDate, -SHARE_COUNT_LOOKBACK_DAYS);
+  const shareCounts = recentEvents
+    .filter((e) => e.details.record === "share_count" && compareDates(e.occurredOn, countsFrom) >= 0)
+    .flatMap((e) =>
+      e.securities.filter((s) => scoped(s.id)).map((s) => ({ eventId: e.id, securityId: s.id, title: e.title, occurredOn: e.occurredOn, up: e.details.up === true, split: e.details.split === true, material: e.materiality === "material", source: saidBy(e), url: e.url })),
+    );
   const insiderSales = events
     .filter((e) => e.kind === "insider_trade" && typeof e.details.insider === "object" && e.details.insider !== null)
     .flatMap((e) => {
@@ -541,9 +547,9 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const linked = await linkedEvents(deps, runDate, scoped);
   const newPicks = (await newPicksOrNone(deps, runDate)).filter((p) => scoped(p.securityId));
   const warnings = (await warningsOrNone(deps, addDays(runDate, -SHORTS_LOOKBACK_DAYS))).filter((w) => scoped(w.securityId));
-  const allIds = [...new Set([...warnings.map((w) => w.securityId), ...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const allIds = [...new Set([...warnings.map((w) => w.securityId), ...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...shareCounts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, directorSales, results, filings, linked, warnings, newPicks });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, shareCounts, insiderSales, directorSales, results, filings, linked, warnings, newPicks });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {

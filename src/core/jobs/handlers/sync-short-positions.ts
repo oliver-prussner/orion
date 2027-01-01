@@ -84,7 +84,7 @@ export function shareMoveEvents(
       title: `Shares on the ASX ${up ? "up" : "down"} ${m.change.abs().times(100).toFixed(1)}% to ${millionShares(m.shares)} since ${shortDay(m.beforeOn)}: ${what}`,
       materiality: m.large ? "material" : "notable",
       url: report.url,
-      details: { record: "share_count", code: m.ticker, shares: m.shares.toString(), sharesBefore: m.before.toString(), beforeOn: m.beforeOn, split: m.split, credit: ASIC_SHORTS_CREDIT },
+      details: { record: "share_count", code: m.ticker, shares: m.shares.toString(), sharesBefore: m.before.toString(), beforeOn: m.beforeOn, up, split: m.split, credit: ASIC_SHORTS_CREDIT },
       securityIds: [byTicker.get(m.ticker)!],
     };
   });
