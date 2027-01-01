@@ -73,7 +73,7 @@ async function readSheet(security: string, cik: string, { sec, paced, optional }
   const annualFacts = annual === report ? facts : annual ? await optional(() => fetchSecInstance(sec, annual.url)) : null;
 
   const newest = capitalFigures(facts, balanceDay);
-  const older = annual && annual !== report && annualFacts ? capitalFigures(annualFacts, annual.reportDate!) : null;
+  const older = annual && annual !== report && annualFacts ? capitalFigures(annualFacts, annual.reportDate!, newest.repaid) : null;
   // What a quarterly report may leave out: staff shares, warrants and loan terms in full. A blank for cash or loans stays one.
   const filled = older ? (["warrants", "options", "unvestedShares", "conversionTerms", "loanTerms", "leases"] as const).filter((g) => newest.groups[g].length === 0 && older.groups[g].length > 0) : [];
   const groups = { ...newest.groups, ...Object.fromEntries(filled.map((g) => [g, older!.groups[g]])) };

@@ -59,6 +59,14 @@ const MONEY = /^[A-Z]{3}$/;
 const isUnit = (f: SecInstanceFact, ...units: (string | RegExp)[]) => f.unit !== null && units.some((u) => (typeof u === "string" ? u === f.unit : u.test(f.unit!)));
 
 const LOAN = /^(LongTermDebt|LongTermDebtCurrent|LongTermDebtNoncurrent|LongTermDebtAndCapitalLeaseObligations\w*|DebtCurrent|DebtNoncurrent|DebtLongtermAndShorttermCombinedAmount|DebtInstrumentCarryingAmount|ShortTermBorrowings|OtherShortTermBorrowings|CommercialPaper|(Convertible|Senior|Secured|Unsecured|Subordinated|JuniorSubordinated|Other)?(LongTerm)?(Notes|Loans|Debt)(Payable)?(Current|Noncurrent)?|ConvertibleLongTermNotesPayable|NotesAndLoansPayable\w*|(LongTerm)?LinesOfCredit(Current|Noncurrent)?|LongTermLineOfCredit|LineOfCredit|(Notes|Loans)Payable(RelatedParties|ToBank)\w*)$/;
+/** Loans under a company's own tag, as "SeniorNotesNet" or "LongTermDebtGrossCurrentMaturities". */
+const OWN_LOAN = /(Secured|Senior|Unsecured|Subordinated|Convertible|LongTerm|ShortTerm|Term|Bank|Revolving)\w*(Debt|Notes?|Loans?|Borrowings?)|^(Debt|Borrowings|NotesPayable|LoansPayable)/;
+const NOT_OWN_LOAN = /(issuance|cost|discount|premium|interest|rate|percent|price|ratio|fairvalue|face|receivable|proceeds|repay|payments?|covenant|capacity|minimum|maximum|threshold|extinguish|redemption|redeem|repurchase|investment|securities|maturit(y|ies)(due|in)|held|allowance|lease|customer|consumer|originat|portfolio|asset|guarante|commitment|convertedto)/i;
+/** What is still owing on a loan at one moment. */
+const isLoanAmount = (f: SecInstanceFact) => f.from === null && isUnit(f, MONEY) && (LOAN.test(f.concept) || (f.own && OWN_LOAN.test(f.concept) && !NOT_OWN_LOAN.test(f.concept)));
+/** Money set aside for lawsuits, or still owed for a company bought. */
+const OWED = /^(LossContingencyAccrual(AtCarryingValue|CarryingValueCurrent|CarryingValueNoncurrent)?|EstimatedLitigationLiability(Current|Noncurrent)?|LitigationReserve(Current|Noncurrent)?|BusinessCombinationContingentConsiderationLiability(Current|Noncurrent)?)$/;
+
 /** The same under international accounting rules, which most foreign companies follow. */
 const IFRS: readonly (readonly [RegExp, CapitalGroup])[] = [
   [/^(CashAndCashEquivalents|OtherCurrentFinancialAssets)$/, "cash"],
@@ -69,7 +77,7 @@ const IFRS: readonly (readonly [RegExp, CapitalGroup])[] = [
 /** Customers' bills sold to a bank: money already counted in operating cash flow that has to be earned again. */
 const SOLD_RECEIVABLES = /^TransferOfFinancialAssetsAccountedForAsSalesAmountDerecognized$|(receivables?|invoices?)\w*(sold|factored|derecogni[sz]ed)|(sold|factored|derecogni[sz]ed)\w*(receivables?|invoices?)|(factoring|receivables?(purchase|securiti[sz]ation|sales?))\w*(facility|program|agreement|maximum|capacity|outstanding)/i;
 const NOT_SOLD_AMOUNT = /(expense|income|gain|loss|cost|fee|discount|proceeds|charge)/i;
-const FUNDING_CLAIM = /royalt|futurerevenue|revenueinterest|sellersfinanc|contingentconsideration/i;
+const FUNDING_CLAIM = /royalt|futurerevenue|revenueinterest|sellersfinanc|contingentconsideration|deferred(purchase|acquisition)?consideration|holdback/i;
 
 /** Which group a figure belongs to; null for one that says nothing about shares or debts. */
 export function capitalGroup(f: SecInstanceFact): CapitalGroup | null {
@@ -78,7 +86,7 @@ export function capitalGroup(f: SecInstanceFact): CapitalGroup | null {
   if (/warranty/i.test(c)) return null;
   if (f.from === null || /Price|Ratio|Rate|Percentage/.test(c)) {
     if (/conversion(price|ratio|rate)/i.test(c) && isUnit(f, PRICE, "pure", SHARES)) return "conversionTerms";
-    if (/^(DebtInstrumentFaceAmount|DebtInstrumentInterestRate(Stated|Effective)Percentage|DebtInstrumentBasisSpreadOnVariableRate1|LineOfCreditFacility(MaximumBorrowingCapacity|RemainingBorrowingCapacity|CurrentBorrowingCapacity))$/.test(c)) return "loanTerms";
+    if (/^(DebtInstrumentFaceAmount|DebtInstrumentInterestRate(Stated|Effective)Percentage|DebtInstrumentBasisSpreadOnVariableRate1|LineOfCreditFacilityInterestRateAtPeriodEnd|DebtWeightedAverageInterestRate|LongTermDebtWeightedAverageInterestRateAtPointInTime|LineOfCreditFacility(MaximumBorrowingCapacity|RemainingBorrowingCapacity|CurrentBorrowingCapacity))$/.test(c)) return "loanTerms";
   }
   if (/warrant/i.test(c) && isUnit(f, SHARES, PRICE) && (f.from === null || isUnit(f, PRICE))) return "warrants";
   // Bills sold in a quarter are given for the quarter, bills still out at its end for the day.
@@ -92,15 +100,20 @@ export function capitalGroup(f: SecInstanceFact): CapitalGroup | null {
   if (/^(CashAndCashEquivalentsAtCarryingValue|CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents|Restricted(Cash|CashAndCashEquivalents)\w*|(Other)?ShortTermInvestments|MarketableSecurities(Current|Noncurrent)?|(DebtSecurities)?AvailableForSaleSecurities(DebtSecurities)?(Current|Noncurrent)|LongTermInvestments|CashCashEquivalentsAndShortTermInvestments|HeldToMaturitySecurities(Current|Noncurrent))$/.test(c)) return "cash";
   const ifrs = IFRS.find(([tag]) => tag.test(c));
   if (ifrs) return ifrs[1];
-  if (LOAN.test(c)) return "loans";
+  if (isLoanAmount(f)) return "loans";
   if (/^(Operating|Finance)LeaseLiability(Current|Noncurrent)?$/.test(c)) return "leases";
   if (/^(MinorityInterest|RedeemableNoncontrollingInterestEquityCarryingAmount|TemporaryEquityCarryingAmount\w*|PreferredStockValue\w*|TemporaryEquityLiquidationPreference|PreferredStockLiquidationPreferenceValue)$/.test(c)) return "otherClaims";
+  if (OWED.test(c)) return "otherClaims";
   return f.own && FUNDING_CLAIM.test(c) && !/(expense|income|gain|loss|proceeds|revenueinterestrate)/i.test(c) ? "otherClaims" : null;
 }
 
 const nameOf = (members: readonly string[]) => (members.length === 0 ? null : members.map(tagWords).join(", "));
 
-const asLine = (f: SecInstanceFact): CapitalLine => ({ what: labelOf(f.concept), of: nameOf(f.members), value: f.value, unit: f.unit, on: f.to, ...(f.from ? { from: f.from } : {}) });
+/** A share price few companies have; most often the company gave its data file thousands where it meant dollars. */
+const ODD_CONVERSION_PRICE = 5_000;
+const isOddPrice = (f: SecInstanceFact) => /conversionprice/i.test(f.concept) && isUnit(f, PRICE) && f.value.greaterThan(ODD_CONVERSION_PRICE);
+
+const asLine = (f: SecInstanceFact): CapitalLine => ({ what: `${labelOf(f.concept)}${isOddPrice(f) ? " (as the company tagged it, probably 1,000 times too high: check the report's text)" : ""}`, of: nameOf(f.members), value: f.value, unit: f.unit, on: f.to, ...(f.from ? { from: f.from } : {}) });
 
 /** The same figure in millions, as the notes give what the balance sheet has in thousands. */
 const isRounded = (a: Decimal, b: Decimal) => a.minus(b).abs().lessThanOrEqualTo(b.abs().times("0.005"));
@@ -131,16 +144,20 @@ const NOISE = /^(FairValue|EstimateOfFairValue|CarryingReportedAmount|Measuremen
 
 /** What a loan was when made. A bank line with nothing drawn on it can still be drawn, so its terms are not among these. */
 const FIRST_TERMS = /^(DebtInstrumentFaceAmount|DebtInstrumentInterestRate(Stated|Effective)Percentage)$/;
-const loanOf = (f: SecInstanceFact) => f.members.toSorted().join();
 
-/** Loans the report gives with nothing left owing: its tables go on naming a repaid note for the year before's sake. */
+/** The names of loans the report gives with nothing left owing: its tables go on naming a repaid note for the year before's sake. */
 function repaidLoans(facts: readonly SecInstanceFact[], balanceDay: PlainDate): ReadonlySet<string> {
-  const amounts = facts.filter((f) => f.to === balanceDay && f.from === null && f.members.length > 0 && isUnit(f, MONEY) && LOAN.test(f.concept));
-  const owing = new Set(amounts.filter((f) => !f.value.isZero()).map(loanOf));
-  return new Set(amounts.map(loanOf).filter((l) => !owing.has(l)));
+  const key = (f: SecInstanceFact) => f.members.toSorted().join();
+  const amounts = facts.filter((f) => f.to === balanceDay && f.members.length > 0 && isLoanAmount(f));
+  const owing = amounts.filter((f) => !f.value.isZero());
+  const stillOwing = new Set(owing.map(key));
+  const live = new Set(owing.flatMap((f) => f.members));
+  return new Set(amounts.filter((f) => !stillOwing.has(key(f))).flatMap((f) => f.members.filter((m) => !live.has(m))));
 }
 
 export interface CapitalFigures {
+  /** Names of loans with nothing left owing, whose terms an older report still gives. */
+  readonly repaid: ReadonlySet<string>;
   readonly groups: Readonly<Record<CapitalGroup, readonly CapitalLine[]>>;
   /** What the report says happened after its balance day. */
   readonly afterBalanceDay: readonly CapitalLine[];
@@ -149,13 +166,12 @@ export interface CapitalFigures {
 const MOST_LINES = 14;
 
 /** The lines of one report at its balance day. Zero figures say a thing is gone and are left out. */
-export function capitalFigures(facts: readonly SecInstanceFact[], balanceDay: PlainDate): CapitalFigures {
+export function capitalFigures(facts: readonly SecInstanceFact[], balanceDay: PlainDate, repaid: ReadonlySet<string> = repaidLoans(facts, balanceDay)): CapitalFigures {
   const groups = Object.fromEntries(CAPITAL_GROUPS.map((g) => [g, [] as SecInstanceFact[]])) as Record<CapitalGroup, SecInstanceFact[]>;
-  const repaid = repaidLoans(facts, balanceDay);
   for (const f of facts) {
     if (f.to !== balanceDay || f.value.isZero() || isLater(f) || f.members.some((m) => NOISE.test(m))) continue;
-    if (FIRST_TERMS.test(f.concept) && repaid.has(loanOf(f))) continue;
     const group = capitalGroup(f);
+    if ((FIRST_TERMS.test(f.concept) || group === "conversionTerms") && f.members.some((m) => repaid.has(m))) continue;
     if (group) groups[group].push(f);
   }
   const shown = (list: readonly SecInstanceFact[]) =>
@@ -163,6 +179,7 @@ export function capitalFigures(facts: readonly SecInstanceFact[], balanceDay: Pl
       .sort((a, b) => Number(a.of !== null) - Number(b.of !== null))
       .slice(0, MOST_LINES);
   return {
+    repaid,
     groups: Object.fromEntries(CAPITAL_GROUPS.map((g) => [g, shown(groups[g])])) as unknown as CapitalFigures["groups"],
     afterBalanceDay: distinct(facts.filter((f) => isLater(f) && isUnit(f, SHARES, PRICE, MONEY, "pure") && !f.value.isZero()).map(asLine)).slice(0, MOST_LINES),
   };
