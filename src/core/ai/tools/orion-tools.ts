@@ -73,6 +73,7 @@ import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/c
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { loadGuidance } from "@/core/research/guidance-load";
 import { loadRecentFilings, NEWS_OPENED } from "@/core/research/recent-filings";
+import { factSheetView, loadFactSheets } from "@/core/research/fact-sheet";
 import { capitalSheetBrief, capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { ISHARES_CREDIT, readFundLists } from "@/core/marketdata/adapters/ishares-holdings";
 import { newestCloses, type KnownClose } from "@/core/marketdata/newest-closes";
@@ -2298,6 +2299,19 @@ const checkShareCountAndDebt = defineTool({
   },
 });
 
+const getUsFactSheets = defineTool({
+  name: "get_us_fact_sheets",
+  title: "First screen of many US companies",
+  description:
+    "Use this for the first screen of a list of US companies, in place of a data site: up to 25 at once, a short sheet each, read from SEC at the moment of asking and not stored. shares is the newest count from a report's cover with its day, all share classes added up (byClass names them: they can be worth different amounts or stand for partners' units), the count a year before (yearBefore, not corrected for a share split), and averageAboveCover, which usually means warrants already paid for. balance is the newest balance sheet: cash, debt without leases, finance and operating leases, and what belongs to outside owners and preferred holders. lastTwelveMonths is the last full year plus this year so far less the same months a year before; years are the last five full years, newest first, as restated since. Money and shares are in millions, money in US dollars. filed is the day the report came out: cite it. null means SEC has no such figure, not zero; profitBeforeTax stands in where a company gives no operating profit. Warnings: figuresBehind, SEC's figures are one report older than the newest; debtPartlyFound, only the part due soon or later is known; debtMayBeMissing, it pays more interest than the debt found explains; debtHoldsFinanceLeases; restated, last year's figures were changed since, as after selling a business, so the twelve months mix two bases; old, no report for over four months. filedSince names later filings that may change shares or debts, unread. A screen only: before valuing one, read check_share_count_and_debt (warrants, loan terms, what those filings say) and get_company_guidance. Prices are not here: get_us_closes. Foreign companies that report in another currency or under international rules give a problem instead; the other tool reads them.",
+  input: z.object({ securities: z.array(Listing).min(1).max(25) }),
+  readOnly: true,
+  async run(ctx, { securities }) {
+    const sheets = await loadFactSheets(await universeRepository(ctx.db).companies(), [...new Set(securities)], today(ctx), { secUserAgent: process.env.SEC_USER_AGENT });
+    return { units: "millions; money in US$", companies: sheets.map((s) => ("problem" in s ? s : factSheetView(s))) };
+  },
+});
+
 const getCompanyGuidance = defineTool({
   name: "get_company_guidance",
   title: "What a US company says it will earn",
@@ -2732,6 +2746,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listLookAgainPrices,
   listComingDates,
   checkShareCountAndDebt,
+  getUsFactSheets,
   getCompanyGuidance,
   listRecentFilings,
   getAsxCloses,

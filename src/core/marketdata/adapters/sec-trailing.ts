@@ -1,0 +1,162 @@
+import { z } from "zod";
+import { addDays, daysBetween, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { ProviderError } from "../errors";
+import { fetchProviderText } from "../http";
+import type { StatementLineItem } from "../types";
+import { paddedCik, parseSecCompanyFacts, SEC_PROVIDER_ID, type SecEdgarProviderOptions } from "./sec-edgar";
+
+/**
+ * A US company's last twelve months and newest balance sheet from SEC's company
+ * facts (D-178). The twelve months are put together tag by tag (last full year,
+ * plus this year so far, less the same months a year before) and then read by
+ * the same rules as a full year (`parseSecCompanyFacts`), so one line means the
+ * same in both. Nothing is stored.
+ */
+
+const fact = z.object({ start: z.string().optional(), end: z.string(), val: z.number(), accn: z.string(), form: z.string(), filed: z.string() });
+type Fact = z.infer<typeof fact>;
+type Flow = Fact & { start: string };
+const tags = z.record(z.string(), z.object({ units: z.record(z.string(), z.array(fact)) }));
+const shape = z.object({ cik: z.union([z.number(), z.string()]), entityName: z.string(), facts: z.object({ "us-gaap": tags.optional(), dei: tags.optional() }) });
+
+const REPORT = /^(10-Q|10-K|10-KT|20-F|40-F)$/;
+const ANNUAL = /^(10-K|10-KT|20-F|40-F)$/;
+/** Periods that follow each other can be a few days apart in a year of whole weeks. */
+const WEEK = 8;
+
+export interface SecDatedShares {
+  readonly on: PlainDate;
+  readonly shares: Decimal;
+  /** The report it was on the cover of. */
+  readonly accession: string;
+}
+
+export interface SecYear {
+  readonly end: PlainDate;
+  readonly filedOn: PlainDate | null;
+  readonly lines: ReadonlyMap<string, StatementLineItem>;
+}
+
+export interface SecTrailing {
+  readonly balanceDay: PlainDate;
+  readonly report: { readonly accession: string; readonly form: string; readonly filedOn: PlainDate };
+  /** The first day of the twelve months; null when there is no full year to start from. */
+  readonly from: PlainDate | null;
+  /** Lines over the twelve months, and balances at their end, by Orion line code. */
+  readonly lines: ReadonlyMap<string, StatementLineItem>;
+  /** Long-term debt is given with finance leases in it. */
+  readonly debtHoldsLeases: boolean;
+  readonly operatingLeases: Decimal | null;
+  readonly sharePay: Decimal | null;
+  /** The newest count on a cover that is for the whole company; companies with several share classes mostly have none. */
+  readonly cover: SecDatedShares | null;
+  /** The count about a year before `cover`, not corrected for share splits. */
+  readonly coverYearBefore: SecDatedShares | null;
+  /** Shares behind earnings a share in the newest quarter. */
+  readonly averageBasic: Decimal | null;
+  /** Full years, newest first. */
+  readonly years: readonly SecYear[];
+  /** Last year's months have since been restated, as after selling a business, so the twelve months mix two bases. */
+  readonly restated: boolean;
+}
+
+const newestFiled = <T extends Fact>(a: T, b: T): T => (b.filed > a.filed ? b : a);
+const days = (f: Flow) => daysBetween(plainDate(f.start), plainDate(f.end));
+const isYear = (f: Flow) => days(f) >= 350 && days(f) <= 380;
+const near = (a: string, b: string) => Math.abs(daysBetween(plainDate(a), plainDate(b))) <= WEEK;
+const number = (f: Fact) => toDecimal(String(f.val));
+
+/** Null when the company does not report in US dollars under US rules. */
+export function parseSecTrailing(body: string): SecTrailing | null {
+  let parsed: z.infer<typeof shape>;
+  try {
+    parsed = shape.parse(JSON.parse(body));
+  } catch (error) {
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company facts did not match the expected shape", { cause: error });
+  }
+  const gaap = parsed.facts["us-gaap"] ?? {};
+  const usd = (tag: string) => (gaap[tag]?.units.USD ?? []).filter((f) => REPORT.test(f.form));
+  const assets = usd("Assets");
+  const balanceDay = assets.reduce<string | null>((a, f) => (a === null || f.end > a ? f.end : a), null);
+  if (!balanceDay) return null;
+  const report = assets.filter((f) => f.end === balanceDay).reduce((a, b) => (b.filed < a.filed ? b : a));
+
+  const flows = (tag: string) => usd(tag).filter((f): f is Flow => f.start !== undefined);
+  const yearEnd = Object.keys(gaap)
+    .flatMap((tag) => flows(tag).filter((f) => ANNUAL.test(f.form) && f.end <= balanceDay && isYear(f)))
+    .reduce<string | null>((a, f) => (a === null || f.end > a ? f.end : a), null);
+
+  let from: string | null = null;
+  const restatedTags: string[] = [];
+  /** The tag over the twelve months; undefined when a piece is missing. */
+  const overTheYear = (tag: string): { start: string; value: Decimal } | undefined => {
+    const own = flows(tag);
+    const full = own.filter((f) => f.end === yearEnd && isYear(f) && ANNUAL.test(f.form));
+    if (full.length === 0) return undefined;
+    const last = full.reduce(newestFiled);
+    if (yearEnd === balanceDay) return { start: last.start, value: number(last) };
+    const soFar = own.filter((f) => f.end === balanceDay && near(f.start, last.end));
+    const before = own.filter((f) => near(f.start, last.start) && near(f.end, addDays(plainDate(balanceDay), -365)));
+    if (soFar.length === 0 || before.length === 0) return undefined;
+    // The year's report was written on the same basis as the quarterly report a year ago, not as its later restatement.
+    const first = before.reduce((a, b) => (b.filed < a.filed ? b : a));
+    if (!number(first).minus(number(before.reduce(newestFiled))).abs().lessThanOrEqualTo(number(first).abs().times("0.01"))) restatedTags.push(tag);
+    return { start: addDays(plainDate(first.end), 1), value: number(last).plus(number(soFar.reduce(newestFiled))).minus(number(first)) };
+  };
+
+  const asYear: Record<string, { units: { USD: unknown[] } }> = {};
+  for (const tag of Object.keys(gaap)) {
+    const at = usd(tag).filter((f) => f.start === undefined && f.end === balanceDay);
+    const over = yearEnd ? overTheYear(tag) : undefined;
+    const common = { end: balanceDay, accn: report.accn, fy: Number(balanceDay.slice(0, 4)), fp: "FY", form: "10-K", filed: report.filed };
+    const facts = [...(at.length > 0 ? [{ ...common, val: at.reduce(newestFiled).val }] : []), ...(over ? [{ ...common, start: over.start, val: over.value.toNumber() }] : [])];
+    if (facts.length > 0) asYear[tag] = { units: { USD: facts } };
+    if (over) from ??= over.start;
+  }
+  const lines = new Map(parseSecCompanyFacts({ body: JSON.stringify({ cik: parsed.cik, entityName: parsed.entityName, facts: { "us-gaap": asYear } }) }).flatMap((s) => s.lineItems.map((i) => [i.code ?? i.label, i] as const)));
+
+  const years = new Map<string, Map<string, StatementLineItem>>();
+  for (const s of parseSecCompanyFacts({ body })) {
+    const year = years.get(s.periodEnd) ?? new Map<string, StatementLineItem>();
+    years.set(s.periodEnd, year);
+    for (const i of s.lineItems) if (i.code) year.set(i.code, i);
+  }
+  const filedOn = (end: string) => {
+    const of = ["OperatingIncomeLoss", "NetIncomeLoss", "ProfitLoss"].map((tag) => flows(tag).filter((f) => f.end === end && isYear(f) && ANNUAL.test(f.form))).find((list) => list.length > 0);
+    return of ? plainDate(of.reduce(newestFiled).filed) : null;
+  };
+
+  const balance = (tag: string) => {
+    const at = usd(tag).filter((f) => f.start === undefined && f.end === balanceDay);
+    return at.length > 0 ? number(at.reduce(newestFiled)) : undefined;
+  };
+  const leaseParts = [balance("OperatingLeaseLiabilityCurrent"), balance("OperatingLeaseLiabilityNoncurrent")];
+  const sharePay = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"].map((tag) => asYear[tag] && overTheYear(tag)?.value).find((v) => v !== undefined);
+  const covers = (parsed.facts.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? []).filter((f) => REPORT.test(f.form) && f.val > 0);
+  const asShares = (f: Fact): SecDatedShares => ({ on: plainDate(f.end), shares: number(f), accession: f.accn });
+  const cover = covers.reduce<Fact | null>((a, f) => (a === null || f.end > a.end || (f.end === a.end && f.filed > a.filed) ? f : a), null);
+  const yearBefore = cover && covers.filter((f) => Math.abs(daysBetween(plainDate(f.end), plainDate(cover.end)) - 365) <= 30).reduce<Fact | null>((a, f) => (a === null || f.end > a.end ? f : a), null);
+  const averages = ["WeightedAverageNumberOfSharesOutstandingBasic", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"].flatMap((tag) => (gaap[tag]?.units.shares ?? []).filter((f): f is Flow => REPORT.test(f.form) && f.start !== undefined && f.end === balanceDay));
+
+  return {
+    balanceDay: plainDate(balanceDay),
+    report: { accession: report.accn, form: report.form, filedOn: plainDate(report.filed) },
+    from: from ? plainDate(from) : null,
+    lines,
+    debtHoldsLeases: balance("LongTermDebtNoncurrent") === undefined && balance("LongTermDebtAndCapitalLeaseObligations") !== undefined,
+    operatingLeases: leaseParts[1] !== undefined ? leaseParts[1].plus(leaseParts[0] ?? 0) : (balance("OperatingLeaseLiability") ?? null),
+    sharePay: sharePay ?? null,
+    cover: cover && asShares(cover),
+    coverYearBefore: yearBefore && asShares(yearBefore),
+    averageBasic: averages.length > 0 ? number(averages.reduce((a, b) => (days(b) < days(a) ? b : a))) : null,
+    years: [...years].sort(([a], [b]) => b.localeCompare(a)).map(([end, y]) => ({ end: plainDate(end), filedOn: filedOn(end), lines: y })),
+    restated: restatedTags.some((tag) => tag === "OperatingIncomeLoss" || /^(Revenue|SalesRevenue)/.test(tag)),
+  };
+}
+
+/** The files run to megabytes and stay at SEC, so they are not kept. */
+export async function fetchSecTrailing(options: Pick<SecEdgarProviderOptions, "userAgent" | "fetchImpl">, cik: string): Promise<SecTrailing | null> {
+  const path = `data.sec.gov/api/xbrl/companyfacts/CIK${paddedCik(cik)}.json`;
+  const { body } = await fetchProviderText(SEC_PROVIDER_ID, `https://${path}`, `GET ${path}`, { fetchImpl: options.fetchImpl, timeoutMs: 60_000, headers: { "User-Agent": options.userAgent, Accept: "application/json" } });
+  return parseSecTrailing(body);
+}

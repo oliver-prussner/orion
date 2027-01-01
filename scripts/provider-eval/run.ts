@@ -30,6 +30,7 @@
  *   report-dates  When well-known US companies are expected to report next, from SEC's filing lists, and how long the reading takes (SEC_USER_AGENT)
  *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
  *   capital-check What list_share_count_and_debt answers for well-known US companies (SEC_USER_AGENT)
+ *   fact-sheets   What get_us_fact_sheets answers for well-known US companies, and how long 25 take (SEC_USER_AGENT)
  *   recent-filings  What list_recent_filings and the share count tool answer for well-known US and foreign companies (SEC_USER_AGENT)
  *   guidance     What get_company_guidance answers for well-known US companies (SEC_USER_AGENT)
  *   xbrl-filings Whether filings.xbrl.org lets programs read its list of UK and EU annual reports, and what one holds
@@ -56,7 +57,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "guidance", "recent-filings", "xbrl-filings"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "fact-sheets", "guidance", "recent-filings", "xbrl-filings"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -352,6 +353,23 @@ async function main(): Promise<void> {
         log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
         results.push(!("problem" in sheet!));
       }
+      break;
+    }
+    case "fact-sheets": {
+      // Exactly what the connector tool would answer (D-178), one long line a company.
+      const { loadFactSheets, factSheetView } = await import("../../src/core/research/fact-sheet.ts");
+      const { plainDate } = await import("../../src/core/finance/index.ts");
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
+      const tickers = ["KO", "GOOGL", "MSFT", "F", "GM", "CVNA", "SNAP", "PLUG", "MARA", "LCID", "NKE", "DIS", "T", "JPM", "BRK-B", "UPS", "COST", "NFLX", "INTC", "BA", "SHOP", "SAP", "GE", "WBD", "HLT"];
+      const companies = tickers.map((ticker) => ({ cik: String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str), ticker, exchange: "NYSE" }));
+      const started = Date.now();
+      const sheets = await loadFactSheets(companies, companies.map((c) => `NYSE:${c.ticker.replace("-", ".")}`), plainDate(isoDate(today)), { secUserAgent: userAgent });
+      for (const sheet of sheets) {
+        log({ provider: "sec-edgar", ...("problem" in sheet ? sheet : factSheetView(sheet)) });
+        results.push(!("problem" in sheet) || /US dollars/.test(sheet.problem));
+      }
+      log({ provider: "sec-edgar", companies: tickers.length, ms: Date.now() - started });
       break;
     }
     case "guidance": {
