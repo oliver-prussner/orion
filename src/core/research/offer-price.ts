@@ -26,7 +26,8 @@ export interface Offer {
   readonly direct: boolean;
 }
 
-const PER_UNIT = /\bper (common |pre-funded |class a )?unit\b|\beach unit (consist|includ)/i;
+/** Not the units partners hold in the business under an "Up-C" company, which every such prospectus prices too. */
+const PER_UNIT = /\beach unit (consist|includ)|\boffering price\b.{0,60}\bper unit\b|\bprice per unit\b/i;
 const TRADED = /\blast (reported |quoted )?(sales? |closing |trading )?price\b.{0,80}\b(our|the|common|ordinary|class|ads)|\b(closing|last) (sales? )?price of our\b/i;
 const DIRECT = /\bdirect listing\b|\bnot an (underwritten )?(initial public )?offering\b/i;
 

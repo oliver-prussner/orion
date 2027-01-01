@@ -23,6 +23,7 @@ describe("offerPrice", () => {
     const marks = (line: string) => Object.entries(offerOf([line])).flatMap(([k, v]) => (v === true ? [k] : []));
     expect(marks("We are offering 2,000,000 units at $2.60. Each unit consists of one ordinary share and one warrant.")).toEqual(["perUnit"]);
     expect(marks("On June 3, 2026, the last reported sales price of our ordinary shares on Nasdaq was $4.10.")).toEqual(["tradedBefore"]);
+    expect(marks("We will buy partnership interests from its owners at $60.00 per common unit.")).toEqual([]);
     expect(marks("This is a direct listing of shares held by the registered shareholders.")).toEqual(["direct"]);
     expect(marks("Prior to this offering, there has been no public market for our common stock.")).toEqual([]);
   });
