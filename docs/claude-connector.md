@@ -47,6 +47,9 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_company_news` | Records announcements by those companies that Claude found on the web, with the page it read. Shown as found by Claude; ollie can delete it; changes no figure or score (D-164) | Adds a record |
 | `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (any NASDAQ or NYSE company, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `save_first_looks` | Records companies Claude valued roughly: price, bear, base and bull value, verdict (full case, on hold, set aside) and why. Shown on Discover under Looked at. Rows are only added (D-155) | Adds a record |
+| `get_research_pipeline` | Where the research pipeline stands: what waits at each stage, the market to look in next, budgets and warnings; names only for a bear case writer; counts, cost and sources for the weekly review (D-182) | No |
+| `save_leads` | Records how far companies got in the pipeline and why. Refuses one already dealt with unless something newer happened (D-182) | Adds a record |
+| `save_research_run` | Records a finished research session and its lesson, and fills in what earlier ones used (D-182) | Adds a record |
 | `withdraw_first_look` | Takes back one first look saved with a mistake in it, such as a placeholder price; the row, the reason and an audit entry are kept (D-174) | Adds a record |
 | `list_look_again_prices` | Companies on hold by how near the newest price Orion knows is to their look-again price, nearest first (D-170) | No |
 | `check_share_count_and_debt` | A US company's real share count, debts and cash flow from its newest reports, and what it filed since that changes them; up to 5 companies, or 20 in brief, read from SEC when asked (D-171) | No |

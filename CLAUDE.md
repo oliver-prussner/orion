@@ -20,6 +20,7 @@ Orion is an integrated investment intelligence platform: equity research, valuat
 | `docs/PRODUCT_SPEC.md` | Before any feature work. What each module must do. |
 | `docs/ARCHITECTURE.md` | Before touching structure, data model, integrations, AI or security. |
 | `docs/DECISIONS.md` | Before changing a technology, pattern or rule. Never silently reverse a decision. |
+| `docs/research/README.md` | Before researching, screening or valuing any company. The pipeline, budgets, lessons and allowed sources. |
 | `docs/ROADMAP.md` | Before choosing what to build next. Do not build features from a later stage early. |
 
 At the end of a substantial session, add a dated line to `docs/CHANGELOG.md`, update `docs/PROGRESS.md` only where the status changed, and update any document your work made out of date. If you change a decision, add a new entry to `docs/DECISIONS.md` that supersedes the old one.
@@ -88,4 +89,5 @@ At the end of a substantial session, add a dated line to `docs/CHANGELOG.md`, up
 - Recommend one approach when there are options, and say why. Challenge ollie's assumptions when the evidence points elsewhere.
 - Never fabricate financial data, sources, estimates or guidance. If something cannot be verified, say so.
 - Ask before: adding a paid service, changing a recorded decision, deleting data, or anything that touches production.
+- Company research runs only through the pipeline (D-182): start with `get_research_pipeline`, end with `save_research_run`, and do not start a separate research or claim-checking thread.
 - End substantial sessions by adding to `docs/CHANGELOG.md` and, where the status changed, `docs/PROGRESS.md`.

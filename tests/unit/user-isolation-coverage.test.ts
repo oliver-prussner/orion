@@ -55,6 +55,7 @@ const ISOLATION_TESTS: Record<string, readonly [string, string]> = {
   linkDraftsRepository: ["link-drafts.test.ts", "never reads or decides another user's drafts"],
   newsChecksRepository: ["news-checks.test.ts", "never reads or decides another user's checks"],
   firstLooksRepository: ["first-looks.test.ts", "never reads another user's looks"],
+  researchPipelineRepository: ["research-pipeline.test.ts", "keeps each user's pipeline to themselves"],
   setAsideDraftsRepository: ["set-aside-drafts.test.ts", "never reads or brings back another user's drafts"],
   thesisDraftsRepository: ["thesis-drafts.test.ts", "never reads or decides another user's drafts"],
   scoreDraftsRepository: ["score-drafts.test.ts", "never reads or decides another user's drafts"],

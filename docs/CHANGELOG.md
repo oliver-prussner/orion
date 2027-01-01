@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2027-01-02
+- 2027-01-02 One research pipeline in place of four research conversations (D-182, migration 0082): a register of every company's stage and reason, repeats refused, a reading order, budgets with warnings, a 60/40 split between Australian and US companies and a record of each session with its cost and lesson (`get_research_pipeline`, `save_leads`, `save_research_run`, `src/core/research/pipeline.ts`). Discover has a new Pipeline part. The method, budgets, lessons, sources and changes are in `docs/research/`.
+
 ## 2027-01-01
 - 2027-01-01 Claude can ask for the ASX companies that bought back shares over the year, or issued them (`list_asx_share_changes`, D-181, `asx-share-counts.ts`).
 - 2027-01-01 A day of ASIC's short selling file is no longer lost to one bond with "-" or "100." as its percentage; about a quarter of the days checked in 2026 were (`asic-short-positions.ts`).
