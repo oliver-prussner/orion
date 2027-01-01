@@ -81,12 +81,14 @@ export function debtOf(lines: SecYear["lines"]): DebtFigure | null {
 }
 
 /** Why the debt figure may not be all there is; null when nothing points to that. */
-function debtDoubt(facts: SecTrailing): "notFound" | "partly" | "interest" | null {
+function debtDoubt(facts: SecTrailing): "notFound" | "partly" | "interest" | "international" | null {
   const debt = debtOf(facts.lines);
   if (!debt) return "notFound";
   const interest = facts.from ? facts.lines.get("interest_expense")?.value.abs() : undefined;
   if (interest?.greaterThan(debt.debt.times(MOST_INTEREST))) return "interest";
-  return debt.partly ? "partly" : null;
+  if (debt.partly) return "partly";
+  // Bonds often stand beside the bank loans there, under a tag of their own.
+  return facts.international ? "international" : null;
 }
 
 const millions = (v: Decimal | null | undefined, places = 1) => (v ? v.dividedBy(1_000_000).toFixed(places) : null);
