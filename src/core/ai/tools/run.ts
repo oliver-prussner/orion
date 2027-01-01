@@ -13,8 +13,13 @@ export async function runTool(tool: OrionTool, ctx: ToolContext, rawInput: unkno
   if (!parsed.success) {
     return { ok: false, message: "The input is not valid.", problems: parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`) };
   }
+  return runChecked(tool, ctx, parsed.data);
+}
+
+/** Runs a tool on input its schema has already read. Reading it twice fails where the schema turns a number into a decimal. */
+export async function runChecked(tool: OrionTool, ctx: ToolContext, input: Parameters<OrionTool["run"]>[1]): Promise<ToolOutcome> {
   try {
-    return { ok: true, result: toPlain(await tool.run(ctx, parsed.data)) };
+    return { ok: true, result: toPlain(await tool.run(ctx, input)) };
   } catch (error) {
     if (error instanceof ToolInputError) return { ok: false, message: error.message, problems: error.problems };
     console.error(`Orion tool ${tool.name} failed:`, error);

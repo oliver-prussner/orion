@@ -27,7 +27,7 @@ Up to 12 a run. First a price from the last week and the last 60 days' news, bec
 
 Companies with no profit yet are not killed for that alone. Value the cash, the odds and the prize, and ask what funding is needed before the answer comes.
 
-Record rejects too, with the reason and what would reopen them. Orion refuses a second look unless something newer happened.
+Record rejects too, with the reason and what would reopen them. Orion refuses a second look unless something newer happened; the screen of a company on hold is accepted, to bring its wait up to date.
 
 ### 3. Assessment: is it worth a full case?
 Up to 3 a run, ten page reads each. Growth and its market, advantage over rivals, balance sheet, who runs and controls it, the catalyst and its date, why the price is wrong, and whether others have noticed. Then bear, middle and bull values (`check_rough_value` does the sums), and the stress tests: profit 10% lower, trial or approval odds halved, the key commodity at a middling price.
