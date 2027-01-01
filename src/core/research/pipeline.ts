@@ -1,5 +1,6 @@
 import { addDays, compareDates, daysBetween, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { listingKey, LOOK_LASTS_DAYS, type FirstLook } from "./first-looks";
+import { notACompany } from "./not-a-company";
 import { isSameName } from "./renamed-looks";
 
 /**
@@ -140,7 +141,8 @@ export function knownCompanies(leads: ReadonlyMap<string, ResearchLead>, looks: 
 /**
  * Why a company must not be taken through this stage again, or null. Something
  * dated after the last record reopens it; so does the passing of half a year.
- * An assessment or deep case is work already done, so it is always kept.
+ * An assessment or deep case is work already done, so it is always kept, and so
+ * is the screen of a company on hold: that is how a wait is brought up to date.
  */
 export function whyNotAgain(known: ReadonlyMap<string, Known>, lead: Pick<ResearchLead, "exchangeCode" | "ticker" | "companyName" | "stage" | "outcome" | "eventOn">, today: PlainDate): string | null {
   if (lead.stage === "assessment" || lead.stage === "deep") return null;
@@ -153,9 +155,24 @@ export function whyNotAgain(known: ReadonlyMap<string, Known>, lead: Pick<Resear
     if (further || lead.outcome !== "advance") return null;
     if (before.stage === "discovery" || before.stage === "screen") return `it already waits for the next stage${who} since ${before.on}`;
   }
+  if (before.outcome === "park" && lead.stage === "screen") return null;
   if (lead.eventOn && compareDates(lead.eventOn, before.on) > 0) return null;
   const did = before.outcome === "advance" ? `passed ${before.stage}` : before.outcome === "park" ? "was put on hold" : "was rejected";
   return `it ${did}${who} on ${before.on}: ${before.reason}`;
+}
+
+/**
+ * Companies a first look found worth a full case that were never entered in
+ * the pipeline, such as looks from before it existed: they wait for deep
+ * research like any other, after those with a priority.
+ */
+export function fullCasesWithoutLead(newest: ReadonlyMap<string, ResearchLead>, looks: ReadonlyMap<string, FirstLook>, today: PlainDate): ResearchLead[] {
+  return [...looks].flatMap(([security, l]): ResearchLead[] => {
+    const lead = newest.get(security);
+    if (l.verdict !== "full_case" || daysBetween(l.lookedOn, today) > LOOK_LASTS_DAYS) return [];
+    if (lead && (lead.outcome === "advance" || lead.recordedOn >= l.lookedOn)) return [];
+    return [{ exchangeCode: l.exchangeCode, ticker: l.ticker, companyName: l.companyName, stage: "assessment", outcome: "advance", recordedOn: l.lookedOn, source: "look_again", whatHappened: "An earlier look found it worth a full case.", eventOn: null, evidenceUrl: null, scores: null, priority: null, actBy: null, reason: l.reason, risk: null, reopenWhen: null }];
+  });
 }
 
 const isUrgent = (l: ResearchLead, today: PlainDate) => l.actBy !== null && l.actBy >= today && daysBetween(today, l.actBy) <= URGENT_DAYS;
@@ -271,19 +288,15 @@ export function pipelineWarnings(leads: readonly ResearchLead[], runs: readonly 
   return out;
 }
 
-/**
- * ASX's list holds funds, packaged loans and temporary codes beside companies.
- * Told apart by name, because the list has no kind: property groups stay in.
- */
-export function isOperatingCompany(s: { readonly ticker: string; readonly name: string }): boolean {
-  if (s.ticker.length !== 3) return false;
-  if (/\b(ETF|Index|RMBS|Series|Deferred|Rights|Notes?|Bonds?)\b|\b(19|20)\d\d-\d/.test(s.name.replace("Bond Exchange", ""))) return false;
-  return !/\b(Fund|Trust)\b/.test(s.name) || /\b(Property|Group|Centres|Casino|REIT)\b/.test(s.name);
-}
+/** Pools of money and lines with more than three letters (hybrids, deferred settlement, rights): nothing to screen. */
+const POOL = /\bFUND\b|\b(?:INCOME|CREDIT|INVESTMENT|EQUITY|OPPORTUNITIES) TRUST\b|\bSERIES \d{4}-\d/i;
+const isCompany = (s: { readonly ticker: string; readonly name: string }) => s.ticker.length === 3 && notACompany(s.name) === null && !POOL.test(s.name);
+
+export const asxCompanies = <T extends { readonly ticker: string; readonly name: string }>(listed: readonly T[]): T[] => listed.filter(isCompany);
 
 /** A few ASX companies nobody has read, a different handful each day, so the whole market is covered in turn. */
-export function asxToSweep<T extends { readonly ticker: string }>(listed: readonly T[], known: ReadonlyMap<string, unknown>, today: PlainDate, count: number): T[] {
-  const unread = listed.filter((s) => !known.has(`ASX:${s.ticker}`)).sort((a, b) => a.ticker.localeCompare(b.ticker));
+export function asxToSweep<T extends { readonly ticker: string; readonly name: string }>(listed: readonly T[], known: ReadonlyMap<string, unknown>, today: PlainDate, count: number): T[] {
+  const unread = asxCompanies(listed).filter((s) => !known.has(`ASX:${s.ticker}`)).sort((a, b) => a.ticker.localeCompare(b.ticker));
   if (unread.length <= count) return unread;
   const step = Math.floor(unread.length / count);
   const first = Math.abs(daysBetween("2027-01-01" as PlainDate, today)) % step;

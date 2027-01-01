@@ -6,7 +6,8 @@ Newest first. Each says what should get better, so the weekly review can tell wh
 - The value calculator refused every number when called through the connector. Fixed, so values need no script of their own.
 - A company came back because of a date that was already history in its own words. Loan due dates and rule start dates now give way to the day the news is due.
 - The unread ASX list offered funds and packaged loans. Now companies only.
-- Full cases that were never queued now show in the daily and deep views (`notQueued`).
+- Full cases from before the pipeline now wait for deep research like any other. A screen can bring a company on hold up to date.
+- Two small ASX companies a day can have their last close asked for (`askNow`).
 - About 20 sites found barred in December were missing from sources.md. They are in it now, and Orion refuses most by itself.
 - **Should improve:** fewer wasted steps, and a daily run well under US$10. **Check on:** 10 January.
 

@@ -13,11 +13,11 @@ export async function runTool(tool: OrionTool, ctx: ToolContext, rawInput: unkno
   if (!parsed.success) {
     return { ok: false, message: "The input is not valid.", problems: parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`) };
   }
-  return runParsedTool(tool, ctx, parsed.data);
+  return runChecked(tool, ctx, parsed.data);
 }
 
-/** For input that has been through the tool's schema already: some schemas turn numbers into decimals, so reading it twice refuses it. */
-export async function runParsedTool(tool: OrionTool, ctx: ToolContext, input: Record<string, unknown>): Promise<ToolOutcome> {
+/** Runs a tool on input its schema has already read. Reading it twice fails where the schema turns a number into a decimal. */
+export async function runChecked(tool: OrionTool, ctx: ToolContext, input: Parameters<OrionTool["run"]>[1]): Promise<ToolOutcome> {
   try {
     return { ok: true, result: toPlain(await tool.run(ctx, input)) };
   } catch (error) {

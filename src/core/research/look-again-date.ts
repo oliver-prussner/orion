@@ -16,6 +16,9 @@ const QUARTER_REPORT_DAYS = 31;
 /** A quarter named alone whose report is further off than this was more likely a past one. */
 const QUARTER_AHEAD_DAYS = 100;
 
+/** A date this close to the look is background ("the loan due 1 January", "the new rule of 1 January") when the words name a later one. */
+const SOON_DAYS = 3;
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const monthOf = (name: string) => MONTHS.indexOf(name.slice(0, 3)) + 1;
 const monthEnd = (year: number, month: number): PlainDate => plainDate(new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10));
@@ -29,8 +32,7 @@ function inYear(year: string | undefined, from: PlainDate, at: (year: number) =>
 
 export function lookAgainDate(words: string, lookedOn: PlainDate): PlainDate | null {
   const found: PlainDate[] = [];
-  // When something already happened, or a rule began: never what is waited for.
-  let rest = words.replace(new RegExp(`\\b(?:ran (?:to|until)|filed(?: on)?|since|dated) (?:\\d{1,2} )?${MONTH}(?: \\d{1,2}(?!\\d))?${YEAR}`, "g"), " ; ");
+  let rest = words;
   // Each kind takes its words out, so "18 January" is not read again as "January".
   const take = (pattern: string, read: (groups: readonly (string | undefined)[]) => PlainDate | null) => {
     rest = rest.replace(new RegExp(pattern, "g"), (_all, ...args: unknown[]) => {
@@ -47,14 +49,9 @@ export function lookAgainDate(words: string, lookedOn: PlainDate): PlainDate | n
 
   // A span counts from its end, "July to September 2027"; "January and April" is two dates.
   rest = rest.replace(new RegExp(`\\b${MONTH}${YEAR} (?:to|or) (?=${MONTH})`, "g"), "");
-  // The last or first day of a half year is when loans fall due and rules begin; news of it comes later, so any other date says more.
-  const edges: PlainDate[] = [];
-  take(`\\b(\\d{1,2}) ${MONTH}${YEAR}`, ([d, m, y]) => {
-    const on = day(d!, m!, y);
-    if (!on || !/-(12-31|01-01|06-30|07-01)$/.test(on)) return on;
-    edges.push(on);
-    return null;
-  });
+  // History, however it is dated: "the early deal ran to 31 December".
+  take(`\\b(?:ran|ended|expired|signed|dated|since)(?: [a-z]+)? \\d{1,2} ${MONTH}${YEAR}`, () => null);
+  take(`\\b(\\d{1,2}) ${MONTH}${YEAR}`, ([d, m, y]) => day(d!, m!, y));
   take(`\\b${MONTH} (\\d{1,2})(?!\\d)${YEAR}`, ([m, d, y]) => day(d!, m!, y));
   // A quarter is named by its last month and reported after it. Any other date in the words says more.
   const quarters: PlainDate[] = [];
@@ -71,8 +68,12 @@ export function lookAgainDate(words: string, lookedOn: PlainDate): PlainDate | n
   take("\\bend of (20\\d\\d)", ([y]) => monthEnd(Number(y), 12));
 
   // A date before the look is history ("the deal ran to 1 December").
-  const ahead = (dates: readonly PlainDate[]) => dates.filter((d) => d >= lookedOn).sort()[0];
-  return ahead(found) ?? ahead(quarters) ?? ahead(edges) ?? null;
+  const soon = addDays(lookedOn, SOON_DAYS);
+  const ahead = (dates: readonly PlainDate[]) => {
+    const coming = dates.filter((d) => d >= lookedOn).sort();
+    return coming.find((d) => d > soon) ?? coming[0];
+  };
+  return ahead(found) ?? ahead(quarters) ?? null;
 }
 
 export interface DatedLook {

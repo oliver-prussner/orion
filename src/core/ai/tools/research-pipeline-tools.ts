@@ -11,14 +11,15 @@ import { laterCloses } from "@/core/research/first-looks-load";
 import { lookAgainDue } from "@/core/research/look-again-date";
 import {
   ASX_SHARE,
+  asxCompanies,
   asxToSweep,
   COST_PER_QUALIFIED_TARGET,
   costByStage,
   costOf,
   costPerQualified,
   EXCEPTIONAL_PRIORITY,
+  fullCasesWithoutLead,
   goesStraightToDeep,
-  isOperatingCompany,
   knownCompanies,
   LEAD_SOURCES,
   marketSplit,
@@ -93,7 +94,7 @@ export const getResearchPipeline = defineTool({
   name: "get_research_pipeline",
   title: "Where the research pipeline stands",
   description:
-    "Start every research session here; the method is in docs/research/method.md. Each company goes through four stages (discovery, screen, assessment, deep) and stops at the first it fails. view daily gives this run's limits and budget, which market to look in next, warnings to act on, what waits at each stage in reading order, full cases that were never put in the queue (notQueued: save them with save_leads at assessment), companies on hold whose price or date has come, a few unread ASX companies to go through, sessions whose cost still has to be filled in, and recent lessons. view deep gives the companies waiting for deep research and the ranked shortlist. view bear_case gives only names that still need a case against them: a session writing one must use no other view. view review gives counts, cost, sources and market split over `days`. Give securities to ask only whether those companies are known already, and how they ended.",
+    "Start every research session here; the method is in docs/research/method.md. Each company goes through four stages (discovery, screen, assessment, deep) and stops at the first it fails. view daily gives this run's limits and budget, which market to look in next, warnings to act on, what waits at each stage in reading order, companies on hold whose price or date has come, a few unread ASX companies to go through, sessions whose cost still has to be filled in, and recent lessons. view deep gives the companies waiting for deep research (earlier looks worth a full case included, without a priority) and the ranked shortlist. view bear_case gives only names that still need a case against them: a session writing one must use no other view. view review gives counts, cost, sources and market split over `days`. Give securities to ask only whether those companies are known already, and how they ended.",
   input: z.object({ view: z.enum(["daily", "deep", "bear_case", "review"]), securities: z.array(Listing).min(1).max(60).optional(), days: z.number().int().min(1).max(365).default(7) }),
   readOnly: true,
   async run(ctx, { view, securities, days }) {
@@ -108,11 +109,9 @@ export const getResearchPipeline = defineTool({
 
     const show = (list: readonly ResearchLead[]) => list.map((l) => leadView(l, looks.get(listingKey(l))));
     const warnings = pipelineWarnings(leads, runs, day, ctx.now);
-    // Judged worth a full case, but never put in the queue: without this they would be forgotten.
-    const notQueued = [...looks.values()].filter((l) => l.verdict === "full_case" && !newest.has(listingKey(l))).map((l) => ({ security: listingKey(l), name: l.companyName, lookedOn: l.lookedOn, reason: l.reason }));
-    const toDeep = waitingAfter("assessment", newest.values(), day);
+    const toDeep = waitingAfter("assessment", [...newest.values(), ...fullCasesWithoutLead(newest, looks, day)], day);
     const shortlist = show(waitingAfter("deep", newest.values(), day));
-    if (view === "deep") return { warnings, budget: `US$${RUN_BUDGET_USD.deep}`, limits: STAGE_LIMITS.deep, waiting: show(toDeep), notQueued, shortlist, needCaseAgainst: needsBear };
+    if (view === "deep") return { warnings, budget: `US$${RUN_BUDGET_USD.deep}`, limits: STAGE_LIMITS.deep, waiting: show(toDeep), shortlist, needCaseAgainst: needsBear };
 
     if (view === "review") {
       const here = leads.filter((l) => l.recordedOn > addDays(day, -days));
@@ -137,7 +136,7 @@ export const getResearchPipeline = defineTool({
       return later && cameDown(l, later) ? [{ security: listingKey(l), lookAgainBelow: l.lookAgainBelow!.toString(), laterClose: later.close.toString(), laterCloseOn: later.on }] : [];
     });
     const dateHasCome = lookAgainDue(newestLooksList, day).map((d) => ({ security: listingKey(d.look), waitedFor: d.look.lookAgainWhen, by: d.due }));
-    const asx = (await securityMasterRepository(ctx.db).listActive()).filter((s) => s.exchangeCode === "ASX" && s.type === "stock" && isOperatingCompany(s));
+    const asx = asxCompanies((await securityMasterRepository(ctx.db).listActive()).filter((s) => s.exchangeCode === "ASX" && s.type === "stock"));
     return {
       today: day,
       warnings,
@@ -146,7 +145,6 @@ export const getResearchPipeline = defineTool({
       toScreen: show(waitingAfter("discovery", newest.values(), day)),
       toAssess: show(waitingAfter("screen", newest.values(), day)),
       toDeep: toDeep.map((l) => ({ security: listingKey(l), priority: l.priority, now: goesStraightToDeep(l, day) })),
-      notQueued,
       priceHasCome: { count: priceHasCome.length, first: priceHasCome.slice(0, DUE_SHOWN) },
       dateHasCome: { count: dateHasCome.length, first: dateHasCome.slice(0, DUE_SHOWN) },
       asxUnread: { count: asx.filter((s) => !known.has(`ASX:${s.ticker}`)).length, today: asxToSweep(asx, known, day, SWEEP).map((s) => ({ security: `ASX:${s.ticker}`, name: s.name })) },
@@ -187,7 +185,7 @@ export const saveLeads = defineTool({
   name: "save_leads",
   title: "Record how far companies got in the research pipeline",
   description:
-    "Records the end of a stage for up to 40 companies: what happened, where the name came from, and whether it goes on, waits or stops. Rows are never changed; the newest counts. A company already rejected, on hold or waiting is refused for discovery and screen with the earlier reason, unless eventOn is later than that record (something new happened) or half a year has passed; the others in the call are saved. For assessment and deep, save the rough values with save_first_looks first. An assessment takes its outcome from that look. Deep with outcome advance puts a company on the ranked shortlist. Priority (0 to 100) is worked out by Orion from the scores and only orders reading: it is never a reason to buy. Returns startDeepNow for companies that should not wait for the next deep research session.",
+    "Records the end of a stage for up to 40 companies: what happened, where the name came from, and whether it goes on, waits or stops. Rows are never changed; the newest counts. A company already rejected or waiting is refused for discovery and screen with the earlier reason, unless eventOn is later than that record (something new happened) or half a year has passed; one on hold is refused for discovery only, so a screen brings it up to date. The others in the call are saved. For assessment and deep, save the rough values with save_first_looks first. An assessment takes its outcome from that look. Deep with outcome advance puts a company on the ranked shortlist. Priority (0 to 100) is worked out by Orion from the scores and only orders reading: it is never a reason to buy. Returns startDeepNow for companies that should not wait for the next deep research session.",
   input: z.object({ leads: z.array(Lead).min(1).max(40) }),
   readOnly: false,
   async run(ctx, { leads: given }) {
@@ -254,7 +252,7 @@ export const saveResearchRun = defineTool({
   name: "save_research_run",
   title: "Record a finished research session",
   description:
-    "Every research session ends with this: what it did, where the good names came from, what was wasted or missed, one lesson a later session can act on, and what was changed because of it. Give the session's own id so a later session can fill in what it used; stageTokens says roughly what part of the session each stage took, which shares the cost between stages: shares out of 100 judged from the number of calls will do. In `usage`, fill in tokens and the estimated US dollars of earlier sessions named in costsToFillIn: a cost already on record is never replaced. Never name a company with a finding in `lesson`: writers of independent cases against read lessons.",
+    "Every research session ends with this: what it did, where the good names came from, what was wasted or missed, one lesson a later session can act on, and what was changed because of it. Give the session's own id so a later session can fill in what it used; stageTokens is the size of the conversation added in each stage, which shares the cost between stages. In `usage`, fill in tokens and the estimated US dollars of earlier sessions named in costsToFillIn: a cost already on record is never replaced. Never name a company with a finding in `lesson`: writers of independent cases against read lessons.",
   input: z
     .object({
       run: z

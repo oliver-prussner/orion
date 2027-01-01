@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { FirstLook } from "./first-looks";
-import { asxToSweep, costByStage, costPerQualified, goesStraightToDeep, isOperatingCompany, knownCompanies, marketSplit, newestLeads, pipelineWarnings, PRIORITY_WEIGHTS, priorityOf, sourceYields, stageCounts, waitingAfter, whyNotAgain, type PriorityScores, type ResearchLead, type ResearchRun } from "./pipeline";
+import { asxCompanies, asxToSweep, costByStage, costPerQualified, fullCasesWithoutLead, goesStraightToDeep, knownCompanies, marketSplit, newestLeads, pipelineWarnings, PRIORITY_WEIGHTS, priorityOf, sourceYields, stageCounts, waitingAfter, whyNotAgain, type PriorityScores, type ResearchLead, type ResearchRun } from "./pipeline";
 
 // Made-up companies.
 const TODAY = plainDate("2027-02-01");
@@ -42,6 +42,12 @@ describe("not looking twice", () => {
     expect(whyNotAgain(k, { ...found, outcome: "reject" }, TODAY)).toBeNull();
     expect(whyNotAgain(k, lead({ outcome: "advance" }), TODAY)).toBeNull();
   });
+  it("brings a company on hold up to date at the screen, not at discovery", () => {
+    const k = known([], [look({ verdict: "on_hold" })]);
+    expect(whyNotAgain(k, { ...found, ticker: "LOOK" }, TODAY)).toContain("was put on hold");
+    expect(whyNotAgain(k, lead({ ticker: "LOOK", outcome: "park" }), TODAY)).toBeNull();
+    expect(whyNotAgain(k, lead({ ticker: "LOOK", outcome: "advance" }), TODAY)).toBeNull();
+  });
   it("takes the newer of a lead and a look", () => {
     expect(known([lead({ ticker: "LOOK", recordedOn: plainDate("2027-01-05") })], [look()]).get("ASX:LOOK")).toMatchObject({ stage: "assessment", on: "2027-01-10" });
     expect(known([lead({ ticker: "LOOK" })], [look()]).get("ASX:LOOK")).toMatchObject({ stage: "screen" });
@@ -49,6 +55,18 @@ describe("not looking twice", () => {
 });
 
 describe("queues", () => {
+  it("gives a full case found before the pipeline its place in the queue, once", () => {
+    const full = look({ verdict: "full_case" });
+    const looks = new Map([["ASX:LOOK", full]]);
+    const waiting = fullCasesWithoutLead(new Map(), looks, TODAY);
+    expect(waiting).toMatchObject([{ ticker: "LOOK", stage: "assessment", outcome: "advance", priority: null, recordedOn: "2027-01-10" }]);
+    expect(waitingAfter("assessment", waiting, TODAY)).toHaveLength(1);
+    const after = (over: Partial<ResearchLead>) => fullCasesWithoutLead(newestLeads([lead({ ticker: "LOOK", ...over })]), looks, TODAY);
+    expect(after({ stage: "deep", outcome: "advance", recordedOn: plainDate("2027-01-02") })).toEqual([]);
+    expect(after({ stage: "deep", outcome: "reject" })).toEqual([]);
+    expect(after({ outcome: "reject", recordedOn: plainDate("2027-01-02") })).toHaveLength(1);
+    expect(fullCasesWithoutLead(new Map(), looks, plainDate("2027-08-01"))).toEqual([]);
+  });
   it("puts near dates first, then priority, then the longest waiting", () => {
     const at = (ticker: string, over: Partial<ResearchLead>) => lead({ ticker, outcome: "advance", ...over });
     const waiting = waitingAfter("screen", [at("LOW", { priority: 30 }), at("HIGH", { priority: 80 }), at("SOON", { priority: 10, actBy: plainDate("2027-02-05") }), at("PAST", { priority: 30, actBy: plainDate("2027-01-25"), recordedOn: plainDate("2027-01-02") }), at("DEEP", { stage: "deep" }), lead()], TODAY);
@@ -93,21 +111,17 @@ describe("measuring", () => {
     expect(pipelineWarnings([lead({ stage: "assessment", outcome: "advance" })], [run({ kind: "deep", costUsd: toDecimal("40") }), run({ kind: "deep", costUsd: toDecimal("20") })], TODAY, NOW)).toEqual([expect.stringContaining("about US$60 over the last month")]);
     expect(pipelineWarnings([], Array.from({ length: 4 }, () => run({ kind: "deep", costUsd: null, tokens: null })), TODAY, NOW)).toEqual([expect.stringContaining("no cost on record")]);
   });
-  it("tells companies from funds, packaged loans and temporary codes", () => {
-    const kept = ["Made Up Limited", "Made Up Property Trust", "Made Up Group Trust 1", "Made Up Bond Exchange Holdings Limited", "Made Up Funds Management Limited", "3D Made Up Limited"];
-    const left = ["Made Up Auto Trust 2025-1", "Made Up Global Shares ETF", "Made Up Credit Income Trust", "Made Up Gold Fund Limited", "Series 2024-1 Made Trust", "Made Up RMBS Trust No.6"];
-    const company = (name: string) => isOperatingCompany({ ticker: "MUP", name });
-    expect(kept.filter(company)).toEqual(kept);
-    expect(left.filter(company)).toEqual([]);
-    expect(isOperatingCompany({ ticker: "MUPDA", name: "Ordinary Fully Paid Deferred Settlement" })).toBe(false);
-  });
   it("goes through unread ASX companies, others each day, without skipping any", () => {
-    const listed = Array.from({ length: 30 }, (_, i) => ({ ticker: `A${String(i).padStart(2, "0")}` }));
+    const listed = Array.from({ length: 30 }, (_, i) => ({ ticker: `A${String(i).padStart(2, "0")}`, name: `Example ${i} Ltd` }));
     const seen = new Map([["ASX:A00", 1]]);
     const days = Array.from({ length: 2 }, (_, i) => asxToSweep(listed, seen, plainDate(`2027-02-0${i + 1}`), 10));
     expect(days[0]).toHaveLength(10);
     expect(new Set(days.flat().map((s) => s.ticker)).size).toBe(20);
     expect(days.flat().some((s) => s.ticker === "A00")).toBe(false);
     expect(asxToSweep(listed.slice(0, 5), seen, TODAY, 10)).toHaveLength(4);
+  });
+  it("leaves out bonds, funds and lines that are not ordinary shares", () => {
+    const names = { REA: "Example Mining Ltd", RFX: "Example Farm Funds Group", LN9: "Example Series 2024-1 Trust", CIX: "Example Credit Income Trust", FNX: "Example Value Fund Limited", MADDA: "Ordinary Fully Paid Deferred Settlement", MADH: "Example Notes Ltd" };
+    expect(asxCompanies(Object.entries(names).map(([ticker, name]) => ({ ticker, name }))).map((s) => s.ticker)).toEqual(["REA", "RFX"]);
   });
 });

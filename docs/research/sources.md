@@ -16,13 +16,12 @@
 | Sharp falls (`price_fall`) | News of the day | Not recorded by source; large US falls gave very little |
 | Look again (`look_again`) | Prices and dates that have come, in the daily view | Cheapest of all: most of the work is done |
 
-ollie's CommSec alert emails reach Orion and may be read there. smallcaps.com.au and kalkinemedia.com allow reading; treat both as second hand. Smallcaps sector pages show no dates: check how old a headline is before screening it.
+ollie's CommSec alert emails reach Orion and may be read there. smallcaps.com.au and kalkinemedia.com allow reading; treat both as second hand. Smallcaps sector pages show no dates: check how old a headline is before screening it. 6ix.com shows prices of small ASX companies, often days or weeks old; its terms do not forbid reading (read 2 January 2027): one page at a time, always with the date.
 
 ## Where figures come from
-- **ASX:** the company's own website and PDFs (`read_web_page`, `read_report_pages`); `get_asx_closes` for prices of about 300 companies and share counts of about 750. Many of the smallest have no allowed price source: use a dated news story or the company's own page, or say there is none.
+- **ASX:** the company's own website and PDFs (`read_web_page`, `read_report_pages`); `get_asx_closes` for prices of about 300 companies and share counts of about 750. For a small one about to be valued, name it in askNow: two such questions a day are free. After that use a dated news story or the company's own page, or say there is none.
 - **US:** `get_us_fact_sheets`, `check_share_count_and_debt`, `get_company_guidance`, sec.gov, `get_us_closes`, MarketCrew. Alpha Vantage 25 calls a day, FMP 250; both are US only.
-- **Small ASX companies:** 6ix.com has prices for many (1 to 16 days old, so give the date; its terms say nothing against programs), kalkinemedia.com has quarterly cash and share counts. Both are second hand: a figure the answer rests on needs the company's own report at assessment.
-- FinancialFilings: no calls from a session. Its free credits renew on the first of each month, and Orion's hourly job needs them to read the announcements of followed ASX companies by itself.
+- FinancialFilings: its free credits renew on the 1st of each month, and Orion's hourly reading of ASX announcements needs them. No calls of your own.
 
 ## Never open
 Their terms forbid programs, or the terms could not be read. Read a new site's terms before first use and add it here if they do.
