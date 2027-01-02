@@ -58,7 +58,7 @@ import { investmentPolicyRepository } from "@/core/db/repositories/investment-po
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { cashRunway, dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type CaseValue, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
-import { loadPurchaseFit, loadSaleCheck, portfolioSnapshot, roomText, saleTax, saleText } from "@/core/portfolio";
+import { loadPurchaseFit, loadSaleCheck, portfolioSnapshot, roomText, saleHurdle, saleTax, saleText } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
@@ -1256,7 +1256,7 @@ const checkSale = defineTool({
   name: "check_sale",
   title: "What a sale would do",
   description:
-    "What selling some or all of one holding would do: money in, capital gain (oldest shares first), what it adds to this tax year's taxable gains after the gains and losses already made, the tax at ollie's own saved rate, what waiting for the 12-month discount would save at the same price, and ollie's limits before and after. Use it when ollie asks what selling would cost, whether to wait, or how much tax a sale makes, and do none of these sums yourself. headline, tax, wait and limits say it in words; amounts are in currency. figures.taxAtOwnRate is null when no tax rate is saved (say so; it is set under Your rules). Brokerage on the sale is left out. Sales from 1 July 2027 fall under new capital gains rules that Orion does not work out yet: taxable amounts are then null. It is a calculation to check with an accountant, never tax advice or a suggestion to sell. expectedYearlyReturn is a fraction from the latest valuation, null without one. Nothing is saved or traded.",
+    "What selling some or all of one holding would do: money in, capital gain (oldest shares first), what it adds to this tax year's taxable gains after the gains and losses already made, the tax at ollie's own saved rate, what waiting for the 12-month discount would save at the same price, and ollie's limits before and after. Use it when ollie asks what selling would cost, whether to wait, or how much tax a sale makes, and do none of these sums yourself. headline, tax, wait and limits say it in words; amounts are in currency. figures.taxAtOwnRate is null when no tax rate is saved (say so; it is set under Your rules). Brokerage on the sale is left out. Sales from 1 July 2027 fall under new capital gains rules that Orion does not work out yet: taxable amounts are then null. It is a calculation to check with an accountant, never tax advice or a suggestion to sell. expectedYearlyReturn is a fraction from the latest valuation, null without one; replacementNeedsYearly is what the money must earn a year elsewhere over three years to match keeping it, once the tax is paid. Nothing is saved or traded.",
   input: z.object({ security: SecurityRef, units: z.string().trim().regex(/^\d{1,10}(\.\d{1,6})?$/, "A plain number of shares above zero, such as 50.").optional().describe("Shares to sell. Leave it out for all that the account holds.") }),
   readOnly: true,
   async run(ctx, { security, units }) {
@@ -1292,6 +1292,7 @@ const checkSale = defineTool({
       },
       suggestedPolicy: check.limits?.suggested ?? null,
       expectedYearlyReturn: check.expectedReturn?.toFixed(4) ?? null,
+      replacementNeedsYearly: saleHurdle(check)?.toFixed(4) ?? null,
       leftOut: { noPrice: check.unpriced, accountsWithProblems: check.skipped },
       link: `${ctx.origin}${sellHref(sec.exchangeCode, sec.ticker, units)}`,
     };

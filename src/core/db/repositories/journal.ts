@@ -1,14 +1,25 @@
-import { and, desc, eq, inArray, max } from "drizzle-orm";
+import { and, desc, eq, exists, gte, inArray, isNotNull, max, not, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { PillarsSchema, type ThesisPillar } from "@/core/theses/structure";
-import { auditLog, investmentDecisions, researchNotes, theses } from "../schema";
+import { auditLog, investmentDecisions, researchNotes, securities, theses, transactions } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type ThesisRow = typeof theses.$inferSelect;
 export type NoteRow = typeof researchNotes.$inferSelect;
 export type DecisionRow = typeof investmentDecisions.$inferSelect;
 export type DecisionAction = DecisionRow["action"];
+
+/** A buy or sell whose reasons ollie has not written down (D-203). */
+export interface UnexplainedTrade {
+  readonly securityId: string;
+  readonly ticker: string;
+  readonly action: "buy" | "sell";
+  readonly tradeDate: string;
+}
+
+/** A decision explains a trade of the same kind when it was made at most this long before it, or any time after. */
+export const DECISION_BEFORE_TRADE_DAYS = 30;
 
 export interface NewThesis {
   securityId: string;
@@ -147,6 +158,28 @@ export function journalRepository(db: Database, userId: string) {
     },
 
     /** Every decision on every security, newest first (decision scoring, #196). */
+    /** Trades since a day with no decision written down for them, newest first; several on one day count once. */
+    async tradesWithoutDecision(since: string): Promise<UnexplainedTrade[]> {
+      const explained = db
+        .select({ one: sql`1` })
+        .from(investmentDecisions)
+        .where(
+          and(
+            eq(investmentDecisions.userId, userId),
+            eq(investmentDecisions.securityId, transactions.securityId),
+            sql`${investmentDecisions.action}::text = ${transactions.type}::text`,
+            sql`${investmentDecisions.decidedOn} >= ${transactions.tradeDate} - ${DECISION_BEFORE_TRADE_DAYS}::int`,
+          ),
+        );
+      const rows = await db
+        .selectDistinct({ securityId: securities.id, ticker: securities.ticker, action: transactions.type, tradeDate: transactions.tradeDate })
+        .from(transactions)
+        .innerJoin(securities, eq(securities.id, transactions.securityId))
+        .where(and(eq(transactions.userId, userId), isNotNull(transactions.securityId), inArray(transactions.type, ["buy", "sell"]), gte(transactions.tradeDate, since), not(exists(explained))))
+        .orderBy(desc(transactions.tradeDate), securities.ticker);
+      return rows.map((r) => ({ ...r, action: r.action as "buy" | "sell" }));
+    },
+
     async allDecisions(): Promise<DecisionRow[]> {
       return db
         .select()

@@ -1,5 +1,6 @@
-import { companyHref } from "@/lib/company-links";
+import { companyHref, explainTradeHref } from "@/lib/company-links";
 import type { DailyDigest } from "@/core/automations";
+import type { UnexplainedTrade } from "@/core/db/repositories/journal";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, plainDate, type Decimal, type PlainDate, type ReportedAction } from "@/core/finance";
 import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
@@ -14,7 +15,7 @@ const marketOf = (security: SecurityRow | undefined) => (security?.currency === 
 export type AttentionTag = "Decide" | "Fix" | "Read" | "Update" | "Check";
 
 export interface AttentionItem {
-  kind: "ledger" | "act-now" | "thesis-broken" | "policy" | "drafts" | "missing-entry" | "alerts" | "review-due" | "no-price" | "stale-price" | "data-quality" | "job-health" | "found" | "new-pick";
+  kind: "ledger" | "act-now" | "thesis-broken" | "policy" | "drafts" | "missing-entry" | "alerts" | "review-due" | "no-price" | "stale-price" | "data-quality" | "job-health" | "found" | "new-pick" | "trade-reasons";
   tag: AttentionTag;
   /** The thing itself, in a few plain words. */
   title: string;
@@ -218,4 +219,23 @@ export function tradeItems(waiting: number): AttentionItem[] {
       href: "/portfolio/trades",
     },
   ];
+}
+
+/** How long after a trade Today still asks for its reasons. */
+export const ASK_REASONS_DAYS = 60;
+
+/** A trade with no reasons written down, one row for each company and side (D-203). Hindsight sets in fast, so it is asked while the trade is fresh. */
+export function tradeReasonItems(trades: readonly UnexplainedTrade[], today: PlainDate): AttentionItem[] {
+  const newest = new Map<string, UnexplainedTrade>();
+  for (const t of trades) {
+    const key = `${t.securityId}:${t.action}`;
+    if (!newest.has(key) && daysBetween(plainDate(t.tradeDate), today) <= ASK_REASONS_DAYS) newest.set(key, t);
+  }
+  return [...newest.values()].map((t) => ({
+    kind: "trade-reasons" as const,
+    tag: "Update" as const,
+    title: `Why did you ${t.action} ${t.ticker}?`,
+    detail: `You ${t.action === "buy" ? "bought" : "sold"} on ${shortDate(plainDate(t.tradeDate), today)} and wrote no reason. A sentence now lets you check later whether you were right.`,
+    href: explainTradeHref(t.securityId, t.action, t.tradeDate),
+  }));
 }

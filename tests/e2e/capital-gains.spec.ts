@@ -24,7 +24,7 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
     if (company) await account.getByLabel("Company name").fill(company);
     await account.getByRole("button", { name: "Add transaction" }).click();
   };
-  // A refused entry keeps what was typed, the type included; a saved one starts again.
+  // A refused entry keeps what was typed, the type included; a saved one starts account.
   await trade("sell", "2024-01-10", "100", "10");
   await expect(account.getByText(`${code} is not in Orion yet`)).toBeVisible();
   await expect(account.getByLabel("Type")).toHaveValue("sell");
@@ -81,4 +81,21 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   await form.getByLabel("Shares to sell").fill("71");
   await form.getByRole("button", { name: "Check" }).click();
   await expect(page.getByText(`holds 70 ${code}. Enter that many or fewer.`)).toBeVisible();
+
+  // A fresh trade with no reasons written down is named on the scorecard, and opens the decision form filled in (D-203).
+  const fresh = daysAgo(0) < "2026-12-20" ? "2026-12-20" : daysAgo(1);
+  await page.goto("/portfolio/trades");
+  await openByHand(account);
+  await account.getByLabel("Type").selectOption("buy");
+  await account.getByLabel("Date", { exact: true }).fill(fresh);
+  await account.getByLabel("ASX code").fill(code);
+  await account.getByLabel("Units").fill("5");
+  await account.getByLabel("Price per unit").fill("12");
+  await account.getByRole("button", { name: "Add transaction" }).click();
+  await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(4);
+  await page.goto("/research/proof-gate");
+  await page.getByRole("link", { name: new RegExp(`^${code} bought`) }).click();
+  await expect(page.getByLabel("Decided on")).toHaveValue(fresh);
+  await expect(page.locator("#record-decision select[name=action]")).toHaveValue("buy");
+  await expect(page.getByLabel("Reasons", { exact: true })).toBeVisible();
 });

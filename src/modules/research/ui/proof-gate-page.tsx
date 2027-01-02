@@ -3,9 +3,11 @@ import { Fold, PageTitle } from "@/lib/ui/kit";
 import { fullDate, PartsBar } from "./reading";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { journalRepository, type UnexplainedTrade } from "@/core/db/repositories/journal";
 import { proofGateRepository } from "@/core/db/repositories/proof-gate";
 import { dateInTimeZone } from "@/core/finance";
 import { evaluateProofGate, PROOF_GATE, type ProofGateInputs, type ProofMeasure } from "@/core/research/proof-gate";
+import { explainTradeHref } from "@/lib/company-links";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 
@@ -35,7 +37,10 @@ async function ProofGateContent() {
   if (!ctx.ok) return <p className="mt-5 text-muted">{ctx.message}</p>;
   const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const counts = await proofGateRepository(db, user.id).counts({ start: PROOF_GATE.start, end: PROOF_GATE.end });
+  const [counts, unexplained] = await Promise.all([
+    proofGateRepository(db, user.id).counts({ start: PROOF_GATE.start, end: PROOF_GATE.end }),
+    journalRepository(db, user.id).tradesWithoutDecision(PROOF_GATE.start),
+  ]);
   const gate = evaluateProofGate(counts, today);
   const counted = gate.measures.filter((m) => m.status !== "not_measured");
   const met = counted.filter((m) => m.status === "met").length;
@@ -59,7 +64,7 @@ async function ProofGateContent() {
 
       <ol className="card divide-y divide-border px-4" aria-label="Proof measures">
         {gate.measures.map((m) => (
-          <Measure key={m.number} measure={m} done={doneShare(m.number, counts)} />
+          <Measure key={m.number} measure={m} done={doneShare(m.number, counts)} trades={m.number === 1 ? unexplained : []} />
         ))}
         <li className="py-4">
           <p className="font-semibold">Time spent reviewing</p>
@@ -102,7 +107,7 @@ function doneShare(measure: ProofMeasure["number"], c: ProofGateInputs): number 
   }
 }
 
-function Measure({ measure, done }: { measure: ProofMeasure; done: number }) {
+function Measure({ measure, done, trades }: { measure: ProofMeasure; done: number; trades: readonly UnexplainedTrade[] }) {
   const met = measure.status === "met";
   return (
     <li className="py-4">
@@ -115,6 +120,20 @@ function Measure({ measure, done }: { measure: ProofMeasure; done: number }) {
       </div>
       <p className="mt-2 text-[0.9375rem]">{measure.progress}</p>
       <p className="text-[0.84375rem] text-muted">Target: {measure.target}</p>
+      {trades.length > 0 && (
+        <p className="mt-1.5 text-[0.9375rem]">
+          Not counted, because no decision is written down for them:{" "}
+          {trades.map((t, i) => (
+            <span key={`${t.securityId}-${t.action}-${t.tradeDate}`}>
+              {i > 0 && ", "}
+              <Link href={explainTradeHref(t.securityId, t.action, t.tradeDate)} className="underline">
+                {t.ticker} {t.action === "buy" ? "bought" : "sold"} {fullDate(t.tradeDate)}
+              </Link>
+            </span>
+          ))}
+          .
+        </p>
+      )}
     </li>
   );
 }

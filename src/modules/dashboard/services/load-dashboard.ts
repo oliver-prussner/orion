@@ -18,8 +18,9 @@ import { loadPortfolioRules, portfolioChange, portfolioSnapshot, type PortfolioC
 import { currentThesisStates } from "@/core/theses/current";
 import { dailyDigest } from "@/core/automations";
 import { followedSecurities } from "@/core/briefing/load";
-import { alertItems, attentionItems, brokenThesisItems, approvalItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems, type AttentionItem } from "./attention";
+import { alertItems, attentionItems, brokenThesisItems, approvalItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems, tradeReasonItems, type AttentionItem } from "./attention";
 import { buyBelowFromExpected, loadOpportunityCards, loadPickDays, weeklyPicks, type OpportunityCards } from "./opportunities";
+import { PROOF_GATE } from "@/core/research/proof-gate";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadWaiting, waitingParts } from "@/core/research/waiting";
 import { bestNewFinds, loadUnfollowed, type NewFind } from "@/core/research/unfollowed";
@@ -68,7 +69,7 @@ export const COMING_UP_DAYS = 30;
 export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate, now: Date = new Date()): Promise<DashboardData> {
   const securityMaster = securityMasterRepository(db);
   const reading = { reports: researchRepository(db, userId).listReports(), newCompanies: loadNewCompanies(db, userId, now) };
-  const [snapshot, followed, reports, theses, alerts, policy, health, inbox, newCompanies, waiting, { companies: finds }] = await Promise.all([
+  const [snapshot, followed, reports, theses, alerts, policy, health, inbox, newCompanies, waiting, { companies: finds }, unexplained] = await Promise.all([
     portfolioSnapshot(db, userId, asOf),
     followedSecurities(db, userId, asOf),
     reading.reports,
@@ -80,6 +81,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     reading.newCompanies,
     loadWaiting(db, userId, now, reading),
     loadUnfollowed(db, userId, asOf, reading.reports),
+    journalRepository(db, userId).tradesWithoutDecision(PROOF_GATE.start),
   ]);
   const held = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
   const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
@@ -135,6 +137,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     ...approvalItems(waitingParts(waiting)),
     ...foundItems(newCompanies, asOf),
     ...tradeItems(inbox.length),
+    ...tradeReasonItems(unexplained, asOf),
     ...missingEntryItems(snapshot, actions),
     ...alertRows.filter((i) => i.kind !== "act-now"),
   ];

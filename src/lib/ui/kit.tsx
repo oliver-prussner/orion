@@ -256,9 +256,9 @@ export function PriceScale({ marks, small = false }: { marks: ScaleMarks; small?
 }
 
 /** A form or a long list that stays folded until it is wanted. No client JavaScript. */
-export function Fold({ summary, children }: { summary: string; children: ReactNode }) {
+export function Fold({ summary, children, id, open }: { summary: string; children: ReactNode; id?: string; open?: boolean }) {
   return (
-    <details className="card px-4 text-[0.9375rem]">
+    <details id={id} open={open} className="card px-4 text-[0.9375rem]">
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">{summary}</summary>
       <div className="pt-1 pb-4">{children}</div>
     </details>

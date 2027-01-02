@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 D-203: a trade since 19 December with no decision written down is asked about on Today ("Why did you buy…?"), which opens the decision form filled in, and is named on "Is Orion worth paying for?" (`tradesWithoutDecision`).
+- 2027-01-02 D-202: "Best use of new money", "What if I sell this?" and `check_sale` say what a replacement must earn a year once the tax on selling is paid (`switchHurdle`, `fullSaleTaxShares`), and which of the better ideas still reach it.
 - 2027-01-02 D-201: "What if I sell this?" (`/portfolio/sell`, `saleEffect`, `loadSaleCheck`) and the tool `check_sale`: the gain, the tax after this year's other gains and losses, what waiting for the 12-month discount saves, and the limits before and after. The capital gains page explains the tax law that changes on 1 July 2027.
 - 2027-01-02 Each of Orion's picks links to "What if I buy this?" with the company filled in (`fitHref`).
 - 2027-01-02 The weekly briefing puts what happened to a company before Orion's own new scores and valuations (`HAPPENED`, `sinceSummary`), and its headline counts only what happened. A stranger's US filing that names it comes after that, and a footnote or price table that does is folded away with the paperwork.

@@ -79,7 +79,10 @@ const ACTION_LABELS = { buy: "Buy", sell: "Sell", hold: "Hold", watch: "Watch", 
 async function SecurityContent({ params, searchParams }: PageProps) {
   await connection();
   const { securityId } = await params;
-  const part = parseCompanyPart((await searchParams).show);
+  const query = await searchParams;
+  const part = parseCompanyPart(query.show);
+  // From "Why did you buy…?" on Today: a trade already made, to write the reasons for (D-203).
+  const trade = z.object({ decided: z.enum(["buy", "sell"]), on: z.iso.date() }).safeParse(query);
   if (!databaseConfigured() || !z.uuid().safeParse(securityId).success) notFound();
   const ctx = await requireUserDb();
   if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
@@ -333,8 +336,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                   })}
                 />
               )}
-              <Fold summary="Record a decision">
-              <DecisionForm links={links} thesisId={current?.id ?? null} today={today} />
+              <Fold summary="Record a decision" id="record-decision" open={trade.success}>
+              <DecisionForm links={links} thesisId={current?.id ?? null} today={trade.success ? trade.data.on : today} action={trade.success ? trade.data.decided : undefined} />
             </Fold>
             </section>
 
