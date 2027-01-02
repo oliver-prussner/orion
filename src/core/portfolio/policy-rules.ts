@@ -1,7 +1,7 @@
 import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { checkPolicy, policyRuleLevel, type PlainDate, type PolicyLimits, type PolicyPosition, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
+import { checkPolicy, groupDigits, limitRoutes, policyRuleLevel, priceText, type Decimal, type LimitRoute, type Parcel, type PlainDate, type PolicyLimits, type PolicyPosition, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
 import { holdingCorrelations } from "./correlations";
 import { expectedReturnsNow } from "./expected-returns";
 import { portfolioSnapshot, type AccountSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "./snapshot";
@@ -33,7 +33,7 @@ export function portfolioPolicyCheck(
   sectors: ReadonlyMap<string, string>,
   speculative: ReadonlyMap<string, boolean> = new Map(),
   movesTogether?: readonly (readonly string[])[],
-): { results: PolicyRuleResult[]; unpriced: string[] } {
+): { results: PolicyRuleResult[]; positions: PolicyPosition[]; unpriced: string[] } {
   const positions: PolicyPosition[] = [];
   const unpriced = new Set<string>();
   for (const account of accounts) {
@@ -53,7 +53,27 @@ export function portfolioPolicyCheck(
       });
     }
   }
-  return { results: checkPolicy(limits, positions, movesTogether), unpriced: [...unpriced].sort() };
+  return { results: checkPolicy(limits, positions, movesTogether), positions, unpriced: [...unpriced].sort() };
+}
+
+/** Parcels and unit values for the capital gain of a sale: only companies held in one account, because the oldest shares go first in each account. */
+function saleInputs(accounts: readonly AccountSnapshot[]): { parcels: Map<string, readonly Parcel[]>; unitValues: Map<string, Decimal> } {
+  const parcels = new Map<string, readonly Parcel[]>();
+  const unitValues = new Map<string, Decimal>();
+  const seen = new Set<string>();
+  for (const account of accounts) {
+    for (const h of account.valuation?.holdings ?? []) {
+      if (seen.has(h.securityId)) {
+        parcels.delete(h.securityId);
+        continue;
+      }
+      seen.add(h.securityId);
+      if (h.marketValue === null || !h.quantity.greaterThan(0)) continue;
+      unitValues.set(h.securityId, h.marketValue.dividedBy(h.quantity));
+      parcels.set(h.securityId, (account.ledger?.parcels ?? []).filter((p) => p.securityId === h.securityId));
+    }
+  }
+  return { parcels, unitValues };
 }
 
 export interface PortfolioRule {
@@ -71,6 +91,10 @@ export type PortfolioRules =
       readonly suggested: boolean;
       /** One per limit the policy sets, worst first (over, unknown, near, within). */
       readonly rules: readonly PortfolioRule[];
+      /** What it takes to get back within each limit that is over (D-184). */
+      readonly routes: readonly LimitRoute[];
+      /** The currency of the amounts in `routes`. */
+      readonly currency: string;
       readonly unpriced: readonly string[];
       /** Accounts left out until their ledger problem is fixed. */
       readonly skipped: readonly string[];
@@ -108,12 +132,14 @@ export async function loadPortfolioRules(db: PortfolioDatabase, userId: string, 
   const speculative = new Map<string, boolean>();
   for (const [id, e] of expected) if (e.riskTier !== null) speculative.set(id, e.riskTier === "speculative");
   const policy = saved ?? SUGGESTED_POLICY;
-  const { results, unpriced } = portfolioPolicyCheck(policy, healthy, securities, sectors, speculative, together.groups);
+  const { results, positions, unpriced } = portfolioPolicyCheck(policy, healthy, securities, sectors, speculative, together.groups);
   return {
     status: "checked",
     policy,
     suggested: saved === null,
     rules: rankRules(results),
+    routes: limitRoutes({ limits: policy, positions, movesTogether: together.groups, asOf, ...saleInputs(healthy) }),
+    currency: currencies[0]!,
     unpriced,
     skipped: snapshot.accounts.filter((a) => a.problem).map((a) => a.account.name),
   };
@@ -135,4 +161,47 @@ export function ruleText(rule: PortfolioRule): string {
     case "unknown":
       return `${label}: unknown, ${r.rule === "max_speculative" ? "no risk tier" : "no sector"} recorded for ${r.offenders.join(", ")}`;
   }
+}
+
+const dollars = (v: Decimal, currency: string) => priceText(v.toDecimalPlaces(0, 2), currency, 0);
+const units = (v: Decimal) => groupDigits(v, v.decimalPlaces());
+const percent = (v: Decimal) => `${v.toDecimalPlaces(1).toString()}%`;
+const list = (labels: readonly string[]) => (labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`);
+
+export interface RouteText {
+  /** Selling part and putting the money into something else. */
+  readonly sell: string;
+  /** The capital gain that sale would make; null for a group or sector, or when it cannot be worked out. */
+  readonly gain: string | null;
+  /** Why keeping the money as cash takes more. */
+  readonly keepCash: string;
+  /** Adding new money elsewhere, selling nothing. */
+  readonly add: string;
+  /** What is left once each company is back at its own limit. */
+  readonly after: string | null;
+}
+
+/** A route in plain sentences: arithmetic on ollie's own limits, never a suggestion to trade. `date` writes a date for the reader. */
+export function routeText(route: LimitRoute, currency: string, date: (d: PlainDate) => string = (d) => d): RouteText {
+  const { sale, sellAndKeepCash: cash, members } = route;
+  const what = sale ? `${units(sale.units)} of ${units(sale.unitsHeld)} ${route.label} shares, about ${dollars(route.sellAndReinvest, currency)}` : `about ${dollars(route.sellAndReinvest, currency)} of ${members.length > 1 ? `${list(members)} between them` : list(members)}`;
+  const outside = route.rule === "max_position" ? "other investments that have room" : route.rule === "max_sector" ? "other sectors" : "investments outside this group";
+  const gained = sale && !sale.gain.isNegative();
+  const discount = !sale || !gained || sale.gain.isZero()
+    ? ""
+    : sale.allDiscountableFrom !== null
+      ? ` So far ${sale.discountableGain.isZero() ? "none" : dollars(sale.discountableGain, currency)} of it is on shares held past 12 months; from ${date(sale.allDiscountableFrom)} all of it would be.`
+      : " All the shares with a gain are past 12 months, so the discount applies.";
+  return {
+    sell: `Sell ${what}, and put the money into ${outside}.`,
+    gain: sale ? `That sale would make a capital ${gained ? "gain" : "loss"} of about ${dollars(sale.gain.abs(), currency)} before brokerage.${discount}` : null,
+    keepCash:
+      cash.status === "works"
+        ? `If you keep the money as cash, it takes about ${dollars(cash.amount, currency)}, because your limits count investments only.`
+        : cash.status === "others_go_over"
+          ? `If you keep the money as cash, ${list(cash.labels)} would go over the limit too, because your limits count investments only.`
+          : "Keeping the money as cash cannot get you there: what is left is too small for this limit.",
+    add: `Or sell nothing and add about ${dollars(route.addElsewhere, currency)} of new money to ${outside}.`,
+    after: route.percentAfterCompanies === null ? null : `With each company back at its own limit, this would be ${percent(route.percentAfterCompanies)}, ${route.percentAfterCompanies.greaterThan(route.limitPercent) ? "still over" : "within the limit"}.`,
+  };
 }

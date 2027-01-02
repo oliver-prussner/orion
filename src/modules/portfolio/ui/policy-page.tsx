@@ -2,10 +2,10 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
 import { getDb } from "@/core/db/server";
-import { dateInTimeZone, type Decimal, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
-import { loadPortfolioRules, RULE_LABELS } from "@/core/portfolio";
+import { dateInTimeZone, type Decimal, type LimitRoute, type PlainDate, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
+import { loadPortfolioRules, routeText, RULE_LABELS } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
-import { PageTitle, Section } from "@/lib/ui/kit";
+import { PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
 import { grouped, Notice } from "./exposure-table";
 import { Approval } from "@/lib/ui/approval";
 import { acceptSuggestedRulesAction } from "./actions";
@@ -101,10 +101,11 @@ async function PolicyContent() {
 }
 
 async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: string }) {
-  const checked = await loadPortfolioRules(getDb(), userId, dateInTimeZone(new Date(), "Australia/Sydney"));
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const checked = await loadPortfolioRules(getDb(), userId, today);
   if (checked.status === "no-accounts") return <Notice>Once your trades are in, this shows how you stand against each rule.</Notice>;
   if (checked.status === "mixed-currencies") return <Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice>;
-  const { rules, unpriced, skipped } = checked;
+  const { rules, routes, currency, unpriced, skipped } = checked;
 
   const over = rules.filter((r) => r.level === "over").length;
   return (
@@ -128,6 +129,7 @@ async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: 
                 </div>
                 <TargetBar share={(r.actualPercent?.toNumber() ?? 0) / 100} target={r.limitPercent.toNumber() / 100} over={level === "over"} />
                 <p className="mt-2 text-[0.84375rem] text-muted">{resultText(r, level)}</p>
+                <WaysBack routes={routes.filter((x) => x.rule === r.rule)} currency={currency} today={today} />
               </li>
             ))}
           </ul>
@@ -139,6 +141,31 @@ async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: 
         {skipped.length > 0 && <p>Left out until a trade that does not add up is fixed: {skipped.join(", ")}.</p>}
       </div>
     </div>
+  );
+}
+
+/** What it takes to get back within a broken limit (D-184): arithmetic on ollie's own limits, never a suggestion to trade. */
+function WaysBack({ routes, currency, today }: { routes: readonly LimitRoute[]; currency: string; today: PlainDate }) {
+  if (routes.length === 0) return null;
+  return (
+    <SmallPrint summary="What it takes to get back">
+      <div className="flex flex-col gap-4">
+        {routes.map((route) => {
+          const t = routeText(route, currency, (d) => shortDate(d, today));
+          return (
+            <div key={route.label} className="flex flex-col gap-2">
+              {routes.length > 1 && <p className="font-semibold text-foreground">{route.label}</p>}
+              {t.after && <p>{t.after}</p>}
+              <p className="text-foreground">{t.sell}</p>
+              {t.gain && <p>{t.gain}</p>}
+              <p>{t.keepCash}</p>
+              <p className="text-foreground">{t.add}</p>
+            </div>
+          );
+        })}
+        <p>The sums behind your own limit, not a suggestion to trade or tax advice.</p>
+      </div>
+    </SmallPrint>
   );
 }
 
