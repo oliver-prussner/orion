@@ -45,8 +45,10 @@ In its own session. The full file from `get_research_instructions`: accounts, fo
 
 Three tools help a full case, each in proportion to what it can change:
 - **Does management keep its word?** Look at `list_management_promises`. If there is no record, take **one** older document that gives guidance, record every number and date in it with `save_management_promises`, then look up how each ended. Never choose only the kept or the broken ones, and say how many the answer rests on.
-- **US companies: what peers sell for.** `compare_us_peers` with peers chosen by what they do, before looking at their prices. It checks our value and never replaces it: if the two are far apart, explain why. If its figures look wrong next to the filing, trust the filing and say so in `missed`.
+- **US companies: what peers sell for.** `compare_us_peers` with peers chosen by what they do, before looking at their prices. Keep a useful one with `save_us_peer_comparison`. It checks our value and never replaces it: if the two are far apart, explain why. If its figures look wrong next to the filing, trust the filing and say so in `missed`.
 - **ASX companies that spend cash:** `quarterlyCash` in `get_company_figures` gives the quarterly cash reports Orion has read. Open the report itself only for what is missing there.
+
+**Every week, in the Sunday review:** call `list_management_promises` without a company and record, with `save_management_promises`, how the promises past their date ended, where the company has published it. Two page reads each, five promises at most; leave the rest for the next week. Company reports in PDF read well with `read_report_pages`.
 
 ## Order of work
 Priority is 0 to 100: room to rise 25, not in the price yet 20, likelihood 15, catalyst 15, quality 10, holds up if wrong 10, evidence 5. It orders reading only. Two scores stay separate and unchanged: **business quality** and **opportunity** (`get_score_instructions`). A great company at a full price is not an opportunity.

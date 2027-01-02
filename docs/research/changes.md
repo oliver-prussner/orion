@@ -4,7 +4,7 @@ Newest first. Each says what should get better, so the weekly review can tell wh
 
 ## 2 January 2027: three new tools in deep research
 - Full cases now record whether management kept its promises, compare US companies with their peers, and take quarterly cash figures from Orion instead of reading the reports again.
-- **Should improve:** fewer page reads for cash, and a view of management that rests on a record. **Undo if** a full case costs more and no verdict or value changes. **Check on:** 31 January.
+- **Should improve:** fewer page reads for cash, and a view of management that rests on a record. The Sunday review records how promises that fell due ended. **Undo if** a full case costs more and no verdict or value changes. **Check on:** 31 January.
 
 ## 2 January 2027: what ollie owns comes first
 - The pipeline never looked at ollie's own holdings, and one company held had no research at all. Companies owned (not funds) without research now go first to deep research, whatever their price.
