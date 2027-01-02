@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScoreRun } from "@/core/db/repositories/score-runs";
 import { toDecimal, type PlainDate } from "@/core/finance";
-import { pillarLine, priceRisk, rankOpportunities } from "./opportunity-ranking";
+import { pillarLine, priceRisk, rankOpportunities, shownScore } from "./opportunity-ranking";
 
 const run = (over: Partial<ScoreRun> & Pick<ScoreRun, "kind">): ScoreRun => ({
   id: `run-${Math.random()}`,
@@ -83,5 +83,17 @@ describe("priceRisk", () => {
       { part: "drawdown", level: 3 },
     ]);
     expect(r.rating.rating).toBe(4);
+  });
+});
+
+describe("shownScore", () => {
+  it("is the cap when a hard rule capped the score, the total otherwise", () => {
+    const verdict = { action: "wait_for_price" as const, reasons: [] };
+    expect(shownScore(run({ kind: "opportunity", total: toDecimal("58.1"), verdict: { ...verdict, score: "50", capped: true } }))?.toString()).toBe("50");
+    expect(shownScore(run({ kind: "opportunity", total: toDecimal("58.1"), verdict: { ...verdict, score: "58.1", capped: false } }))?.toString()).toBe("58.1");
+    expect(shownScore(run({ kind: "quality", total: toDecimal(70) }))?.toString()).toBe("70");
+    // Too little evidence on quality gives no verdict, but the points are still worth showing.
+    expect(shownScore(run({ kind: "opportunity", total: toDecimal(40), verdict: { score: null, capped: false, action: "insufficient_evidence", reasons: [] } }))?.toString()).toBe("40");
+    expect(shownScore(undefined)).toBeNull();
   });
 });

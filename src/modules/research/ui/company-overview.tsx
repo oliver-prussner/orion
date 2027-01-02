@@ -1,6 +1,7 @@
 import { WatchCompany } from "./watch-form";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import Link from "next/link";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import type { ReportListItem } from "@/core/db/repositories/research";
@@ -126,8 +127,8 @@ export async function CompanyOverview({
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
   const news = timeline.items.filter((i) => NEWS_KINDS.has(i.kind) && !i.routine);
   const scores = [
-    ["Quality", quality[0], proposed.quality],
-    ["Opportunity", opportunity[0], proposed.opportunity],
+    ["Quality", quality[0], proposed.runs.quality],
+    ["Opportunity", opportunity[0], proposed.runs.opportunity],
   ] as const;
 
   const prepared = [accounts.some((a) => `${a.exchange}:${a.code}` === code) && "accounts", draft && "a report", valuations.length > 0 && "a valuation", bearCases.has(securityId) && "the case against it", drafts.length > 0 && (drafts.length === 1 ? "a score" : `${drafts.length} scores`)].filter((x) => typeof x === "string");
@@ -176,8 +177,8 @@ export async function CompanyOverview({
                       key={label}
                       href={companyHref(securityId, run.total ? "scores" : "evidence-gaps")}
                       title={label}
-                      detail={run.total ? `${label === "Quality" ? "How good the business is" : ("verdict" in run ? run.verdict?.action : null) === "insufficient_evidence" ? "No verdict until the quality score has enough evidence" : "Whether now is a good time to buy"}${saved ? "" : ". A draft: it counts once you accept it"}` : "Not enough evidence for a score yet. See what's missing"}
-                      right={run.total ? `${run.total.toFixed(0)} of 100` : undefined}
+                      detail={run.total ? `${label === "Quality" ? "How good the business is" : run.verdict?.action === "insufficient_evidence" ? "No verdict until the quality score has enough evidence" : "Whether now is a good time to buy"}${saved ? "" : ". A draft: it counts once you accept it"}` : "Not enough evidence for a score yet. See what's missing"}
+                      right={run.total ? `${shownScore(run)!.toFixed(0)} of 100` : undefined}
                     />
                   );
                 },

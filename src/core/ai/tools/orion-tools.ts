@@ -1,5 +1,6 @@
 import { Listing, listingNames, today } from "./listings";
 import { getResearchPipeline, saveLeads, saveResearchRun } from "./research-pipeline-tools";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
@@ -970,7 +971,8 @@ const scoreSummary = (run: ScoreRun) => ({
   kind: run.kind,
   asOf: run.asOf,
   template: `${run.templateId} v${run.templateVersion}`,
-  total: run.total === null ? null : run.total.toString(),
+  total: shownScore(run)?.toString() ?? null,
+  ...(run.verdict?.capped ? { beforeHardRule: run.total?.toString() ?? null } : {}),
   range: { low: run.low.toString(), high: run.high.toString() },
   grade: run.grade,
   evidenceCoverage: run.coverage.toString(),
@@ -989,7 +991,7 @@ async function proposedFor(ctx: ToolContext, securityId: string) {
 const PROPOSED_NOTE = "ifDraftsAccepted is what the scores would be if ollie accepted the drafts waiting now. It is not saved and does not count yet: always call it a draft score.";
 
 const SCORE_NOTE =
-  "Scores are out of 100 with a range and a confidence grade (A best, D = not enough evidence, so no total). evidenceCoverage is the share of points backed by current evidence. A score is a screening aid, never a reason to buy on its own.";
+  "Scores are out of 100 with a range and a confidence grade (A best, D = not enough evidence, so no total). evidenceCoverage is the share of points backed by current evidence. beforeHardRule, when present, is what the points added up to before a hard rule capped the total; range is before the cap too. A score is a screening aid, never a reason to buy on its own.";
 
 async function scoredLabels(ctx: ToolContext, ids: readonly string[]) {
   const found = await securityMasterRepository(ctx.db).findByIdsWithExchange(ids);
@@ -1018,7 +1020,7 @@ const getScores = defineTool({
         opportunity: opportunity[0] ? scoreSummary(opportunity[0]) : null,
         history: {
           quality: quality.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade })),
-          opportunity: opportunity.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade, action: r.verdict?.action ?? null })),
+          opportunity: opportunity.map((r) => ({ asOf: r.asOf, total: shownScore(r)?.toString() ?? null, grade: r.grade, action: r.verdict?.action ?? null })),
         },
         ifDraftsAccepted: await proposedFor(ctx, sec.id),
         note: `${SCORE_NOTE} ${PROPOSED_NOTE}`,
@@ -1114,7 +1116,7 @@ const listOpportunities = defineTool({
     const rows = [...latest.entries()].filter(([, r]) => r.opportunity && (!action || r.opportunity.verdict?.action === action));
     const name = await scoredLabels(ctx, rows.map(([id]) => id));
     const rank = (r: ScoreRun) => ACTION_ORDER.indexOf((r.verdict?.action ?? "insufficient_evidence") as (typeof ACTION_ORDER)[number]);
-    rows.sort(([, a], [, b]) => rank(a.opportunity!) - rank(b.opportunity!) || (b.opportunity!.total ?? toDecimal(-1)).comparedTo(a.opportunity!.total ?? toDecimal(-1)));
+    rows.sort(([, a], [, b]) => rank(a.opportunity!) - rank(b.opportunity!) || (shownScore(b.opportunity) ?? toDecimal(-1)).comparedTo(shownScore(a.opportunity) ?? toDecimal(-1)));
     const pickPrices = new Map(
       await Promise.all(rows.slice(0, PICK_PRICES_SHOWN).map(async ([id, r]) => [id, pickPriceSentence(await loadPickPrice(ctx.db, ctx.userId, id, today(ctx), r.opportunity))] as const)),
     );

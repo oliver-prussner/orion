@@ -3,6 +3,7 @@ import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
@@ -132,7 +133,7 @@ async function ResearchContent() {
   const parts = waitingParts(waiting);
   const staleIds = new Set(stale.map((s) => s.securityId));
   const listed = new Set(unfollowed.map((c) => c.id));
-  const companies = orderByOpportunity(reports.filter((r) => followed.has(r.security.id) || !listed.has(r.security.id)), (r) => allScores.get(r.security.id)?.opportunity?.total ?? null);
+  const companies = orderByOpportunity(reports.filter((r) => followed.has(r.security.id) || !listed.has(r.security.id)), (r) => shownScore(allScores.get(r.security.id)?.opportunity));
   const labels = new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]));
 
   return (
@@ -238,7 +239,7 @@ function Company({
   const facts = [
     security.ticker,
     scores?.quality?.total && `quality ${scores.quality.total.toFixed(0)}`,
-    scores?.opportunity?.total && `opportunity ${scores.opportunity.total.toFixed(0)}`,
+    scores?.opportunity?.total && `opportunity ${shownScore(scores.opportunity)!.toFixed(0)}`,
     !scores?.quality && !scores?.opportunity && "not scored yet",
   ].filter(Boolean);
   const standing = price && value ? (value.currency === close.currency ? standingWords(price, { low: value.low, base: value.valuePerShare, high: value.high }) : `Valued in ${value.currency}`) : "Not valued yet";
@@ -304,7 +305,7 @@ function StaleQueue({ items, today, checks }: { items: readonly StaleItem[]; tod
 function SavedScores({ drafts, labels, scores }: { drafts: readonly ScoreDraft[]; labels: ReadonlyMap<string, string>; scores: ReadonlyMap<string, { quality?: ScoreRun; opportunity?: ScoreRun }> }) {
   if (drafts.length === 0) return null;
   const rows = [...new Set(drafts.map((d) => d.securityId))].map((id) => ({ id, label: labels.get(id) ?? "Unknown security", ...scores.get(id) })).sort((a, b) => a.label.localeCompare(b.label));
-  const text = (run: ScoreRun | undefined) => (!run ? "not scored" : run.total === null ? "not enough evidence yet" : `${run.total.toFixed(1)} of 100`);
+  const text = (run: ScoreRun | undefined) => (!run ? "not scored" : run.total === null ? "not enough evidence yet" : `${shownScore(run)!.toFixed(1)} of 100`);
   return (
     <Topic id="saved-scores" title="Your scores" answer={`${rows.length} ${rows.length === 1 ? "company" : "companies"} scored`}>
       <ul aria-label="Scores you saved this week" className="divide-y divide-border">

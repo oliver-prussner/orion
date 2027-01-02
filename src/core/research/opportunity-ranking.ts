@@ -39,6 +39,16 @@ export interface OpportunityRanking {
   readonly notEnoughEvidence: { securityId: string; opportunity: ScoreRun; quality: ScoreRun | null }[];
 }
 
+/**
+ * The score to show and sort by everywhere: the total, or the cap when a hard
+ * rule capped it (D-041). One function, so that no screen shows the uncapped
+ * number beside a sentence that says it is capped.
+ */
+export function shownScore(run: Pick<ScoreRun, "total" | "verdict"> | null | undefined): Decimal | null {
+  if (!run) return null;
+  return run.verdict?.capped && run.verdict.score !== null ? toDecimal(run.verdict.score) : run.total;
+}
+
 export function rankOpportunities(latest: ReadonlyMap<string, { quality?: ScoreRun; opportunity?: ScoreRun }>): OpportunityRanking {
   const ranked: RankedOpportunity[] = [];
   const notEnoughEvidence: OpportunityRanking["notEnoughEvidence"] = [];

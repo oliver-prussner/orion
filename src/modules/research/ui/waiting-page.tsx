@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import type { LinkDraft } from "@/core/db/repositories/link-drafts";
 import { bearCasesRepository, type BearCaseRow } from "@/core/db/repositories/bear-cases";
@@ -78,7 +79,7 @@ async function Content() {
   const codes = new Map([...names].map(([id, n]) => [id, n.code]));
   const code = (id: string) => codes.get(id) ?? "Unknown security";
   const nameOf = (id: string) => names.get(id)?.name ?? code(id);
-  const chance = (id: string) => proposed.get(id)?.opportunity?.total ?? null;
+  const chance = (id: string) => shownScore(proposed.get(id)?.runs.opportunity);
   const byChance = <T extends { readonly securityId: string }>(items: readonly T[]) => orderByOpportunity([...items].sort((a, b) => code(a.securityId).localeCompare(code(b.securityId))), (x) => chance(x.securityId));
   const rest = byCompany(waiting, codes, new Set(waiting.statements.filter((s) => checkDraft(s.body).file).map((s) => s.id)));
   const work = byChance(rest.companies);
@@ -279,7 +280,7 @@ function Work({
       <p className="-mt-2 text-[0.84375rem] text-muted">
         {code} · {parts.join(", ").replace("case against it", "case against")}
       </p>
-      <KeyFacts value={worth} close={close} verdict={bearCase?.verdict ?? accepted.verdict ?? null} score={scores?.opportunity?.total ?? null} />
+      <KeyFacts value={worth} close={close} verdict={bearCase?.verdict ?? accepted.verdict ?? null} score={shownScore(scores?.runs.opportunity)} />
     </Approval>
   );
   if (!canDismiss) return card;

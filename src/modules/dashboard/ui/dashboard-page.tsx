@@ -427,7 +427,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
         <dt className="text-muted">Opportunity</dt>
         <dd className="tabular-nums">
-          {c.score.toFixed(1)}/100 (range {c.range.low.toFixed(0)}–{c.range.high.toFixed(0)}){c.capped && " after a hard rule"}
+          {c.score.toFixed(1)}/100 ({c.capped ? "capped by a hard rule; before it, " : "range "}{c.range.low.toFixed(0)}–{c.range.high.toFixed(0)})
           {c.action && <> · {verdictTitle({ action: c.action, reasons: c.reasons })}</>}
         </dd>
         <dt className="text-muted">Buy below</dt>
