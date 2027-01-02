@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 Recording a buy of a company judged to have serious governance red flags asks for a written reason first, like the other buy checks (D-186).
 - 2027-01-02 An opportunity score capped by a hard rule shows the capped number everywhere (`shownScore`): company pages, lists, comparisons, watchlists, proposed scores and the connector tools showed and sorted by the number before the cap, while the Dashboard showed the cap. The company page and the tools also say what the points added up to.
 - 2027-01-02 Performance and the portfolio review compare the portfolio with the ASX 200 as well as the S&P 500 without anyone choosing a fund (`MARKET_FUNDS`, D-187). The daily price job and the Sunday dividend job read both funds.
 - 2027-01-02 The portfolio review says when Claude has already drafted the reasons for owning a company, so the next step is one press rather than writing them.

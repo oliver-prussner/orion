@@ -6,11 +6,13 @@ import { signedInUser } from "@/core/auth/server";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { ThesisCheckError, thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
 import { buyDecisionProblems } from "@/core/research/buy-checks";
+import { hasSeriousRedFlags } from "@/core/research/opportunity-facts";
 import { pillarsFromForm } from "../services/thesis-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -131,16 +133,18 @@ export async function recordDecisionAction(_prev: JournalState, form: FormData):
     const ctx = await requireUserDb();
     if (!ctx.ok) return { status: "error", message: ctx.message };
     const { db, user } = ctx;
-    const [[latest], bearCase, policy] = await Promise.all([
+    const [[latest], bearCase, policy, scores] = await Promise.all([
       valuationsRepository(db, user.id).listVersions(securityId.data),
       bearCasesRepository(db, user.id).latestPublished(securityId.data),
       investmentPolicyRepository(db, user.id).current(),
+      scoreRunsRepository(db, user.id).latestBySecurity([securityId.data]),
     ]);
     const problems = buyDecisionProblems({
       today: dateInTimeZone(new Date(), "Australia/Sydney"),
       latestValuation: latest ? { versionNumber: latest.versionNumber, hasProbabilities: latest.inputs.weights !== undefined, riskTier: latest.inputs.riskTier ?? null } : null,
       latestBearCase: bearCase ? { versionNumber: bearCase.versionNumber, asOf: plainDate(bearCase.asOf) } : null,
       bearCaseMaxAgeDays: policy?.bearCaseMaxAgeDays ?? undefined,
+      seriousRedFlags: hasSeriousRedFlags(scores.get(securityId.data)?.quality ?? null),
     });
     if (problems.length > 0) {
       // An override needs a real reason (issue #252); it is stored on the decision and audited with it.
