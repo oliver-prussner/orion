@@ -23,7 +23,8 @@ async function itemsFor(db: Database, userId: string, securityIds: readonly stri
     timelineRepository(db, userId).rows(securityIds, recordedSince),
     pricesRepository(db).closesBetween(securityIds, closesFrom < from ? from : closesFrom, today),
   ]);
-  return buildTimeline(withoutRepeats(events), rows, securityIds, closes);
+  // Promises are fetched by when they were recorded, and a record filled in later reaches back years.
+  return buildTimeline(withoutRepeats(events), rows, securityIds, closes).filter((i) => i.kind !== "promise" || i.date >= from);
 }
 
 export interface CompanyTimeline {
