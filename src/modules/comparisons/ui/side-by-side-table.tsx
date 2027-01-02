@@ -2,6 +2,7 @@ import { dateStanding, dateTitle } from "@/core/catalysts/words";
 import type { ReactNode } from "react";
 import { RANKING_YEARS } from "@/core/portfolio";
 import { shownScore } from "@/core/research/opportunity-ranking";
+import { keptText } from "@/core/research/promise-words";
 import { verdictTitle } from "@/core/research/opportunity-words";
 import { plainDate, priceText, type Decimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
@@ -90,6 +91,13 @@ const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: s
       if (c.trailingDividend.isZero()) return none("No dividend recorded in the last 12 months.");
       const paid = `${c.trailingDividend.toFixed(3)} ${c.price?.currency ?? ""} a share in the last 12 months${c.latestFranking !== null ? `, latest ${c.latestFranking.toFixed(0)}% franked` : ""}.`;
       return c.dividendYield ? { short: percent(c.dividendYield, 2), why: paid } : none(paid);
+    },
+  },
+  {
+    label: "Management kept its word",
+    answer: (c) => {
+      const kept = keptText(c.credibility ?? undefined);
+      return kept ? { short: `${c.credibility!.delivered} of ${c.credibility!.resolved}`, why: `${kept}.` } : none("No forecast or promise checked yet.");
     },
   },
   {

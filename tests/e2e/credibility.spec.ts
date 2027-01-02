@@ -50,4 +50,9 @@ test("record a management promise and its outcome, and see the share kept (#254)
   await expect(since).toContainText("2 new: 1 fact, 1 guidance item.");
   await since.getByRole("button", { name: "Mark as read" }).click();
   await expect(page.getByLabel("Since you last looked")).toContainText("Nothing new");
+
+  // The company's first tab says how the record stands, and leads to it.
+  await page.goto(`/research/security/${id}`);
+  await page.getByRole("link", { name: /Nearly kept the one forecast or promise checked/ }).click();
+  await expect(page.getByRole("heading", { name: "Does management keep its word?" })).toBeInViewport();
 });
