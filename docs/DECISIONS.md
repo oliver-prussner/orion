@@ -1355,3 +1355,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Migrate production during the build (no rehearsal, and it takes the person out). Merge every migration one release before its code (two merges each time, and a rule that is easy to forget). Turn off automatic deployments and start them from GitHub (needs a Vercel token).
 - **Trade-offs:** The next deployment queues behind a waiting build. The old version runs against the new tables for a minute or so, so a migration may add but not drop or rename what the old version uses; that goes in a later merge.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; refines D-034).
+
+## D-195 Every trade is judged against the index from its own day
+- **Decision:** "How you're doing" and `get_portfolio_review` show, for each buy and sell, what the shares have returned since against the ASX 200 fund. The share side starts at the trade's own price with brokerage, the fund at that day's close, and both end on the same day. Dividends count on both sides or on neither. A buy is judged as if every share was kept; a sale helped when the shares then did worse than the index. Parts of one order on one day count as one trade.
+- **Why:** Orion could say how the whole portfolio did and never which decisions helped. Looking back at decisions (PRODUCT_SPEC §12) waited for ollie to write each one down.
+- **Alternatives:** Only judge trades with a written reason (almost none yet). Judge a buy up to its sale (a good sale would then hide a bad buy, and the other way round).
+- **Trade-offs:** Trades from before the free price history (about a year) can't be compared, and the list says so. Under 30 judged trades the screen says luck explains the count as well as skill does.
+- **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §12).

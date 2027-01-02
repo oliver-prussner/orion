@@ -57,6 +57,7 @@ export * from "./scoring/index";
 export * from "./credibility";
 export * from "./attribution";
 export * from "./total-return";
+export * from "./trade-results";
 export * from "./income";
 export * from "./capital-gains";
 export * from "./pick-track-record";
