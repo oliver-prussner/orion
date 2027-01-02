@@ -72,3 +72,8 @@ export function fitHref(exchange: string | null, ticker: string, amount?: string
 export function sellHref(exchange: string, ticker: string, units?: string): string {
   return `/portfolio/sell?holding=${encodeURIComponent(`${exchange}:${ticker}`)}${units ? `&units=${encodeURIComponent(units)}` : ""}`;
 }
+
+/** The company's decision form, opened and filled in for a trade already made. */
+export function explainTradeHref(securityId: string, action: "buy" | "sell", tradeDate: string): string {
+  return `${companyPartHref(securityId, "notes")}&decided=${action}&on=${tradeDate}#record-decision`;
+}

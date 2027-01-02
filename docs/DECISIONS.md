@@ -1411,3 +1411,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Compare after-tax values at the end of three years (that needs the 2027 rules, an inflation forecast and a guess at when each is sold). Leave tax to ollie (the page then argues for swaps that lose money).
 - **Trade-offs:** It leans towards keeping: selling now also settles tax that would come due later, which is not counted. Brokerage is not counted either.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-201 and the ranking of issue #194).
+
+## D-203 A trade with no reasons is asked about, and named on the scorecard
+- **Decision:** A buy or sell since the proof period began (19 December 2026) with no decision of the same kind written down from 30 days before it onwards shows on Today for 60 days as "Why did you buy…?". It opens the decision form with the side and the date filled in. "Is Orion worth paying for?" names every such trade under measure 1. The measure and its threshold stay as D-037 set them.
+- **Why:** Trades arrive from CommSec by themselves, and decisions only when ollie opens a company's notes. A trade without one was invisible, so the measure "every buy and sell" could read as met while trades were missing. Reasons written weeks later are coloured by what the price did.
+- **Alternatives:** Count them against the measure (changes the scorecard ollie agreed to). Let Claude guess the reason (not ollie's reason). Ask in an alert (one more thing to rate).
+- **Trade-offs:** A buy recorded after the fact still meets the buy checks, and asks why they did not fit when they fail.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-033 and D-037).

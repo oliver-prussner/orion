@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
 import { rankRules } from "@/core/portfolio";
-import { alertItems, approvalItems, attentionItems, brokenThesisItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems } from "./attention";
+import { alertItems, approvalItems, attentionItems, brokenThesisItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems, tradeReasonItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -138,5 +138,17 @@ describe("tradeItems", () => {
     expect(tradeItems(0)).toEqual([]);
     expect(tradeItems(1)[0]!.title).toBe("A CommSec trade to add");
     expect(tradeItems(2)).toMatchObject([{ tag: "Update", title: "2 CommSec trades to add", href: "/portfolio/trades" }]);
+  });
+});
+
+describe("tradeReasonItems", () => {
+  it("asks once for each company and side, while the trade is fresh", () => {
+    const t = (ticker: string, action: "buy" | "sell", tradeDate: string) => ({ securityId: ticker, ticker, action, tradeDate });
+    const items = tradeReasonItems([t("AAA", "buy", "2027-01-20"), t("AAA", "buy", "2027-01-05"), t("AAA", "sell", "2027-01-04"), t("BBB", "buy", "2026-12-01")], plainDate("2027-02-01"));
+    expect(items.map((i) => [i.title, i.href])).toEqual([
+      ["Why did you buy AAA?", "/research/security/AAA?show=notes&decided=buy&on=2027-01-20#record-decision"],
+      ["Why did you sell AAA?", "/research/security/AAA?show=notes&decided=sell&on=2027-01-04#record-decision"],
+    ]);
+    expect(items[0]!.detail).toContain("You bought on 20 Jan and wrote no reason.");
   });
 });

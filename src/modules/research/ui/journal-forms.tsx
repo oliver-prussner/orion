@@ -179,7 +179,7 @@ export function ManualCheckForm({ thesisId, indicatorKey, label }: { thesisId: s
   );
 }
 
-export function DecisionForm({ links, thesisId, today }: { links: Links; thesisId: string | null; today: string }) {
+export function DecisionForm({ links, thesisId, today, action = "watch" }: { links: Links; thesisId: string | null; today: string; action?: "buy" | "sell" | "watch" }) {
   return (
     <ResultForm action={recordDecisionAction} className="group flex flex-col gap-3" button="Record decision" after={<p className="text-xs text-muted">Decisions are a permanent record for later review; they cannot be edited or deleted. Orion never places trades.</p>}>
       <input type="hidden" name="securityId" value={links.securityId} />
@@ -187,7 +187,7 @@ export function DecisionForm({ links, thesisId, today }: { links: Links; thesisI
       <div className="fields">
         <label className="flex flex-col gap-1 text-sm">
           Decision
-          <select name="action" defaultValue="watch" className="rounded border border-border bg-transparent px-2 py-1.5">
+          <select name="action" defaultValue={action} className="rounded border border-border bg-transparent px-2 py-1.5">
             <option value="buy">Buy</option>
             <option value="sell">Sell</option>
             <option value="hold">Hold</option>
