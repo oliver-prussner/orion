@@ -2,7 +2,7 @@ import { z } from "zod";
 import { followedSecurities } from "@/core/briefing/load";
 import { credibilityRepository, PromiseError, type ManagementPromise, type PromiseTarget } from "@/core/db/repositories/credibility";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { credibility, judgeGuidance, plainDate, toDecimal, type Decimal, type PlainDate, type PromiseOutcome } from "@/core/finance";
+import { credibility, judgeGuidance, plainDate, promiseOverdue, toDecimal, type Decimal, type PlainDate, type PromiseOutcome } from "@/core/finance";
 import { ReportReadError, reportUrlProblem } from "@/core/sources/polite-fetch";
 import { numberInQuote, quotesNotFound } from "@/core/sources/quotes";
 import { companyHref } from "@/lib/company-links";
@@ -41,14 +41,14 @@ const view = (p: ManagementPromise, day: PlainDate) => ({
   dueBy: p.dueBy,
   source: p.sourceDescription,
   url: p.sourceUrl,
-  ...(p.outcome ? { outcome: p.outcome, reportedOn: p.resolvedOn, reported: p.actual ? `${text(p.actual)} ${p.target?.unit ?? ""}`.trim() : null, outcomeSource: p.resolutionSource, note: p.resolutionNote } : { outcome: null, pastDue: p.dueBy < day }),
+  ...(p.outcome ? { outcome: p.outcome, reportedOn: p.resolvedOn, reported: p.actual ? `${text(p.actual)} ${p.target?.unit ?? ""}`.trim() : null, outcomeSource: p.resolutionSource, note: p.resolutionNote } : { outcome: null, periodOver: p.dueBy < day, pastDue: promiseOverdue(p, day) }),
 });
 
 export const listManagementPromises = defineTool({
   name: "list_management_promises",
   title: "Does management keep its word?",
   description:
-    "What companies' managements guided or promised, and what they delivered. With `security`: every record of that company, the share kept and what is still open. Without: the promises past their date with no outcome yet, which Claude can look up and record with save_management_promises, and the companies ollie owns or watches that have no record at all. `kept` needs several outcomes to mean anything: say how many it rests on.",
+    "What companies' managements guided or promised, and what they delivered. With `security`: every record of that company, the share kept and what is still open. Without: the promises past their date with no outcome yet, which Claude can look up and record with save_management_promises (`pastDue` marks those whose result should be out: a guided number has 90 days after its period), and the companies ollie owns or watches that have no record at all. `kept` needs several outcomes to mean anything: say how many it rests on.",
   input: z.object({ security: Listing.optional() }),
   readOnly: true,
   async run(ctx, { security }) {
@@ -71,11 +71,12 @@ export const listManagementPromises = defineTool({
       };
     }
     const [all, followed] = await Promise.all([repo.all(), followedSecurities(ctx.db, ctx.userId, day)]);
+    // Every one whose date has passed: the result may be out before it has to be.
     const due = all.filter((p) => p.outcome === null && p.dueBy < day);
     const names = new Map([...(await securityMasterRepository(ctx.db).findByIdsWithExchange([...new Set([...due.map((p) => p.securityId), ...followed.map((s) => s.id)])])).values()].map((s) => [s.id, `${s.exchangeCode}:${s.ticker}`]));
     const recorded = new Set(all.map((p) => p.securityId));
     return {
-      pastDue: due.length,
+      pastDue: due.filter((p) => promiseOverdue(p, day)).length,
       lookUp: due.slice(0, DUE_SHOWN).map((p) => ({ security: names.get(p.securityId) ?? "unknown", ...view(p, day) })),
       // An index fund has no management to hold to its word.
       noRecord: followed.filter((s) => !s.fund && !recorded.has(s.id)).map((s) => names.get(s.id) ?? "unknown"),

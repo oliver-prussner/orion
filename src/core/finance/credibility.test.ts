@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { credibility, judgeGuidance, type PromiseRecord } from "./credibility";
+import { credibility, judgeGuidance, promiseOverdue, resultDueBy, type PromiseRecord } from "./credibility";
 import { plainDate } from "./dates";
 import { toDecimal } from "./decimal";
 
@@ -36,6 +36,15 @@ describe("credibility", () => {
 
   it("counts a promise due today as not yet overdue", () => {
     expect(credibility([p("2027-01-01", null)], plainDate("2027-01-01")).overdue).toBe(0);
+  });
+
+  it("gives a guided number 90 days to be reported before it counts as overdue", () => {
+    const guided: PromiseRecord = { ...p("2026-12-31", null), kind: "guidance" };
+    expect(resultDueBy(guided)).toBe("2027-03-31");
+    expect(promiseOverdue(guided, plainDate("2027-03-31"))).toBe(false);
+    expect(promiseOverdue(guided, plainDate("2027-04-01"))).toBe(true);
+    expect(promiseOverdue({ ...guided, kind: "milestone" }, plainDate("2027-01-01"))).toBe(true);
+    expect(promiseOverdue({ ...guided, outcome: "missed" }, plainDate("2027-04-01"))).toBe(false);
   });
 
   it("counts a guided number as on time once met, though it is reported after its period (D-192)", () => {

@@ -3,6 +3,7 @@ import { CompanyGlide } from "@/lib/ui/company-glide";
 import Link from "next/link";
 import { shownScore } from "@/core/research/opportunity-ranking";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { credibilityRepository } from "@/core/db/repositories/credibility";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import type { ReportListItem } from "@/core/db/repositories/research";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -20,6 +21,7 @@ import { addDays, groupDigits, plainDate, priceChange, priceScale, priceText, si
 import { expectsText } from "@/core/portfolio/expected-return-words";
 import { expectedReturnsNow } from "@/core/portfolio/expected-returns";
 import { portfolioSnapshot, type PortfolioSnapshot } from "@/core/portfolio";
+import { keptText } from "@/core/research/promise-words";
 import { verdictTitle } from "@/core/research/opportunity-words";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { HAPPENED } from "@/core/research/timeline";
@@ -139,7 +141,7 @@ export async function CompanyOverview({
   thesisProposed: boolean;
 }) {
   const runs = scoreRunsRepository(db, userId);
-  const [drafts, valuations, bearCases, accounts, followed, quality, opportunity, timeline, proposed, reasons, dates] = await Promise.all([
+  const [drafts, valuations, bearCases, accounts, followed, quality, opportunity, timeline, proposed, reasons, dates, promises] = await Promise.all([
     scoreDraftsRepository(db, userId).pending(securityId),
     valuationDraftsRepository(db, userId).pending(securityId),
     bearCasesRepository(db, userId).drafts(),
@@ -151,7 +153,9 @@ export async function CompanyOverview({
     loadProposedScores(db, userId, securityId, today),
     reasonsTitle(db, userId, securityId, today),
     loadCalendar(db, userId, today, today, addDays(today, 365), { securityIds: [securityId] }),
+    credibilityRepository(db, userId).scores([securityId], today),
   ]);
+  const kept = keptText(promises.get(securityId));
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
   const news = timeline.items.filter((i) => (HAPPENED.has(i.kind) || i.kind === "mention") && !i.routine);
   const scores = [
@@ -194,9 +198,9 @@ export async function CompanyOverview({
         ) : (
           <Empty>No accepted research on this company yet. Ask Claude to research it, and the report arrives here for you to check.</Empty>
         )}
-        {scores.some(([, run, asked]) => run || asked) && (
+        {(kept || scores.some(([, run, asked]) => run || asked)) && (
           <div className="mt-3">
-            <List label="Scores">
+            <List label="Scores and record">
               {scores.map(
                 ([label, saved, asked]) => {
                   const run = saved ?? asked;
@@ -211,6 +215,7 @@ export async function CompanyOverview({
                   );
                 },
               )}
+              {kept && <LinkRow href={companyHref(securityId, "credibility")} title="Does management keep its word?" detail={kept} />}
             </List>
           </div>
         )}

@@ -1,10 +1,11 @@
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { loadCalendar } from "@/core/catalysts/load";
+import { credibilityRepository } from "@/core/db/repositories/credibility";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
-import { addDays, addYears, isAfter, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, addYears, isAfter, type Credibility, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import { priceRisk, type PriceRisk } from "@/core/research/opportunity-ranking";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
@@ -32,6 +33,8 @@ export interface CompanyFacts {
   readonly risk: PriceRisk | null;
   readonly dividends: readonly DividendPoint[];
   readonly catalysts: readonly CalendarEntry[];
+  /** How often management did what it forecast or promised. */
+  readonly credibility?: Credibility | null;
 }
 
 export interface SideBySideColumn {
@@ -53,6 +56,7 @@ export interface SideBySideColumn {
   /** Up to three upcoming catalysts, soonest first. */
   readonly nextCatalysts: readonly CalendarEntry[];
   readonly price: CompanyFacts["price"];
+  readonly credibility: Credibility | null;
 }
 
 /** One company's column, worked out from its stored facts. Pure. */
@@ -93,6 +97,7 @@ export function sideBySideColumn(facts: CompanyFacts, today: PlainDate): SideByS
     latestFranking: latest?.frankingPercent ?? null,
     nextCatalysts: facts.catalysts.filter((c) => !isAfter(today, c.eventDate)).slice(0, 3),
     price,
+    credibility: facts.credibility ?? null,
   };
 }
 
@@ -107,7 +112,7 @@ export function bestExpected(columns: ReadonlyMap<string, Pick<SideBySideColumn,
 export async function loadSideBySide(db: PortfolioDatabase, userId: string, securityIds: readonly string[], today: PlainDate): Promise<Map<string, SideBySideColumn>> {
   const ids = [...securityIds];
   const prices = pricesRepository(db);
-  const [latest, closes, intrinsic, scores, actions, catalysts, expected, policy, now] = await Promise.all([
+  const [latest, closes, intrinsic, scores, actions, catalysts, expected, policy, now, promises] = await Promise.all([
     prices.latestCloses(ids, today),
     prices.closesBetween(ids, addYears(today, -1), today),
     valuationsRepository(db, userId).latestIntrinsicValues(ids),
@@ -117,6 +122,7 @@ export async function loadSideBySide(db: PortfolioDatabase, userId: string, secu
     valuationsRepository(db, userId).latestExpectedReturns(ids),
     investmentPolicyRepository(db, userId).effective(),
     expectedReturnsNow(db, userId, ids, today),
+    credibilityRepository(db, userId).scores(ids, today),
   ]);
   const byId = (list: readonly StoredClose[], id: string) => list.filter((c) => c.securityId === id);
   return new Map(
@@ -139,6 +145,7 @@ export async function loadSideBySide(db: PortfolioDatabase, userId: string, secu
           a.securityId === id && a.type === "dividend" ? [{ exDate: a.exDate, amount: a.amount, currency: a.currency, frankingPercent: a.frankingPercent }] : [],
         ),
         catalysts: catalysts.filter((c) => c.securityId === id).sort((a, b) => a.eventDate.localeCompare(b.eventDate)),
+        credibility: promises.get(id) ?? null,
       };
       return [id, sideBySideColumn(facts, today)];
     }),

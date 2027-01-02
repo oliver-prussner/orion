@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- A company's page says at the top how many of management's forecasts and promises were kept, and Compare shows it side by side (`keptText`).
+- "Does management keep its word?" gives a company 90 days after a period to report a guided number before calling its result missing (`promiseOverdue`), asks ollie only about promises ollie recorded, and links each result to the page it was read on.
 - 2027-01-02 Research method: the Sunday review records how management's promises ended, and deep research keeps its US peer comparison (`docs/research/method.md`).
 - `save_management_promises` accepts a guided number printed in billions when the unit is millions, and the other way round ("$1.39 billion" for 1390), so guidance and result can be compared in one unit (`numberInQuote`).
 - `list_management_promises` no longer names index funds among the companies with no record: a fund has no management to hold to its word.
