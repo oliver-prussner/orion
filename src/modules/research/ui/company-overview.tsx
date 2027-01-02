@@ -14,7 +14,11 @@ import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/reposi
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { getDb } from "@/core/db/server";
+import { loadCalendar } from "@/core/catalysts/load";
+import { dateStanding, dateTitle } from "@/core/catalysts/words";
 import { addDays, groupDigits, plainDate, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
+import { expectsText } from "@/core/portfolio/expected-return-words";
+import { expectedReturnsNow } from "@/core/portfolio/expected-returns";
 import { portfolioSnapshot, type PortfolioSnapshot } from "@/core/portfolio";
 import { verdictTitle } from "@/core/research/opportunity-words";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
@@ -32,6 +36,7 @@ type Db = ReturnType<typeof getDb>;
 /** A close older than this is not shown as today's price. */
 const PRICE_DAYS = 14;
 const NEWS_SHOWN = 4;
+const DATES_SHOWN = 3;
 /** A longer name is set smaller on a phone, where the price beside it leaves room for about 14 letters a line. */
 const LONG_NAME = 20;
 
@@ -134,7 +139,7 @@ export async function CompanyOverview({
   thesisProposed: boolean;
 }) {
   const runs = scoreRunsRepository(db, userId);
-  const [drafts, valuations, bearCases, accounts, followed, quality, opportunity, timeline, proposed, reasons] = await Promise.all([
+  const [drafts, valuations, bearCases, accounts, followed, quality, opportunity, timeline, proposed, reasons, dates] = await Promise.all([
     scoreDraftsRepository(db, userId).pending(securityId),
     valuationDraftsRepository(db, userId).pending(securityId),
     bearCasesRepository(db, userId).drafts(),
@@ -145,6 +150,7 @@ export async function CompanyOverview({
     loadCompanyTimeline(db, userId, securityId, today),
     loadProposedScores(db, userId, securityId, today),
     reasonsTitle(db, userId, securityId, today),
+    loadCalendar(db, userId, today, today, addDays(today, 365), { securityIds: [securityId] }),
   ]);
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
   const news = timeline.items.filter((i) => (HAPPENED.has(i.kind) || i.kind === "mention") && !i.routine);
@@ -213,6 +219,15 @@ export async function CompanyOverview({
       </>
       <>
       {!followed.has(securityId) && <WatchCompany db={db} userId={userId} securityId={securityId} />}
+      {dates.length > 0 && (
+        <Section title="Coming up">
+          <List label="Coming up">
+            {dates.slice(0, DATES_SHOWN).map((d) => (
+              <Row key={d.id} title={dateTitle(d)} detail={`${shortDate(d.eventDate, today)}, ${dateStanding(today, d)}`} />
+            ))}
+          </List>
+        </Section>
+      )}
       {/* Nothing is recorded for a company Orion does not check yet, and the section above says so. */}
       {(followed.has(securityId) || news.length > 0) && (
       <Section
@@ -297,18 +312,20 @@ function draftValue(draft: ValuationDraft): Pick<LatestIntrinsicValue, "currency
 /** The price against what the company is worth, from the saved valuation or else the draft. */
 export async function PriceRight({ db, userId, securityId, today, title = "Is the price right?" }: { db: Db; userId: string; securityId: string; today: PlainDate; title?: string }) {
   const valuations = valuationsRepository(db, userId);
-  const [closes, values, expected, policy, [draft]] = await Promise.all([
+  const [closes, values, expected, policy, [draft], returns] = await Promise.all([
     recentCloses(db, securityId, today),
     valuations.latestIntrinsicValues([securityId]),
     valuations.latestExpectedReturns([securityId]),
     investmentPolicyRepository(db, userId).effective(),
     valuationDraftsRepository(db, userId).pending(securityId),
+    expectedReturnsNow(db, userId, [securityId], today),
   ]);
   const last = closes.at(-1);
   const saved = values.get(securityId);
   const value = saved ?? (draft && draftValue(draft));
   const worth = expected.get(securityId);
   const buy = worth ? buyBelowFromExpected(worth, policy.requiredReturnPercent) : null;
+  const expects = saved ? returns.get(securityId)?.expectedReturn : null;
   const href = `/valuation?security=${securityId}${!saved && draft ? `&draft=${draft.id}` : ""}`;
 
   if (!value) {
@@ -363,6 +380,7 @@ export async function PriceRight({ db, userId, securityId, today, title = "Is th
               ),
           )}
         </dl>
+        {price && expects && <p className="mt-3">{expectsText(expects, policy.requiredReturnPercent, policy.versionNumber === 0)}.</p>}
         {buyBelow?.greaterThan(cases.base) && <p className="mt-3 text-sm text-muted">The buy price is above the most likely value because it also counts what you would make if it goes well.</p>}
         {cases.low.isNegative() && <p className="mt-3 text-sm text-muted">Below zero means it would owe more than the business is worth, so the shares could end up worth nothing.</p>}
         <Link href={href} className="mt-1 -mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">

@@ -195,7 +195,7 @@ test("add a catalyst date and get a reminder for it", async ({ page }) => {
   await calendar.getByLabel("Source").fill("Notice of meeting");
   await calendar.getByRole("button", { name: "Add date" }).click();
   await expect(calendar.getByRole("status")).toContainText("Date added");
-  const entry = page.getByRole("list", { name: "Dates", exact: true }).getByRole("listitem").filter({ hasText: code });
+  const entry = page.getByRole("list", { name: "Dates", exact: true }).getByRole("listitem").filter({ hasText: `${code} Annual general meeting` });
   await expect(entry).toContainText("in 3 days");
   await expect(entry).toContainText("Notice of meeting");
 

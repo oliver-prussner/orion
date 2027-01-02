@@ -1,4 +1,5 @@
-import { catalystsRepository, type CatalystEvent } from "@/core/db/repositories/catalysts";
+import type { CalendarEntry } from "@/core/catalysts/calendar";
+import { loadCalendar } from "@/core/catalysts/load";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
@@ -30,7 +31,7 @@ export interface CompanyFacts {
   readonly opportunity: ScoreRun | null;
   readonly risk: PriceRisk | null;
   readonly dividends: readonly DividendPoint[];
-  readonly catalysts: readonly CatalystEvent[];
+  readonly catalysts: readonly CalendarEntry[];
 }
 
 export interface SideBySideColumn {
@@ -50,7 +51,7 @@ export interface SideBySideColumn {
   /** Franking of the latest dividend, 0 to 100. */
   readonly latestFranking: Decimal | null;
   /** Up to three upcoming catalysts, soonest first. */
-  readonly nextCatalysts: readonly CatalystEvent[];
+  readonly nextCatalysts: readonly CalendarEntry[];
   readonly price: CompanyFacts["price"];
 }
 
@@ -112,7 +113,7 @@ export async function loadSideBySide(db: PortfolioDatabase, userId: string, secu
     valuationsRepository(db, userId).latestIntrinsicValues(ids),
     scoreRunsRepository(db, userId).latestBySecurity(ids),
     corporateActionsRepository(db).listForSecurities(ids),
-    catalystsRepository(db, userId).between(today, addDays(today, 365), ids),
+    loadCalendar(db, userId, today, today, addDays(today, 365), { securityIds: ids }),
     valuationsRepository(db, userId).latestExpectedReturns(ids),
     investmentPolicyRepository(db, userId).effective(),
     expectedReturnsNow(db, userId, ids, today),

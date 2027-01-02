@@ -2,8 +2,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { automationsToday } from "@/core/automations";
+import { loadCalendar } from "@/core/catalysts/load";
 import { automationsRepository, type AutomationRow } from "@/core/db/repositories/automations";
-import { catalystsRepository } from "@/core/db/repositories/catalysts";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
@@ -123,5 +123,5 @@ async function News({ db, userId }: { db: Db; userId: string }) {
 
 async function Dates({ db, userId }: { db: Db; userId: string }) {
   const today = automationsToday();
-  return <DatesPart events={await catalystsRepository(db, userId).between(today, addDays(today, 365))} today={today} />;
+  return <DatesPart events={await loadCalendar(db, userId, today, today, addDays(today, 365))} today={today} />;
 }

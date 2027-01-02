@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toDecimal } from "@/core/finance";
-import { expectsText } from "./format";
+import { expectsText } from "./expected-return-words";
 
 describe("expectsText", () => {
   const text = (expects: string, asks: string | null = "10", suggested = false) => expectsText(toDecimal(expects), asks === null ? null : toDecimal(asks), suggested);

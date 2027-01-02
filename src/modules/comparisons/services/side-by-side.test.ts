@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { Decimal, plainDate } from "@/core/finance";
-import type { CatalystEvent } from "@/core/db/repositories/catalysts";
+import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { bestExpected, sideBySideColumn, type CompanyFacts } from "./side-by-side";
 
 const d = plainDate;
 const D = (n: string) => new Decimal(n);
-const catalyst = (eventDate: string, title: string): CatalystEvent =>
-  ({ id: title, securityId: "s", kind: "results", eventDate: d(eventDate), confirmed: true, title, sourceDescription: "x", sourceUrl: null, ticker: "T", securityName: "T", exchangeCode: "ASX" }) as CatalystEvent;
+const catalyst = (eventDate: string, title: string): CalendarEntry =>
+  ({ id: title, securityId: "s", kind: "results", eventDate: d(eventDate), confirmed: true, title, sourceDescription: "x", sourceUrl: null, ticker: "T", manual: true, watch: [] });
 const base: CompanyFacts = {
   price: { close: D("8"), currency: "AUD", date: d("2026-12-18") },
   intrinsic: { securityId: "s", versionId: "v", versionNumber: 2, valuePerShare: D("10"), low: D("7"), high: D("13"), currency: "AUD", asOf: d("2026-11-01") },
