@@ -20,6 +20,8 @@ export interface BuyCheckRecords {
   /** The newest published bear case, by the date it reflects. */
   readonly latestBearCase: { readonly versionNumber: number; readonly asOf: PlainDate } | null;
   readonly bearCaseMaxAgeDays?: number;
+  /** The newest quality score judges governance at 0 of 10 (`hasSeriousRedFlags`, D-186). */
+  readonly seriousRedFlags?: boolean;
 }
 
 export function buyDecisionProblems(records: BuyCheckRecords): string[] {
@@ -35,6 +37,9 @@ export function buyDecisionProblems(records: BuyCheckRecords): string[] {
   if (!b) problems.push("Get an independent case against first: make the instructions on this page, run them in a new Claude chat, import and accept the result.");
   else if (addDays(b.asOf, maxAge) < records.today) {
     problems.push(`The latest accepted case against (${b.asOf}) is more than ${maxAge} days old. Get a fresh one before recording a buy.`);
+  }
+  if (records.seriousRedFlags) {
+    problems.push("Governance is judged to have serious red flags, so the figures behind the score and valuation may be in doubt. Read the reason on the Scores tab first.");
   }
   return problems;
 }

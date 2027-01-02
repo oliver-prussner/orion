@@ -28,6 +28,11 @@ describe("buyDecisionProblems", () => {
     expect(buyDecisionProblems({ today, latestValuation: goodValuation, latestBearCase: recentBearCase, bearCaseMaxAgeDays: 10 })).toHaveLength(1);
   });
 
+  it("stops at serious governance red flags", () => {
+    expect(buyDecisionProblems({ today, latestValuation: goodValuation, latestBearCase: recentBearCase, seriousRedFlags: true })).toEqual([expect.stringMatching(/serious red flags/)]);
+    expect(buyDecisionProblems({ today, latestValuation: goodValuation, latestBearCase: recentBearCase, seriousRedFlags: false })).toEqual([]);
+  });
+
   it("passes when everything is there", () => {
     expect(buyDecisionProblems({ today, latestValuation: goodValuation, latestBearCase: recentBearCase })).toEqual([]);
   });

@@ -25,6 +25,8 @@ describe("readableCompanyName", () => {
     ["LAKE RESOURCES N.L.", "Lake Resources N.L."],
     ["Shinhan Card Co., Ltd.", "Shinhan Card Co., Ltd."],
     ["WOLVERINE WORLD WIDE INC /DE/", "Wolverine World Wide Inc"],
+    ["AMARIN CORP PLC\\UK", "Amarin Corp PLC"],
+    ["Idexx Laboratories Inc /de", "Idexx Laboratories Inc"],
     ["BOSTON OMAHA Corp", "Boston Omaha Corp"],
     ["Meritage Homes CORP", "Meritage Homes Corp"],
     ["JEOL LTD/ADR", "Jeol Ltd/ADR"],
