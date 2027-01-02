@@ -108,4 +108,13 @@ describe("flaggedFilings", () => {
       ["b", null, "friday_evening"],
     ]);
   });
+
+  it("knows when a late report has come since, for the same company and the same report", () => {
+    const notice = { ...base, id: "n", ...sec("NT 10-Q"), publishedAt: null };
+    const report = { ...base, id: "q", ...sec("10-Q"), occurredOn: plainDate("2026-12-23"), publishedAt: null };
+    const arrived = (known: Parameters<typeof flaggedFilings>[0]) => flaggedFilings([notice], known).map((f) => f.arrivedOn);
+    expect(arrived([notice, report])).toEqual(["2026-12-23"]);
+    expect(arrived([notice])).toEqual([undefined]);
+    expect(arrived([notice, { ...report, occurredOn: plainDate("2026-09-20") }, { ...report, ...sec("10-K") }, { ...report, securities: [{ ...base.securities[0]!, id: "s2" }] }])).toEqual([undefined]);
+  });
 });

@@ -418,6 +418,6 @@ describe("running automations", () => {
     const a = await repo().create({ name: "Risk signals 4", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
     await runAutomation(deps(), a, { trigger: "manual", runDate: today });
     const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id && x.reason.includes("10-Q"));
-    expect(raised.map((x) => x.title)).toEqual(["AAA: report will be late"]);
+    expect(raised.map((x) => x.title)).toEqual(["AAA: report came late"]);
   });
 });
