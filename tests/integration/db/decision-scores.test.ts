@@ -2,6 +2,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
+import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -16,7 +17,7 @@ let client: PGlite;
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 const ids: Record<string, string> = {};
 
-const bar = (date: string, close: string): PriceBar => ({ date: plainDate(date), open: null, high: null, low: null, close: toDecimal(close), adjustedClose: null, volume: null, currency: currency("AUD") });
+const bar = (date: string, close: string, inCurrency = "AUD"): PriceBar => ({ date: plainDate(date), open: null, high: null, low: null, close: toDecimal(close), adjustedClose: null, volume: null, currency: currency(inCurrency) });
 const source = { provider: "fake" as const, licence: "personal" as const, retrievedAt: new Date("2026-06-01T00:00:00Z") };
 
 beforeAll(async () => {
@@ -45,7 +46,31 @@ describe("loadDecisionScores", () => {
     await journalRepository(db, ALICE).recordDecision({ securityId: ids.DSA!, action: "buy", decidedOn: "2026-01-02", reasons: "Made-up reason." });
     const s = await loadDecisionScores(db, ALICE, plainDate("2026-06-02"));
     expect(s.benchmark).toBeNull();
-    expect(s.rows[0]).toMatchObject({ status: "waiting", reason: "no benchmark set on an account" });
+    expect(s.rows[0]).toMatchObject({ status: "waiting", reason: "Orion has no index fund to compare with" });
+  });
+
+  it("compares with the ASX 200 fund when no account has a benchmark, in Australian dollars (D-208)", async () => {
+    const BOB = "00000000-0000-4000-8000-00000000000b";
+    await createUser(client, BOB, "bob@example.com");
+    const add = async (exchange: string, ticker: string, type: string, inCurrency: string) =>
+      (await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, 'Made-up', $2, $3 from exchanges where code = $4 returning id`, [ticker, type, inCurrency, exchange])).rows[0]!.id;
+    const [fund, us] = [await add("ASX", "STW", "etf", "AUD"), await add("NASDAQ", "DSU", "stock", "USD")];
+    await pricesRepository(db).upsert(fund, [bar("2026-01-02", "100"), bar("2026-06-01", "104")], source);
+    await pricesRepository(db).upsert(us, [bar("2026-01-02", "10", "USD"), bar("2026-06-01", "11", "USD")], source);
+    await journalRepository(db, BOB).recordDecision({ securityId: us, action: "buy", decidedOn: "2026-01-02", reasons: "Made-up reason." });
+    const row = async () => {
+      const s = await loadDecisionScores(db, BOB, plainDate("2026-06-02"));
+      expect(s.benchmark).toBe("ASX:STW");
+      return s.rows[0]!;
+    };
+    expect(await row()).toMatchObject({ status: "waiting", reason: "no USD to AUD exchange rate for 2 Jan 2026" });
+    const rate = (date: string, value: string) => ({ base: currency("AUD"), quote: currency("USD"), date: plainDate(date), rate: toDecimal(value) });
+    await fxRatesRepository(db).upsert([rate("2026-01-02", "0.64"), rate("2026-06-01", "0.80")], source);
+    const r = await row();
+    if (r.status !== "scored") throw new Error(`expected scored, got ${r.reason}`);
+    // US$10 at 0.64 was A$15.625; US$11 at 0.80 is A$13.75: down 12%, though the share rose 10% in US dollars.
+    expect(r.score.securityReturn.toFixed(6)).toBe("-0.120000");
+    expect(r.score.helped).toBe(false);
   });
 
   it("scores buys and passes against the account benchmark", async () => {
