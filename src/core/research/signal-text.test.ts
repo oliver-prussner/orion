@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readableSignal } from "./signal-text";
+import { firstDateIs, readableSignal } from "./signal-text";
 
 describe("readableSignal", () => {
   it("says where a found company ranked without template keys", () => {
@@ -30,4 +30,13 @@ describe("readableSignal", () => {
     ["Revenue growth, latest year -4.2%", "Sales fell 4.2% in the latest year"],
     ['Announced a class action ("Example Limited: Class Action")', 'Announced a class action ("Example Limited: Class Action")'],
   ])("puts %s in the screens' words", (stored, shown) => expect(readableSignal(stored)).toBe(shown));
+});
+
+describe("firstDateIs", () => {
+  it.each([
+    [{ kind: "discovery_prescreen", summary: "Ranked 4 of 2454 US companies on Orion's discovery pre-screen." }, "figures_end"],
+    [{ kind: "discovery_prescreen", summary: "Discovery pre-screen 70.0/100 (confidence B)." }, "published"],
+    [{ kind: "quarter_turned_down", summary: "In Q3 sales fell 4%." }, "figures_end"],
+    [{ kind: "insider_buying", summary: "3 directors bought." }, "published"],
+  ] as const)("tells a day figures run to from a day something was published: %o", (signal, expected) => expect(firstDateIs(signal)).toBe(expected));
 });

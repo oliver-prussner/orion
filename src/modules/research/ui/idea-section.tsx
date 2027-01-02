@@ -1,4 +1,4 @@
-import { readableSignal } from "@/core/research/signal-text";
+import { firstDateIs, readableSignal } from "@/core/research/signal-text";
 import { datesInWords, fullDate, savedDay } from "@/lib/ui/dates";
 import { Fold, Topic } from "@/lib/ui/kit";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -54,7 +54,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
             {signals.map((s) => (
               <li key={s.id}>
                 <strong>{SIGNAL_LABELS[s.kind] ?? s.kind}</strong>
-                {s.direction === "warning" ? " (warning)" : ""}, known since {fullDate(s.firstAvailableOn)}: {datesInWords(readableSignal(s.summary), today)}
+                {s.direction === "warning" ? " (warning)" : ""}, {firstDateIs(s) === "figures_end" ? "from figures to" : "known since"} {fullDate(s.firstAvailableOn)}: {datesInWords(readableSignal(s.summary), today)}
                 <SignalOutlookDetails outlook={outlookOf.get(s.id) ?? null} lessons={lessons} />
               </li>
             ))}
@@ -71,7 +71,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
               Version {card.versionNumber} by {card.source === "ollie" ? "you" : `signal ${card.source}`} on {fullDate(savedDay(card.createdAt))}: {answeredCount(card.answers)} of{" "}
               {IDEA_CARD_FIELDS.length} questions answered
               {judgementAnswers(card.answers).length > 0 ? `, ${judgementAnswers(card.answers).length} resting on judgement rather than a source` : ""}.
-              {card.firstAvailableOn ? ` First available ${fullDate(card.firstAvailableOn)}.` : ""}
+              {card.firstAvailableOn && card.answers.first_available.status !== "answered" ? ` First available ${fullDate(card.firstAvailableOn)}.` : ""}
             </p>
             <dl className="mt-2 flex flex-col gap-2 text-sm">
               {IDEA_CARD_FIELDS.map((f) => {

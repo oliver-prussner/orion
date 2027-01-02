@@ -30,3 +30,14 @@ export function readableSignal(summary: string): string {
     .replace(/US\$ (?=\d)/g, "US$")
     .replace(/(^|[\s(])-(?=\d[\d.]*%)/g, "$1\u2212");
 }
+
+/**
+ * What a signal's first date is. A notice has the day it was published. A
+ * signal read from accounts has only the day the figures run to, and the
+ * accounts came out weeks later, so it must not be called the day it was known.
+ * An ASX pre-screen ("Discovery pre-screen 70.0/100") does keep the day.
+ */
+export function firstDateIs(signal: { readonly kind: string; readonly summary: string }): "published" | "figures_end" {
+  const fromAccounts = signal.kind === "quarter_turned_up" || signal.kind === "quarter_turned_down" || signal.kind === "discovery_inflection" || (signal.kind === "discovery_prescreen" && signal.summary.startsWith("Ranked "));
+  return fromAccounts ? "figures_end" : "published";
+}

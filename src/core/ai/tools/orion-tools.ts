@@ -72,6 +72,7 @@ import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core
 import { SIGNAL_LABELS } from "@/core/research/signals";
 import { loadTrustEvents } from "@/core/research/filing-trust-load";
 import { futureDateProblem } from "@/core/valuation/future-dates";
+import { firstDateIs, readableSignal } from "@/core/research/signal-text";
 import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
 import { lastFourLine, latestQuarterLine, loadLatestQuarters, profitKept } from "@/core/research/latest-quarter";
 import { loadPriceChecks, priceCheckLine, researchOrder } from "@/core/research/price-check";
@@ -692,7 +693,8 @@ const getDailyDigest = defineTool({
   async run(ctx) {
     const health = await loadJobHealth(ctx.db, DAILY_JOBS, ctx.now);
     const d = await loadDailyDigest(ctx.db, ctx.userId, ctx.now, health.problems);
-    return { ...d, link: `${ctx.origin}/digest` };
+    const inWords = <T extends { readonly reason: string }>(items: readonly T[]) => items.map((i) => ({ ...i, reason: readableSignal(i.reason) }));
+    return { ...d, actNow: inWords(d.actNow), reviewToday: inWords(d.reviewToday), link: `${ctx.origin}/digest` };
   },
 });
 
@@ -1200,7 +1202,7 @@ const getWeeklyBriefing = defineTool({
   async run(ctx) {
     const b = await loadWeeklyBriefing(ctx.db, ctx.userId, today(ctx));
     // Discovery adds dozens of ideas some weeks; list_new_companies gives them all.
-    return { ...b, ideas: { ...b.ideas, recent: b.ideas.recent.slice(0, 5), recentTotal: b.ideas.recent.length }, link: `${ctx.origin}/briefing` };
+    return { ...b, ideas: { ...b.ideas, recent: b.ideas.recent.slice(0, 5).map((i) => ({ ...i, reason: readableSignal(i.reason) })), recentTotal: b.ideas.recent.length }, link: `${ctx.origin}/briefing` };
   },
 });
 
@@ -1539,6 +1541,9 @@ const getSourceTrackRecord = defineTool({
   },
 });
 
+/** A signal read from accounts is dated by the day its figures run to, which is weeks before anyone could know them. */
+const firstDate = (o: { kind: string; summary: string; firstAvailableOn: string }) => (firstDateIs(o) === "figures_end" ? { figuresTo: o.firstAvailableOn } : { firstAvailableOn: o.firstAvailableOn });
+
 const listSignals = defineTool({
   name: "list_signals",
   title: "Early signals and how they turned out",
@@ -1556,8 +1561,8 @@ const listSignals = defineTool({
           security: `${o.exchangeCode}:${o.code}`,
           signal: SIGNAL_LABELS[o.kind as keyof typeof SIGNAL_LABELS] ?? o.kind,
           direction: o.direction,
-          whatHappened: o.summary,
-          firstAvailableOn: o.firstAvailableOn,
+          whatHappened: readableSignal(o.summary),
+          ...firstDate(o),
           estimatedOn: o.madeOn,
           estimates: o.estimates.map(outlookLine),
           evidence: o.basis.finding,
@@ -1597,8 +1602,8 @@ const listSignalsToReview = defineTool({
         security: `${m.outlook.exchangeCode}:${m.outlook.code}`,
         signal: SIGNAL_LABELS[m.outlook.kind as keyof typeof SIGNAL_LABELS] ?? m.outlook.kind,
         direction: m.outlook.direction,
-        whatHappened: m.outlook.summary,
-        firstAvailableOn: m.outlook.firstAvailableOn,
+        whatHappened: readableSignal(m.outlook.summary),
+        ...firstDate(m.outlook),
         estimatedOn: m.outlook.madeOn,
         expected: outlookLine(m.estimate),
         cautionThen: m.outlook.basis.caution,
