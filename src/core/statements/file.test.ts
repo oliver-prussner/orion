@@ -35,6 +35,20 @@ describe("parseStatementsFile", () => {
     expect(lines.filter((l) => l.label === "Fair value gain on shares")).toMatchObject([{ code: null }]);
   });
 
+  it("adds the profit of a sold business and the gain on its sale, and then the profit adds up (D-212)", () => {
+    const file = example();
+    file.periods[0]!.income = file.periods[0]!.income.filter((l) => !["pretax_income", "income_tax", "net_income"].includes(l.code ?? ""));
+    file.periods[0]!.income.push(
+      { label: "Loss before income tax", code: "pretax_income", value: "-28" }, { label: "Income tax expense", code: "income_tax", value: "2" },
+      { label: "Gain on sale of subsidiary", code: "discontinued_operations", value: "500" }, { label: "Profit from discontinued operations", code: "discontinued_operations", value: "20" },
+      { label: "Profit for the year", code: "net_income", value: "490" },
+    );
+    const result = parse(file);
+    if (!result.ok) throw new Error(result.errors.join("\n"));
+    expect(result.statements.find((s) => s.type === "income" && s.fiscalPeriod === file.periods[0]!.fiscalPeriod)!.lineItems.find((l) => l.code === "discontinued_operations")?.value.toString()).toBe("520");
+    expect(result.warnings.filter((w) => w.includes("is not net income"))).toEqual([]);
+  });
+
   it("adds several payments for lasting assets into one coded line, counted once in free cash flow", () => {
     const file = example();
     const before = mergeStatements((parse(file) as { statements: FinancialStatement[] }).statements).at(-1)!.lines;

@@ -112,6 +112,9 @@ function issuePath(path: readonly PropertyKey[]): string {
   return path.map((p) => (typeof p === "number" ? `[${p}]` : `.${String(p)}`)).join("").replace(/^\./, "");
 }
 
+/** Lines a report can print in several parts. */
+const ADDED_UP = ["investment_gains", "discontinued_operations", "other_capital_expenditure", "short_term_investments", "impairment"] as const satisfies readonly StandardLineCode[];
+
 /**
  * A report can print several gains outside operations, or several payments for
  * lasting assets other than property. Each printed line is
@@ -179,7 +182,7 @@ export function parseStatementsFile(raw: string): StatementsFileResult {
         warnings.push(`${label}: no ${part.type.replace("_", " ")} lines.`);
         continue;
       }
-      const checked = addUp("impairment", addUp("short_term_investments", addUp("other_capital_expenditure", addUp("investment_gains", lines.map((l) => ({ label: l.label, code: l.code ?? null, value: toDecimal(l.value) }))))));
+      const checked = ADDED_UP.reduce<ReturnType<typeof addUp>>((all, code) => addUp(code, all), lines.map((l) => ({ label: l.label, code: l.code ?? null, value: toDecimal(l.value) })));
       const result = checkStatement({ type: part.type, fiscalPeriod: label, unit, lines: checked });
       errors.push(...result.errors);
       warnings.push(...result.warnings);

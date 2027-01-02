@@ -1474,3 +1474,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Accept such links automatically (drafts are ollie's to accept). Leave it (the answer is wrong until then).
 - **Trade-offs:** A wrong proposal would move one scenario until it is discarded.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).
+
+## D-212 Profit leaves out businesses sold or being sold
+- **Decision:** A new line, `discontinued_operations`, holds the profit or loss after tax of businesses a company has sold, closed or is selling, with the gain or loss on the sale. What the business itself earned (`businessProfit`, D-097) leaves it out in full, so the price check on a found company and the quality score's EPS growth and cash conversion do too. US accounts take it from two SEC tags, the owners' part first; for other companies the copying instructions ask for it, and Orion adds the parts up.
+- **Why:** A company that sells half of itself can report a profit many times what it will earn next year, and looked very cheap on it. One that closes a loss-making arm looked worse than what is left.
+- **Alternatives:** Take the gap between net income and profit before tax less tax (that gap also holds other owners' share of the profit). Put it in `investment_gains` (that line is inside profit before tax, so operating income worked out from it would be wrong).
+- **Trade-offs:** Accounts copied before today lack the line until they are copied again. Net margin, return on equity and the payout ratio stay on reported net income, as labelled. The cash flow of a business sold stays in operating cash flow, because few reports split it out.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; extends D-097).

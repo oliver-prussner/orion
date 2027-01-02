@@ -50,7 +50,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2027-01-01T21:08:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2027-01-02T15:16:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -70,6 +70,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
   },
   { statement: "income", code: "income_tax", label: "Income taxes", concepts: ["IncomeTaxExpenseBenefit"] },
   { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss", "ProfitLoss"] },
+  { statement: "income", code: "discontinued_operations", label: "Income from discontinued operations, after tax", concepts: ["IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity", "IncomeLossFromDiscontinuedOperationsNetOfTax"] },
   { statement: "income", code: "diluted_shares", label: "Diluted weighted average shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], unit: "shares" },
   { statement: "balance_sheet", code: "cash", label: "Cash and cash equivalents", concepts: ["CashAndCashEquivalentsAtCarryingValue"] },
   // Filled below: the tag changes from year to year, and sometimes only the next quarterly report gives it.
