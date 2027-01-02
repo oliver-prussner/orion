@@ -50,7 +50,7 @@ test("see scored predictions on the scorecard and the security page", async ({ p
   const summary = page.getByRole("region", { name: "Summary" });
   await expect(summary.getByRole("definition").nth(1)).toContainText(/^0\.375\s*\d+ scored$/);
   await expect(summary.getByRole("definition").first()).toContainText("none yet");
-  await expect(page.getByRole("heading", { name: "Decisions against the benchmark" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your decisions against the market" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Forecast figures against reported results" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What Orion has learned from its forecasts" })).toBeVisible();
   const axe = await (await axeBuilder(page)).analyze();

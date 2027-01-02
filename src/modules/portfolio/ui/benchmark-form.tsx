@@ -15,7 +15,7 @@ export function BenchmarkForm({ accountId, current }: { accountId: string; curre
       <input type="hidden" name="accountId" value={accountId} />
       <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark code
-        <input name="code" {...codeKeys} maxLength={6} defaultValue={current ?? ""} placeholder="e.g. IOZ" className={input} />
+        <input name="code" {...codeKeys} maxLength={6} defaultValue={current ?? ""} placeholder="e.g. VGS" className={input} />
       </label>
       <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark name
@@ -25,7 +25,7 @@ export function BenchmarkForm({ accountId, current }: { accountId: string; curre
         {pending ? "Saving…" : "Save benchmark"}
       </button>
       <p className="w-full text-sm text-muted">
-        An ASX 200 fund such as IOZ or STW works as a market benchmark. Leave the code blank to remove it. Its dividends are counted once
+        Orion already compares you with the ASX 200 and the S&amp;P 500. Add a fund if you would rather be judged against another one. Leave the code blank to remove it. Its dividends are counted once
         Orion has read them, on a Sunday morning.
       </p>
       {state.message && (

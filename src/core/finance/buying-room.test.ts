@@ -38,6 +38,14 @@ describe("buyingRoom (D-200)", () => {
     expect(buyingRoom(held, p("NEW", "0", "Energy", { speculative: true }), limits).most!.toFixed(2)).toBe("1111.11");
   });
 
+  it("names holdings that may belong under the same limit but have no sector or risk recorded", () => {
+    const some = [...held, p("DDD", "500", null, { speculative: null }), p("FND", "500", null, { fund: true, speculative: null })];
+    const byRule = (c: PolicyPosition) => Object.fromEntries(buyingRoom(some, c, limits).rules.map((x) => [x.rule, x.notCounted]));
+    expect(byRule(p("NEW", "0", "Energy", { speculative: true }))).toEqual({ max_position: [], max_sector: ["DDD"], max_speculative: ["DDD"] });
+    // Not a risky idea itself: only the sector could be affected.
+    expect(byRule(p("NEW", "0", "Energy"))).toEqual({ max_position: [], max_sector: ["DDD"] });
+  });
+
   it("leaves a fund out of the single-company limit and has no limit at 100%", () => {
     expect(buyingRoom(held, p("FND", "0", null, { fund: true, speculative: null }), limits)).toMatchObject({ most: null, rules: [], unknown: [] });
     expect(buyingRoom(held, p("AAA", "0", "Materials"), { maxPositionPercent: d(100), maxSectorPercent: null, maxSpeculativePercent: null }).most).toBeNull();

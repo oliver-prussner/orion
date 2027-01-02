@@ -1446,3 +1446,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** An alert (repeats with every price move). A rule to sell (a valuation is an estimate, and tax and reasons count too).
 - **Trade-offs:** It is only as good as the valuation, and a small price move around the bar can make the row come and go until a decision is written down.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).
+
+## D-208 Decisions are measured against the ASX 200 by default, in one currency
+- **Decision:** Each recorded decision is compared with the account's benchmark, or with STW (ASX 200) when no account has one. The company's return is turned into the benchmark's currency at the rates of the first and last day. With no rate for a day, the decision waits and says so.
+- **Why:** D-187 gave performance and trades a market to compare with, but decisions still waited for a setting. A US share's return in US dollars was also set against a fund in Australian dollars, so a currency move could turn a loss into a win on screen.
+- **Alternatives:** Ask ollie to choose a benchmark first (one more step for the answer D-187 already gives).
+- **Trade-offs:** A US decision's verdict can change with the dollar alone, as the money itself does.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; extends D-187).

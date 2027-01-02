@@ -17,6 +17,8 @@ export interface RuleRoom {
   readonly nowPercent: Decimal;
   /** The most that can be added within this limit; zero when it is already at or over it. */
   readonly room: Decimal;
+  /** Holdings whose sector or risk is not recorded, so they may belong under this limit too: the true room can be smaller. */
+  readonly notCounted: readonly string[];
 }
 
 export interface BuyingRoom {
@@ -47,13 +49,14 @@ export function buyingRoom(
   const total = sum(() => true);
   const rules: RuleRoom[] = [];
   const unknown: PolicyRuleResult["rule"][] = [];
-  const add = (rule: RuleRoom["rule"], label: string, limitPercent: Decimal, there: Decimal) => {
+  const add = (rule: RuleRoom["rule"], label: string, limitPercent: Decimal, there: Decimal, notCounted: readonly string[] = []) => {
     // At 100% nothing can go over.
     if (limitPercent.greaterThanOrEqualTo(HUNDRED)) return;
     const limit = limitPercent.dividedBy(HUNDRED);
     const room = limit.times(total).minus(there).dividedBy(toDecimal(1).minus(limit));
-    rules.push({ rule, label, limitPercent, nowPercent: total.isZero() ? ZERO : there.dividedBy(total).times(HUNDRED), room: room.isNegative() ? ZERO : room });
+    rules.push({ rule, label, limitPercent, nowPercent: total.isZero() ? ZERO : there.dividedBy(total).times(HUNDRED), room: room.isNegative() ? ZERO : room, notCounted });
   };
+  const names = (match: (p: PolicyPosition) => boolean) => [...new Set(positions.filter((p) => !p.fund && p.securityId !== candidate.securityId && match(p)).map((p) => p.label))].sort();
 
   if (limits.maxPositionPercent && !candidate.fund) {
     add("max_position", candidate.label, limits.maxPositionPercent, sum((p) => p.securityId === candidate.securityId));
@@ -67,11 +70,11 @@ export function buyingRoom(
     }
   }
   if (limits.maxSectorPercent) {
-    if (candidate.sector !== null) add("max_sector", candidate.sector, limits.maxSectorPercent, sum((p) => p.sector === candidate.sector));
+    if (candidate.sector !== null) add("max_sector", candidate.sector, limits.maxSectorPercent, sum((p) => p.sector === candidate.sector), names((p) => p.sector === null));
     else if (!candidate.fund) unknown.push("max_sector");
   }
   if (limits.maxSpeculativePercent) {
-    if (candidate.speculative === true) add("max_speculative", "Speculative ideas", limits.maxSpeculativePercent, sum((p) => p.speculative === true));
+    if (candidate.speculative === true) add("max_speculative", "Speculative ideas", limits.maxSpeculativePercent, sum((p) => p.speculative === true), names((p) => p.speculative === null));
     else if (candidate.speculative === null && !candidate.fund) unknown.push("max_speculative");
   }
   rules.sort((a, b) => a.room.comparedTo(b.room));

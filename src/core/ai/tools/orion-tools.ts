@@ -2,6 +2,7 @@ import { Listing, listingNames, today } from "./listings";
 import { listManagementPromises, saveManagementPromises } from "./promise-tools";
 import { getResearchPipeline, saveLeads, saveResearchRun } from "./research-pipeline-tools";
 import { shownScore } from "@/core/research/opportunity-ranking";
+import { verdictWords } from "@/core/research/opportunity-words";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
@@ -472,7 +473,7 @@ const listWatchlists = defineTool({
   name: "list_watchlists",
   title: "Watchlists",
   description:
-    "ollie's watchlists with each item: date added, note, entry and target price, the last stored close, the latest quality and opportunity scores, and the buy-below price (the latest valuation's 3-year expected value at the policy's required return plus 3%) with whether the last close is at or below it.",
+    "ollie's watchlists with each item: date added, note, entry and target price, the last stored close, the latest quality and opportunity scores (the opportunity score after any hard rule, with its verdict in words), and the buy-below price (the latest valuation's 3-year expected value at the policy's required return plus 3%) with whether the last close is at or below it.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -488,6 +489,8 @@ const listWatchlists = defineTool({
     ]);
     const scoreOf = (r: { total: { toFixed(n: number): string } | null; grade: string; asOf: string } | undefined) =>
       r ? { total: r.total ? r.total.toFixed(1) : null, grade: r.grade, asOf: r.asOf } : null;
+    // The score after the hard rules, as every screen shows it, with the verdict in words.
+    const opportunityOf = (r: ScoreRun | undefined) => (r ? { ...scoreOf({ ...r, total: shownScore(r) })!, verdict: r.verdict ? verdictWords(r.verdict) : null } : null);
     const buyBelowOf = (id: string) => {
       const e = expected.get(id);
       const b = e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null;
@@ -512,7 +515,7 @@ const listWatchlists = defineTool({
         priceCurrency: i.item.priceCurrency,
         lastClose: closes.get(i.security.id) ?? null,
         qualityScore: scoreOf(scores.get(i.security.id)?.quality),
-        opportunityScore: scoreOf(scores.get(i.security.id)?.opportunity),
+        opportunityScore: opportunityOf(scores.get(i.security.id)?.opportunity),
         buyBelow: buyBelowOf(i.security.id),
       })),
     }));
@@ -1215,7 +1218,7 @@ const checkPurchaseFit = defineTool({
   name: "check_purchase_fit",
   title: "How a purchase fits",
   description:
-    "What buying one investment would do to ollie's portfolio, and the most that fits within ollie's own limits (Orion's suggested ones when suggestedPolicy is true): the largest holding, shares that move together, the largest sector, speculative ideas. Use it when ollie asks how much of something could be bought or whether it suits the portfolio, and do none of these sums yourself. headline and lines say it in words; room.most is the amount, in currency, of new money added from outside, and wholeShares the shares that buys at the last close, when that close is in the same currency. Limits named under room.unknown are not counted because the sector or risk is not recorded: say so. Give amount to see shares of the portfolio before and after, each limit after it and the limits it would newly break (newlyBroken), and the expected yearly return beside what is held (fractions, from the latest valuation; null when it has none). It says what fits, never what to buy: it is not an amount to aim for, and a company with no room can still be a good one. Nothing is saved or traded.",
+    "What buying one investment would do to ollie's portfolio, and the most that fits within ollie's own limits (Orion's suggested ones when suggestedPolicy is true): the largest holding, shares that move together, the largest sector, speculative ideas. Use it when ollie asks how much of something could be bought or whether it suits the portfolio, and do none of these sums yourself. headline and lines say it in words; room.most is the amount, in currency, of new money added from outside, and wholeShares the shares that buys at the last close, when that close is in the same currency. Limits named under room.unknown are not counted because the sector or risk is not recorded: say so; so are holdings a line says are not counted, which can make the true room smaller. Give amount to see shares of the portfolio before and after, each limit after it and the limits it would newly break (newlyBroken), and the expected yearly return beside what is held (fractions, from the latest valuation; null when it has none). It says what fits, never what to buy: it is not an amount to aim for, and a company with no room can still be a good one. Nothing is saved or traded.",
   input: z.object({ security: SecurityRef, amount: z.string().trim().regex(/^\d{1,10}(\.\d{1,2})?$/, "A plain number above zero, such as 2000.").optional().describe("Money to put in, in the portfolio's own currency. Leave it out to ask only for the most that fits.") }),
   readOnly: true,
   async run(ctx, { security, amount }) {

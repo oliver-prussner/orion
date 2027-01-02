@@ -63,7 +63,7 @@ async function ScorecardContent() {
         <Section title="Each kind of call">
           <Topics>
             <Calibration scorecard={scorecard} />
-            <Returns scorecard={scorecard} />
+            <Returns scorecard={scorecard} firstDue={firstDue(predictions.filter((p) => !corrected.has(p.valuationVersionId)))} />
             <Decisions scores={decisions} />
             <Topic id="forecast-figures" title="Forecast figures against reported results" answer={accuracy ? `${forecasts.overall.compared} compared${missed ? `, out by ${percent(missed)} on average` : ""}` : "No forecast year has a reported result yet"}>
               <p className={NOTE}>Orion compares each revenue, EBIT and free cash flow forecast with what the company later reports. {accuracy}</p>
@@ -176,14 +176,21 @@ function Groups({ title, rows, label }: { title: string; rows: readonly GroupSco
   return <PhoneTable label={`Score ${title.toLowerCase()}`} columns={[title, "Scored", "Score"]} rows={rows.map((g, i) => ({ id: `g${i}`, cells: [label(g.group), g.count, score(g.meanBrier)] }))} />;
 }
 
-function Returns({ scorecard }: { scorecard: Scorecard }) {
+/** The first day an open yearly return can be checked. */
+const firstDue = (counted: readonly StoredPrediction[]) =>
+  counted
+    .filter((p) => p.kind === "expected_return" && !p.resolution)
+    .map((p) => p.resolvesOn)
+    .sort()[0];
+
+function Returns({ scorecard, firstDue }: { scorecard: Scorecard; firstDue?: string }) {
   const scored = scorecard.returnsByHorizon.filter((h) => h.count > 0);
   const [soonest] = scored;
   return (
     <Topic
       id="returns"
       title="Expected against realised yearly returns"
-      answer={soonest ? `After ${soonest.horizonYears} ${soonest.horizonYears === 1 ? "year" : "years"}, ${soonest.count} scored, out by ${signed(soonest.meanError)} on average` : "No expected return has reached its date yet"}
+      answer={soonest ? `After ${soonest.horizonYears} ${soonest.horizonYears === 1 ? "year" : "years"}, ${soonest.count} scored, out by ${signed(soonest.meanError)} on average` : firstDue ? `The first is checked on ${fullDate(firstDue)}` : "No expected return has reached its date yet"}
     >
       {scored.length === 0 ? (
         <p className={NOTE}>Each is checked after {scorecard.returnsByHorizon.map((h) => h.horizonYears).join(", ").replace(/, (\d+)$/, " and $1")} years.</p>
@@ -249,7 +256,7 @@ function Decisions({ scores }: { scores: DecisionScores }) {
   return (
     <Topic
       id="decisions-vs-benchmark"
-      title="Decisions against the benchmark"
+      title="Your decisions against the market"
       answer={
         scores.rows.length === 0
           ? "No decisions recorded yet"
@@ -258,15 +265,7 @@ function Decisions({ scores }: { scores: DecisionScores }) {
             : `${summary.helped} of ${summary.scored} with a verdict helped (${percent(summary.hitRate!)})`
       }
     >
-      {!scores.benchmark && (
-        <p className={NOTE}>
-          No benchmark yet. Set one under{" "}
-          <Link href="/portfolio/performance" className="underline">
-            How you&apos;re doing
-          </Link>
-          .
-        </p>
-      )}
+      {!scores.benchmark && <p className={NOTE}>Orion has no index fund to compare with yet.</p>}
       {scores.rows.length === 0 ? (
         <p className={NOTE}>Record why you bought, held or sold on a company&apos;s screen, and Orion checks later whether it helped.</p>
       ) : (
@@ -306,7 +305,7 @@ function Decisions({ scores }: { scores: DecisionScores }) {
           <SmallPrint>
             <div className="flex flex-col gap-2">
             <p>
-              Total returns since the decision. Dividends count once Orion has read them for both the company and the benchmark. A buy or hold helped when the company beat {scores.benchmark ?? "the benchmark"} over the same days; a sell or pass helped when it
+              Total returns since the decision, both in the currency of {scores.benchmark ?? "the benchmark"}, so a move in the exchange rate counts as it did for you. Dividends count once Orion has read them for both the company and the benchmark. A buy or hold helped when the company beat {scores.benchmark ?? "the benchmark"} over the same days; a sell or pass helped when it
               did worse.
             </p>
             <p>

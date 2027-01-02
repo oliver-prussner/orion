@@ -9,18 +9,19 @@ import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
-import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
+import { verdictTitle } from "@/core/research/opportunity-words";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Empty, Fold, Halves, List, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { addDays, plainDate, priceScale, priceText, signedPercent, toDecimal, type Decimal } from "@/core/finance";
+import { addDays, plainDate, priceScale, priceText, SERIOUS_RED_FLAGS, signedPercent, toDecimal } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
 import { buyBelowView, groupByBuyPrice, orderRows, parseWatchlistSort, splitRoutine, toBuyPrice, WATCHLIST_EVENTS_DAYS, WATCHLIST_SORTS, type WatchlistSort, watchlistEvents, watchlistRows, type BuyBelowView, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
 import { addSearchResultAction, announcementAlertAction, deleteWatchlistAction, removeItemAction } from "./actions";
@@ -142,7 +143,7 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
 
   const ordered = orderRows(rows, sort, new Map([...scores].map(([id, s]) => [id, shownScore(s.opportunity)])), buyBelow);
   const groups = groupByBuyPrice(ordered, buyBelow);
-  const items = (group: readonly WatchlistRowView[]) => group.map((r) => <Company key={r.itemId} r={r} buyBelow={buyBelow.get(r.securityId)} unclear={noBuyBelow.has(r.securityId)} score={scores.get(r.securityId)?.opportunity?.total ?? null} />);
+  const items = (group: readonly WatchlistRowView[]) => group.map((r) => <Company key={r.itemId} r={r} buyBelow={buyBelow.get(r.securityId)} unclear={noBuyBelow.has(r.securityId)} score={scores.get(r.securityId)?.opportunity} />);
 
   return (
     <article aria-label={list.name} className="flex flex-col gap-6">
@@ -169,6 +170,11 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
           {groups.none.length > 0 && (
             <Section title="No buy price yet">
               <List label="No buy price yet">{items(groups.none)}</List>
+            </Section>
+          )}
+          {groups.funds.length > 0 && (
+            <Section title="Funds">
+              <List label="Funds">{items(groups.funds)}</List>
             </Section>
           )}
         </>
@@ -230,14 +236,16 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
 }
 
 /** One company: its price, what the price has to do to reach the buy price, and a small scale. */
-function Company({ r, buyBelow, unclear, score }: { r: WatchlistRowView; buyBelow: BuyBelowView | undefined; unclear: boolean; score: Decimal | null }) {
+function Company({ r, buyBelow, unclear, score }: { r: WatchlistRowView; buyBelow: BuyBelowView | undefined; unclear: boolean; score: ScoreRun | undefined }) {
   const close = r.lastClose && { price: toDecimal(r.lastClose.close), currency: r.lastClose.currency };
   const v = r.valuation;
   const marks = close && v && v.currency === close.currency ? priceScale(close.price, { low: v.low, base: v.valuePerShare, high: v.high }, buyBelow?.price ?? null) : null;
   const facts = [
-    buyBelow ? `Buy below ${priceText(buyBelow.price, buyBelow.currency)}` : v ? (unclear ? "Valued, but with no clear buy price" : "Valued") : "Not valued yet",
-    score && `score ${score.toFixed(0)}`,
+    buyBelow ? `Buy below ${priceText(buyBelow.price, buyBelow.currency)}` : v ? (unclear ? "Valued, but with no clear buy price" : "Valued") : r.isFund ? "Fund" : "Not valued yet",
+    score?.total && `score ${shownScore(score)!.toFixed(0)}`,
   ].filter(Boolean);
+  // The price alone can look right while something else holds the company back.
+  const verdict = score?.verdict && score.verdict.action !== "buy_candidate" && (buyBelow?.status === "at_or_below" || score.verdict.reasons.includes(SERIOUS_RED_FLAGS)) ? verdictTitle(score.verdict) : null;
   const health = r.thesis?.health;
   return (
     <li>
@@ -263,6 +271,7 @@ function Company({ r, buyBelow, unclear, score }: { r: WatchlistRowView; buyBelo
             <PriceScale marks={marks} small />
           </span>
         )}
+        {verdict && <span className="mt-1.5 block text-[0.84375rem] text-foreground">{verdict}</span>}
         {health === "broken" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-negative">One of your reasons has stopped being true</span>}
         {health === "watch" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-foreground">One of your reasons needs watching</span>}
         {r.note && <span className="mt-1.5 block text-[0.84375rem] text-muted">{r.note}</span>}

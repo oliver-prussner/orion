@@ -75,7 +75,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
 
   // Choose a benchmark for beta and tracking error; an unknown code needs its name.
   const code = securityCode("H");
-  await returns.getByText("Choose an index fund", { exact: true }).click();
+  await returns.getByText("Add another index fund", { exact: true }).click();
   await returns.getByLabel("Benchmark code").fill(code);
   await returns.getByRole("button", { name: "Save benchmark" }).click();
   await expect(returns.getByText(/is not in Orion yet/)).toBeVisible();
