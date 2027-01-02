@@ -185,7 +185,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   if (ownedUnresearched.length > 0) headlines.push(`You own ${ownedUnresearched.join(", ")}, but Orion has no research on ${ownedUnresearched.length === 1 ? "it" : "them"} yet.`);
   const material = events.filter((e) => e.material);
   const touching = material.filter((e) => e.touchesThesis).length;
-  if (material.length > 0) headlines.push(`${material.length} big news ${material.length === 1 ? "item" : "items"} this week${touching > 0 ? `, ${touching} on a company you have written reasons for` : ""}.`);
+  if (material.length > 0) headlines.push(`${bigNews(material)}${touching > 0 ? ` ${material.length === 1 ? "You have written reasons for owning it." : `${touching} on a company you have written reasons for.`}` : ""}`);
   const big = moves.filter((m) => toDecimal(m.changePercent).abs().gte(10));
   if (big.length > 0) headlines.push(`Moved 10% or more: ${big.map((m) => `${m.code} ${signedPercent(toDecimal(m.changePercent).dividedBy(100))}`).join(", ")}.`);
   if (reviewsDue.length > 0) headlines.push(`${reviewsDue.length} research ${reviewsDue.length === 1 ? "review is" : "reviews are"} due.`);
@@ -215,6 +215,19 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
 
   const risk = stress ? { currency: stress.baseCurrency, worst: stress.worst, movesTogether: stress.movesTogether } : null;
   return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, sinceLastLooked, ownedUnresearched, headlines };
+}
+
+/** Names the first two stories, so the line says what happened and not only how many; the events arrive most important first. */
+function bigNews(items: readonly { readonly codes: string; readonly title: string }[]): string {
+  const more = items.length - 2;
+  const named = items.slice(0, 2).map((e) => `${e.codes}, ${shorten(e.title.replace(/\.$/, ""), 90)}`);
+  return `Big news this week: ${named.join("; ")}${more > 0 ? `; and ${more} more` : ""}.`;
+}
+
+/** Cuts a long title at a word. */
+function shorten(text: string, most: number): string {
+  if (text.length <= most) return text;
+  return `${text.slice(0, most).replace(/\s+\S*$/, "")}…`;
 }
 
 /** Shorter stretches say little about beating a market. */

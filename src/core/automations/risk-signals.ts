@@ -4,6 +4,7 @@ import type { NewPick } from "@/core/research/picks";
 import { SIGNAL_EFFECTS } from "@/core/research/signal-effects";
 import { readableSignal } from "@/core/research/signal-text";
 import { directorSellingSignal, SIGNAL_LABELS, type DirectorSale, type SignalKind } from "@/core/research/signals";
+import type { EventCategory, EventKind } from "@/core/events/triage";
 import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-flags";
 
 /**
@@ -13,7 +14,7 @@ import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "warning_signal" | "new_pick" | "share_count";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "warning_signal" | "new_pick" | "share_count" | "big_news";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
@@ -28,12 +29,15 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   warning_signal: "Warning from Orion's daily scan",
   new_pick: "Became one of Orion's picks",
   share_count: "Share count moved",
+  big_news: "Big news",
 };
 
 export const RESULTS_SOON_DAYS = 7;
 /** A sourced claim whose source is older than this many days counts as aged (a year of results and announcements has passed). */
 export const CLAIMS_MAX_AGE_DAYS = 365;
 export const SHORTS_LOOKBACK_DAYS = 7;
+/** Big news Orion only received this week still counts when it is at most this old; a newly followed company's history does not. */
+export const BIG_NEWS_CATCH_UP_DAYS = 14;
 /** ASIC's file is four trading days late, more over holidays, so its share counts are looked at for longer. */
 export const SHARE_COUNT_LOOKBACK_DAYS = 16;
 /** On-market insider sales (not under a 10b5-1 plan) in the lookback that together reach this many US dollars raise a signal. */
@@ -71,8 +75,21 @@ export interface RiskSignalInputs {
   warnings?: readonly { readonly signalId: string; readonly securityId: string; readonly kind: SignalKind; readonly summary: string }[];
   /** Companies the daily scoring has just turned into one of Orion's picks. The one good-news signal here: like the rest, it is worth knowing before the price moves on. */
   newPicks?: readonly NewPick[];
+  /** Material announcements and filings of the last SHORTS_LOOKBACK_DAYS at companies the user owns or watches (D-189). Ones with a red flag have that alert instead. */
+  bigNews?: readonly BigNews[];
   /** Results dates in the calendar from today. */
   results: readonly { catalystId: string; securityId: string; eventDate: PlainDate; confirmed: boolean; source: string }[];
+}
+
+export interface BigNews {
+  readonly eventId: string;
+  readonly securityId: string;
+  readonly kind: EventKind;
+  readonly category: EventCategory;
+  readonly title: string;
+  readonly occurredOn: PlainDate;
+  readonly source: string;
+  readonly url: string | null;
 }
 
 export interface LinkedEvent {
@@ -100,6 +117,14 @@ const FLAG_ADVICE: Record<FlaggedFiling["flag"] & string, string> = {
   auditor_change: "Auditors change for ordinary reasons (rotation, cost), but a resignation or a disagreement can point to problems in the accounts; read why.",
   late_report: "A report that will be late can mean accounting problems or a funding issue; check the reason given and the new date.",
   restatement: "Past financial statements can no longer be relied on; figures in research and valuations may need correcting.",
+};
+
+/** What to read for in each kind of big news. */
+const NEWS_ADVICE: Partial<Record<EventCategory, string>> = {
+  takeover: "An offer can set a price for the shares, and a purchase by the company changes what you own. Read who is buying what, for how much and how it is paid for.",
+  capital: "Selling new shares makes each existing one a smaller part of the company; buying them back does the opposite. Read how many, at what price and why.",
+  guidance: "Read what the company now expects and how far that is from before, then check your valuation against it.",
+  results: "Compare them with what you expected before you look at the share price.",
 };
 
 type SignalAlert = Omit<NewAlert, "dedupeKey"> & { signal: RiskSignal; key: string };
@@ -274,6 +299,19 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
         });
       }
     }
+  }
+
+  for (const n of input.bigNews ?? []) {
+    out.push({
+      signal: "big_news",
+      key: `news:${n.eventId}:${n.securityId}`,
+      securityId: n.securityId,
+      materiality: "material",
+      title: `${t(n.securityId)}: ${n.title}`.slice(0, 200),
+      reason: `Announced ${n.occurredOn}. ${NEWS_ADVICE[n.category] ?? "It is marked as important. Read it to see whether it changes why you follow the company."} Source: ${n.source}.`,
+      figures: { signal: "big_news", eventId: n.eventId, kind: n.kind, category: n.category, occurredOn: n.occurredOn },
+      evidence: [{ source: n.source, url: n.url }],
+    });
   }
 
   for (const w of input.warnings ?? []) {

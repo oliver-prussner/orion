@@ -42,6 +42,12 @@ describe("alertLevel", () => {
     expect(alertLevel({ kind: "risk_signals", materiality: "material", held: true, signal: "shorts_rising" })).toBe("review_today");
   });
 
+  it("makes a raise, takeover or guidance change at a holding act now, and other big news review today (D-189)", () => {
+    const news = (category: string, held: boolean) => alertLevel({ kind: "risk_signals", materiality: "material", held, signal: "big_news", event: { kind: "announcement", category } });
+    expect([news("takeover", true), news("capital", true), news("guidance", true)]).toEqual(["act_now", "act_now", "act_now"]);
+    expect([news("takeover", false), news("results", true), news("other", true)]).toEqual(["review_today", "review_today", "review_today"]);
+  });
+
   it("makes a company becoming one of Orion's picks act now, held or not", () => {
     expect(alertLevel({ kind: "risk_signals", materiality: "material", held: false, signal: "new_pick" })).toBe("act_now");
   });

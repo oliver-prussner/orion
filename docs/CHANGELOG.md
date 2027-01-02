@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 D-189: early warnings alert to takeovers, capital raisings, forecasts, results and other material announcements at companies ollie owns or watches, once a story (`big_news`); act now for the first three at a holding. The weekly briefing names the week's big news.
 - 2027-01-02 The weekly briefing says how the portfolio did over the past year against the same money in an index fund (`marketHeadline`, D-188).
 - 2027-01-02 "Did I beat the market?" compares with the same money in the index fund, put in and taken out on the same days, instead of the fund's return over the whole period (D-188). Performance says it in dollars, the review tool gives `sameMoneyGain`.
 - 2027-01-02 Each pick says why in words: how far its price is below the most Orion would pay, then what its score is strongest and weakest on by name (`whyPicked`), in place of "Strongest: expected_return". With no sell conditions written yet, "Proven wrong if" names the main risk in the accepted case against. Score changes on the "What changed" timeline use the capped score too.

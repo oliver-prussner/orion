@@ -1,7 +1,7 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert, RunFinish } from "@/core/db/repositories/automations";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
-import { readableTitle } from "@/core/events/routine";
+import { readableTitle, withoutRepeats } from "@/core/events/routine";
 import { eventOrigin, typedIn, type EventsRepository, type OrionEvent } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
@@ -34,8 +34,8 @@ import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
-import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHARE_COUNT_LOOKBACK_DAYS, SHORTS_LOOKBACK_DAYS, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
-import { flaggedFilings, isNewToOrion } from "./filing-flags";
+import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, BIG_NEWS_CATCH_UP_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHARE_COUNT_LOOKBACK_DAYS, SHORTS_LOOKBACK_DAYS, type BigNews, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
+import { filingRedFlag, flaggedFilings, isNewToOrion } from "./filing-flags";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -541,15 +541,17 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const concentration = context ? { ...context, weights: new Map([...context.weights].filter(([id]) => scoped(id))) } : null;
   // A red flag Orion only received this week is as new to ollie as one filed this week; a quiet release time weeks ago is not.
   const late = recentEvents.filter((e) => !events.includes(e) && isNewToOrion(e, runDate, SHORTS_LOOKBACK_DAYS));
-  const filings = [...flaggedFilings(events), ...flaggedFilings(late).filter((f) => f.flag !== null)]
+  const bigNews = await bigNewsAtFollowed(deps, [...events, ...late.filter((e) => compareDates(e.occurredOn, addDays(runDate, -BIG_NEWS_CATCH_UP_DAYS)) >= 0)], runDate, scoped);
+  const told = new Set(bigNews.map((n) => n.eventId));
+  const filings = [...flaggedFilings(events).filter((f) => f.flag !== null || !told.has(f.eventId)), ...flaggedFilings(late).filter((f) => f.flag !== null)]
     .map((f) => ({ ...f, securityIds: f.securityIds.filter(scoped) }))
     .filter((f) => f.securityIds.length > 0);
   const linked = await linkedEvents(deps, runDate, scoped);
   const newPicks = (await newPicksOrNone(deps, runDate)).filter((p) => scoped(p.securityId));
   const warnings = (await warningsOrNone(deps, addDays(runDate, -SHORTS_LOOKBACK_DAYS))).filter((w) => scoped(w.securityId));
-  const allIds = [...new Set([...warnings.map((w) => w.securityId), ...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...shareCounts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const allIds = [...new Set([...bigNews.map((n) => n.securityId), ...warnings.map((w) => w.securityId), ...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...shareCounts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, shareCounts, insiderSales, directorSales, results, filings, linked, warnings, newPicks });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, shareCounts, insiderSales, directorSales, results, filings, linked, warnings, newPicks, bigNews });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {
@@ -560,6 +562,24 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const counts = (Object.keys(RISK_SIGNAL_LABELS) as RiskSignal[]).map((s) => [s, fired.filter((f) => f.signal === s).length] as const).filter(([, n]) => n > 0);
   const found = counts.length === 0 ? "no risk signals" : counts.map(([s, n]) => `${RISK_SIGNAL_LABELS[s].toLowerCase()} ${n}`).join(", ");
   return { results: resultsBySignal, alerts, summary: (raised: number) => `Checked ${found}, ${plural(raised, "new alert")}.` };
+}
+
+/**
+ * Takeovers, capital raisings, forecasts, results and other material
+ * announcements at companies the user owns or watches (D-189), once per story.
+ * Left out when a red flag or the daily scan's wording check raises its own alert.
+ */
+async function bigNewsAtFollowed(deps: AutomationRunDeps, events: readonly OrionEvent[], runDate: PlainDate, scoped: (id: string) => boolean): Promise<BigNews[]> {
+  // First stored first, so a second copy arriving tomorrow is the one left out.
+  const inOrder = [...events].sort((a, b) => a.retrievedAt.getTime() - b.retrievedAt.getTime());
+  const material = withoutRepeats(inOrder).filter((e) => e.status === "active" && e.materiality === "material" && (e.kind === "announcement" || e.kind === "filing") && e.source !== "sec-wording" && filingRedFlag(e) === null);
+  if (material.length === 0) return [];
+  const { held, watched } = await deps.interest(runDate);
+  return material.flatMap((e) =>
+    e.securities
+      .filter((s) => scoped(s.id) && (held.has(s.id) || watched.has(s.id)))
+      .map((s) => ({ eventId: e.id, securityId: s.id, kind: e.kind, category: e.category, title: readableTitle(e), occurredOn: e.occurredOn, source: saidBy(e), url: e.url })),
+  );
 }
 
 /** New picks; a failure here leaves the warnings running. */
@@ -617,7 +637,7 @@ async function withLevels(deps: AutomationRunDeps, kind: AutomationRow["kind"], 
   return alerts.map((a) => {
     if (a.level) return a;
     const f = a.figures as { kind?: unknown; category?: unknown; signal?: unknown };
-    const event = kind === "events" && typeof f.kind === "string" ? { kind: f.kind, category: typeof f.category === "string" ? f.category : "other" } : null;
+    const event = (kind === "events" || f.signal === "big_news") && typeof f.kind === "string" ? { kind: f.kind, category: typeof f.category === "string" ? f.category : "other" } : null;
     return { ...a, level: alertLevel({ kind, materiality: a.materiality, held: a.securityId !== null && held.has(a.securityId), event, signal: typeof f.signal === "string" ? f.signal : null }) };
   });
 }
