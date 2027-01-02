@@ -1,4 +1,4 @@
-import { companyHref } from "@/lib/company-links";
+import { companyHref, fitHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
@@ -500,8 +500,8 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
               ))}
             </ul>
           )}
-          <Link className="tap block text-xs underline" href="/portfolio/fit">
-            Try an amount in Portfolio fit
+          <Link className="tap block text-xs underline" href={fitHref(c.exchange, c.ticker) ?? "/portfolio/fit"}>
+            See how much fits your limits
           </Link>
         </dd>
       </dl>

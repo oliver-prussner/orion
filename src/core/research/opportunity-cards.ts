@@ -59,7 +59,7 @@ export interface BearValue {
 
 export interface OpportunityCardInputs {
   readonly ranking: OpportunityRanking;
-  readonly securities: ReadonlyMap<string, { ticker: string; name: string }>;
+  readonly securities: ReadonlyMap<string, { ticker: string; name: string; exchangeCode?: string }>;
   /** Latest published bear case per security. */
   readonly bearCases: ReadonlyMap<string, BearCaseSummary>;
   /** Bear-case value per share from the latest valuation version. */
@@ -90,6 +90,8 @@ export interface BuyBelow {
 export interface OpportunityCard {
   securityId: string;
   ticker: string;
+  /** Exchange code, such as "ASX"; null when not known. */
+  exchange: string | null;
   name: string;
   score: Decimal;
   capped: boolean;
@@ -135,6 +137,7 @@ export function opportunityCards(inputs: OpportunityCardInputs, limit = OPPORTUN
     return {
       securityId: r.securityId,
       ticker,
+      exchange: inputs.securities.get(r.securityId)?.exchangeCode ?? null,
       name,
       score: r.score,
       capped: r.capped,
@@ -232,6 +235,7 @@ export function weeklyPicks(cards: readonly OpportunityCard[], limit = WEEKLY_PI
 export interface PickSummary {
   readonly securityId: string;
   readonly code: string;
+  readonly exchange: string | null;
   readonly name: string;
   readonly followed: OpportunityCard["followed"];
   readonly opportunityScore: string;
@@ -259,6 +263,7 @@ export function pickSummaries(picks: readonly OpportunityCard[]): PickSummary[] 
   return picks.map((c) => ({
     securityId: c.securityId,
     code: c.ticker,
+    exchange: c.exchange,
     name: c.name,
     followed: c.followed,
     opportunityScore: c.score.toFixed(1),
@@ -331,7 +336,7 @@ export async function loadOpportunityCards(
   const prices = pricesRepository(db);
   const valuations = valuationsRepository(db, userId);
   const [securities, cards, values, closes, published, latest, expected, policy, snapshot, sectors, watchedItems] = await Promise.all([
-    securityMasterRepository(db).findByIds(ids),
+    securityMasterRepository(db).findByIdsWithExchange(ids),
     ideasRepository(db, userId).latestCards(top),
     valuations.latestBearValues(),
     prices.closesBetween(top, addDays(asOf, -365), asOf),

@@ -6,7 +6,7 @@ import { loadWeeklyBriefing } from "@/core/briefing/load";
 import type { BriefingMove, WeeklyBriefing } from "@/core/briefing/weekly";
 import { Decimal, dateInTimeZone, signedDollars } from "@/core/finance";
 import { readableSignal } from "@/core/research/signal-text";
-import { companyHref } from "@/lib/company-links";
+import { companyHref, fitHref } from "@/lib/company-links";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Folded } from "@/lib/ui/folded";
@@ -391,6 +391,11 @@ function Picks({ picks, newFinds }: { picks: NonNullable<WeeklyBriefing["picks"]
                 <Link href={companyHref(p.securityId, "scores")} className="mt-2 inline-flex min-h-11 items-center font-semibold text-accent">
                   Open {p.code}
                 </Link>
+                {fitHref(p.exchange, p.code) && (
+                  <Link href={fitHref(p.exchange, p.code)!} className="mt-2 ml-5 inline-flex min-h-11 items-center font-semibold text-accent">
+                    What if I buy this?
+                  </Link>
+                )}
               </Fold>
             </li>
           ))}

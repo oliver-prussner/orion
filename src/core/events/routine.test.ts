@@ -119,6 +119,11 @@ describe("withoutRepeats", () => {
     expect(readableTitle({ title: 'A names MUM in a US filing: "IL-1&beta;"', details: { record: "filing_mention" } })).toBe('A names MUM in a US filing: "IL-1β"');
   });
 
+  it("folds away a footnote or a table row that names the company", () => {
+    const passing = (quote: string) => isPaperwork({ source: "sec-mentions", kind: "public_record", materiality: "info", title: `Example Inc. names MUM in a US filing: "${quote}"` });
+    expect([passing("13 | MUM Limited, What is mining?, available at https://www.example.com/…"), passing("MUM Limited | ASX:MUM | $ | 1.73 | $ | 581.1"), passing("key suppliers, such as MUM and Other, to support")]).toEqual([true, true, false]);
+  });
+
   it("puts a new warning in a report first", () => {
     const say = (title: string) => readableTitle({ title, details: { form: "10-Q" } });
     expect(say('10-Q wording changed little or as usual from a year earlier (66% of words in both); new this year: "material weakness"')).toBe('Quarterly report (10-Q) now mentions "material weakness", which the one a year earlier did not');

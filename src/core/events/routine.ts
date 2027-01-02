@@ -44,9 +44,13 @@ const FIRST_SHORT_POSITION = /^Short position [\d.]+% of shares$/;
 /** A US form filed by an ASX company under the form's own name: it repeats what the company told the ASX and says nothing itself. */
 const BARE_US_FORM = /^6-K - \S/;
 
+/** A filing that names the company only in a footnote with a web address, or in a row of a table of share prices. */
+const NAMED_IN_PASSING = /https?:\/\/|(?:\|[^|]*){4}/;
+
 /** Whether an event is only paperwork: lists fold it away so it does not bury what matters. */
 export function isPaperwork(e: Pick<OrionEvent, "source" | "title" | "materiality" | "kind">): boolean {
   if (e.materiality === "material") return false;
+  if (e.source === US_MENTIONS) return NAMED_IN_PASSING.test(e.title);
   if (e.kind === "short_position") return e.materiality === "info" && FIRST_SHORT_POSITION.test(e.title);
   return (e.source === ASX_ANNOUNCEMENTS && (PAPERWORK.test(e.title) || BARE_US_FORM.test(e.title))) || (e.kind === "filing" && SAME_WORDING.test(e.title)) || (e.kind === "insider_trade" && NO_TRADE.test(e.title.trim()));
 }

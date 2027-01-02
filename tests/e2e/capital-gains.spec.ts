@@ -1,5 +1,6 @@
 import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 import { securityCode } from "./codes";
 import { addAccount, openByHand } from "./trades-form";
 
@@ -63,4 +64,21 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   // WCAG A/AA (issue #107).
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
+
+  // "What if I sell this?" (D-201) at $12: 60 old and 10 new shares that cost $10 each.
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) select id, ${daysAgo(1)}, 12, 'AUD', 'test', 'personal', now() from securities where ticker = ${code}`;
+  await sql.end();
+  await page.goto("/portfolio/sell");
+  const form = page.getByRole("form", { name: "Try a sale" });
+  await form.getByLabel("What you hold").selectOption(`ASX:${code}`);
+  await form.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByText(`Selling all 70 ${code} would bring in about $840, a gain of $140.`)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Tax on this sale" })).toContainText("$120 of gain is on shares past 12 months");
+  await expect(form.getByLabel("What you hold")).toHaveValue(`ASX:${code}`);
+  const sell = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(sell.violations.map((v) => v.id)).toEqual([]);
+  await form.getByLabel("Shares to sell").fill("71");
+  await form.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByText(`holds 70 ${code}. Enter that many or fewer.`)).toBeVisible();
 });

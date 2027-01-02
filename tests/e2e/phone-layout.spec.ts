@@ -16,6 +16,7 @@ const PAGES = [
   "/portfolio/opportunities",
   "/portfolio/stress-test",
   "/portfolio/fit",
+  "/portfolio/sell",
   "/portfolio/policy",
   "/research",
   "/research/discover",

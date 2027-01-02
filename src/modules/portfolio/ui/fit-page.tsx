@@ -7,6 +7,7 @@ import { dateInTimeZone, priceText, type Decimal, type Exposure, type FitResult,
 import { loadPurchaseFit, roomText, type PurchaseFit } from "@/core/portfolio";
 import { parseFitAmount } from "../services/fit";
 import { RULE_LABELS } from "../services/policy";
+import { FIT_EXCHANGES } from "@/lib/company-links";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { shortDate } from "@/lib/ui/dates";
 import { ShareBar } from "@/lib/ui/share-bar";
@@ -17,7 +18,6 @@ import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
 const input = "w-full min-w-0 rounded border border-border bg-transparent px-2 py-1.5 text-sm";
 
 /** Portfolio fit (Stage C decision quality, issue #190): what the portfolio would look like after a purchase. */
@@ -41,7 +41,7 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
   const { db, user } = ctx;
   const params = await searchParams;
   const code = (first(params.code) ?? "").trim().toUpperCase();
-  const exchange = EXCHANGES.find((e) => e === first(params.exchange)) ?? "ASX";
+  const exchange = FIT_EXCHANGES.find((e) => e === first(params.exchange)) ?? "ASX";
   const parsedAmount = parseFitAmount(first(params.amount));
 
   const form = (
@@ -53,7 +53,7 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Exchange
         <select name="exchange" defaultValue={exchange} className={input}>
-          {EXCHANGES.map((e) => (
+          {FIT_EXCHANGES.map((e) => (
             <option key={e}>{e}</option>
           ))}
         </select>

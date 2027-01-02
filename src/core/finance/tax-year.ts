@@ -1,4 +1,4 @@
-import { addYears, dateParts, isAfter, type PlainDate } from "./dates";
+import { addYears, dateParts, isAfter, plainDate, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
 import type { IncomeRecord, RealisedGain } from "./ledger";
 
@@ -7,6 +7,16 @@ import type { IncomeRecord, RealisedGain } from "./ledger";
  * an estimate only: it knows nothing of capital losses carried forward from
  * earlier years, other assets, or the owner's tax situation.
  */
+
+/**
+ * From this day gains build up under new rules (Treasury Laws Amendment (Tax
+ * Reform No. 1) Act 2026; ATO, "Capital gains tax reform"): the cost is raised
+ * for inflation instead of the 50% discount, and at least 30% tax is paid. Gains
+ * made before it keep the discount, also when the sale comes later, and losses
+ * then come off those gains first. Orion does not work out sales from this day
+ * yet (D-201).
+ */
+export const CGT_REFORM_FROM: PlainDate = plainDate("2027-07-01");
 
 /** The Australian financial year a date falls in, named by its ending year: 2025-07-01 → 2026 ("FY2026"). */
 export function australianFinancialYear(date: PlainDate): number {

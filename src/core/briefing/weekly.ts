@@ -84,13 +84,15 @@ export interface WeeklyBriefing {
     readonly worst: PortfolioStressSummary["worst"];
     readonly movesTogether: readonly (readonly string[])[];
   } | null;
-  /** Followed companies with something new on their "What changed" timeline, most new first. */
+  /** Followed companies with something new on their "What changed" timeline, those to which most happened first. */
   readonly sinceLastLooked: readonly {
     readonly securityId: string;
     readonly code: string;
     /** Date last marked as read; null when never (then the last seven days count). */
     readonly seenOn: string | null;
     readonly total: number;
+    /** How many of them happened to the company; the rest is who named it in a filing and Orion's own work on it. */
+    readonly happened: number;
     /** e.g. "2 facts, 1 estimate". */
     readonly counts: string;
     readonly highlights: readonly { readonly date: string; readonly title: string; readonly label: string; readonly source: string; readonly important: boolean }[];
@@ -199,11 +201,13 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
       code: byId.get(s.securityId)?.code ?? "Security",
       seenOn: s.seenAt ? s.seenAt.toISOString().slice(0, 10) : null,
       total: s.summary.total,
+      happened: s.summary.happened,
       counts: labelCounts(s.summary.byLabel),
       highlights: s.summary.highlights.map((h) => ({ date: h.date, title: h.title, label: KNOWLEDGE_LABELS[h.label], source: h.source, important: h.important })),
     }))
-    .sort((a, b) => b.total - a.total || a.code.localeCompare(b.code));
-  if (sinceLastLooked.length > 0) headlines.push(newSinceHeadline(sinceLastLooked));
+    .sort((a, b) => b.happened - a.happened || b.total - a.total || a.code.localeCompare(b.code));
+  const happened = sinceLastLooked.filter((s) => s.happened > 0);
+  if (happened.length > 0) headlines.push(newSinceHeadline(happened));
   const stress = input.stress ?? null;
   if (stress?.worst && toDecimal(stress.worst.changePercent).lte(-10)) {
     headlines.push(
@@ -247,10 +251,10 @@ export function marketHeadline(a: Pick<Attribution, "from" | "to" | "gain" | "be
   return `${when}${account ? `, ${account}` : " your holdings"} ${made(a.gain)}; ${same}. You are ${priceText(ahead.abs(), currency, 0)} ${ahead.isNegative() ? "behind" : "ahead"}.`;
 }
 
-/** Names the five with the most new; a longer list is no headline. */
-function newSinceHeadline(items: readonly { code: string; total: number }[]): string {
+/** Names the five to which most happened; a longer list is no headline. */
+function newSinceHeadline(items: readonly { code: string; happened: number }[]): string {
   const more = items.length - 5;
-  const named = items.slice(0, 5).map((s) => `${s.code} (${s.total})`);
+  const named = items.slice(0, 5).map((s) => `${s.code} (${s.happened})`);
   return `New since you last looked: ${named.join(", ")}${more > 0 ? ` and ${more} more ${more === 1 ? "company" : "companies"}` : ""}.`;
 }
 

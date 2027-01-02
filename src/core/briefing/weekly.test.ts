@@ -185,9 +185,10 @@ describe("weeklyBriefing", () => {
     expect(weeklyBriefing(base).risk).toBeNull();
   });
 
-  it("lists companies with something new since last looked, most first", () => {
-    const summary = (total: number, title: string) => ({
+  it("lists companies with something new since last looked, those to which most happened first", () => {
+    const summary = (total: number, title: string, happened = total) => ({
       total,
+      happened,
       byLabel: { fact: total, guidance: 0, estimate: 0, speculation: 0 },
       highlights: [{ id: "x", securityId: "aaa", kind: "event" as const, date: "2027-03-10", recordedAt: new Date("2027-03-10T00:00:00Z"), title, detail: null, label: "fact" as const, source: "Example", url: null, important: true, routine: false }],
     });
@@ -203,6 +204,10 @@ describe("weeklyBriefing", () => {
       ["CCC", 1, "1 fact", "2027-03-01"],
     ]);
     expect(b.headlines).toContain("New since you last looked: AAA (2), CCC (1).");
+    // Twelve new scores and valuations from Orion itself do not outrank one story, and make no headline.
+    const own = weeklyBriefing({ ...base, sinceLastLooked: [{ securityId: "aaa", seenAt: null, summary: summary(12, "Own", 0) }, { securityId: "ccc", seenAt: null, summary: summary(3, "One", 1) }] });
+    expect(own.sinceLastLooked.map((s) => [s.code, s.happened])).toEqual([["CCC", 1], ["AAA", 0]]);
+    expect(own.headlines).toContain("New since you last looked: CCC (1).");
     const seven = ["a", "b", "c", "d", "e", "f", "g"].map((id) => ({ securityId: id, seenAt: null, summary: summary(1, id) }));
     expect(weeklyBriefing({ ...base, sinceLastLooked: seven }).headlines.find((h) => h.startsWith("New since"))).toMatch(/ and 2 more companies\.$/);
     expect(weeklyBriefing(base).sinceLastLooked).toEqual([]);

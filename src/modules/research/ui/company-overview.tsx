@@ -17,10 +17,10 @@ import type { getDb } from "@/core/db/server";
 import { addDays, groupDigits, plainDate, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
-import type { TimelineKind } from "@/core/research/timeline";
+import { HAPPENED } from "@/core/research/timeline";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { runValuation } from "@/core/valuation/inputs";
-import { companyHref } from "@/lib/company-links";
+import { companyHref, fitHref, sellHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { BackLink, Empty, Halves, LinkRow, List, PriceScale, Row, Section } from "@/lib/ui/kit";
 import { opening, priceWords } from "../services/company-overview";
@@ -33,9 +33,6 @@ const PRICE_DAYS = 14;
 const NEWS_SHOWN = 4;
 /** A longer name is set smaller on a phone, where the price beside it leaves room for about 14 letters a line. */
 const LONG_NAME = 20;
-/** Exchanges the "What if I buy this?" page takes. */
-const BUYABLE: readonly string[] = ["ASX", "NASDAQ", "NYSE"];
-const NEWS_KINDS: ReadonlySet<TimelineKind> = new Set(["event", "price", "insider_trade", "promise"]);
 
 async function recentCloses(db: Db, securityId: string, today: PlainDate) {
   const closes = await pricesRepository(db).closesBetween([securityId], addDays(today, -PRICE_DAYS), today);
@@ -58,6 +55,7 @@ export async function CompanyHeader({
 }) {
   const [closes, snapshot, sectors] = await Promise.all([recentCloses(db, security.id, today), portfolioSnapshot(db, userId, today), sectorsRepository(db, userId).forSecurities([security.id])]);
   const sector = sectors.get(security.id);
+  const whatIf = fitHref(security.exchangeCode, security.ticker);
   const last = closes.at(-1);
   // The close a week before the last one, or the nearest earlier one.
   const weekAgo = last && closes.findLast((c) => c.date <= addDays(last.date, -7) && c.currency === last.currency);
@@ -76,9 +74,14 @@ export async function CompanyHeader({
           {sector && ` · ${sector}`}
           {!units.isZero() && <span className="block">You own {groupDigits(units, units.decimalPlaces())} shares</span>}
         </p>
-        {BUYABLE.includes(security.exchangeCode) && (
-          <Link href={`/portfolio/fit?code=${encodeURIComponent(security.ticker)}&exchange=${security.exchangeCode}`} className="tap text-[0.9375rem] font-semibold text-accent">
+        {whatIf && (
+          <Link href={whatIf} className="tap text-[0.9375rem] font-semibold text-accent">
             What if I buy this?
+          </Link>
+        )}
+        {units.greaterThan(0) && (
+          <Link href={sellHref(security.exchangeCode, security.ticker)} className="tap ml-4 text-[0.9375rem] font-semibold text-accent">
+            What if I sell this?
           </Link>
         )}
       </div>
@@ -132,7 +135,7 @@ export async function CompanyOverview({
     loadProposedScores(db, userId, securityId, today),
   ]);
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
-  const news = timeline.items.filter((i) => NEWS_KINDS.has(i.kind) && !i.routine);
+  const news = timeline.items.filter((i) => (HAPPENED.has(i.kind) || i.kind === "mention") && !i.routine);
   const scores = [
     ["Quality", quality[0], proposed.runs.quality],
     ["Opportunity", opportunity[0], proposed.runs.opportunity],

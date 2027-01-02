@@ -23,6 +23,7 @@ const card = (ticker: string, score: number, action: OpportunityCard["action"], 
   followed: "found",
   buyBelow: null,
   price: null,
+  exchange: "ASX",
   fitWarnings: [],
   ...over,
 });
