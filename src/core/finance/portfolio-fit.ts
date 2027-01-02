@@ -71,6 +71,8 @@ export function portfolioFit(
   candidate: FitCandidate,
   limits: PolicyLimits,
   requiredReturnPercent: Decimal | null = null,
+  /** Groups of securities that move together, among what is held now and with the candidate added. Left out, that limit is not checked. */
+  movesTogether?: { readonly before: readonly (readonly string[])[]; readonly after: readonly (readonly string[])[] },
 ): FitResult {
   if (!candidate.amount.greaterThan(0)) throw new PolicyError("The amount to add must be above zero.");
   const added: FitPosition = { ...candidate, value: candidate.amount };
@@ -90,8 +92,8 @@ export function portfolioFit(
     return [...sums.values()];
   };
 
-  const policyBefore = checkPolicy(limits, positions);
-  const policyAfter = checkPolicy(limits, after);
+  const policyBefore = checkPolicy(limits, positions, movesTogether?.before);
+  const policyAfter = checkPolicy(limits, after, movesTogether?.after);
   const brokenBefore = new Set(policyBefore.filter((r) => r.status === "breaks").map((r) => r.rule));
   const newlyBroken = policyAfter.filter((r) => r.status === "breaks" && !brokenBefore.has(r.rule)).map((r) => r.rule);
 

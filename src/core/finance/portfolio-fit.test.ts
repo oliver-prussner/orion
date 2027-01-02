@@ -55,6 +55,13 @@ describe("portfolioFit (#190)", () => {
     expect(unknown.returns.status).toBe("unknown_candidate");
   });
 
+  it("holds shares that move together to the single-company limit as one", () => {
+    // BBB 4,000 + CCC 2,000 = 6,000 of 12,000 = 50%, over a 45% limit; BBB alone is 33%.
+    const fit = portfolioFit(holdings.slice(1).concat(p("EEE", "6000", "Energy", "AU", null)).map((h) => (h.label === "EEE" ? { ...h, fund: true } : h)), candidate, { ...limits, maxPositionPercent: d(45) }, null, { before: [], after: [["BBB", "CCC"]] });
+    expect(fit.newlyBroken).toEqual(["max_moves_together"]);
+    expect(fit.policyAfter.find((r) => r.rule === "max_moves_together")).toMatchObject({ offenders: ["BBB + CCC"] });
+  });
+
   it("handles a top-up and an empty portfolio, and refuses a zero amount", () => {
     // AAA 6,000 + 2,000 = 8,000 of 12,000 = 66.67%, over the 60% limit.
     const topUp = portfolioFit(holdings, { ...candidate, securityId: "AAA", label: "AAA", country: "AU", currency: "AUD" }, limits);

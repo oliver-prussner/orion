@@ -29,6 +29,12 @@ test("what if I add this: weights, exposures and policy before and after", async
   await expect(page.getByText("ZZZZZZ on ASX is not in Orion yet.")).toBeVisible();
 
   await form.getByLabel("Code").fill(code);
+  await form.getByLabel("Amount to add").fill("");
+  await form.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByRole("heading", { name: "How much fits" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "What each limit leaves" })).toContainText(code);
+  await expect(page.getByRole("heading", { name: /^Adding/ })).toHaveCount(0);
+
   await form.getByLabel("Amount to add").fill("1,000");
   await form.getByRole("button", { name: "Check" }).click();
   await expect(page.getByText(/plain number above zero/)).toBeVisible();

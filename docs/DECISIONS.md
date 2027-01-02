@@ -1390,3 +1390,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A draft for ollie to accept (one more press for something that decides nothing by itself). Filling ollie's peer set (the live comparison needs those companies followed and priced every day).
 - **Trade-offs:** It ages: the date is shown, and a newer one is a new version. Peers are Claude's judgement; the reasons are one press away.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-193).
+
+## D-200 The most that fits within ollie's limits
+- **Decision:** "What if I buy this?" and the tool `check_purchase_fit` say how much of one investment can be added before it goes over a limit: (limit x total - already there) / (1 - limit), for the company, shares that move with it, its sector and speculative ideas, whichever is smallest. The money is taken to be new. An amount is now optional. The check also counts shares that move together, as "Your rules" already did. A limit that can't be worked out (no sector, no risk tier, too few prices) is named, never taken as met.
+- **Why:** The page could only test an amount ollie guessed, and it passed purchases that "Your rules" would then mark as over. The sum is easy to get wrong by hand because the total grows with the purchase.
+- **Alternatives:** A suggested position size from conviction or expected return (advice, and the estimates are too rough to size by). Leaving the sum to Claude (an LLM never does arithmetic that software can do).
+- **Trade-offs:** It is a ceiling, and a ceiling can be read as a target, so the page and the tool both say it is not an amount to aim for. Cash is not counted, as everywhere in the limits.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-184).

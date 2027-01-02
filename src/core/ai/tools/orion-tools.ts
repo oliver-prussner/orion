@@ -58,7 +58,7 @@ import { investmentPolicyRepository } from "@/core/db/repositories/investment-po
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { cashRunway, dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type CaseValue, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
-import { portfolioSnapshot } from "@/core/portfolio";
+import { loadPurchaseFit, portfolioSnapshot, roomText } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
@@ -1208,6 +1208,47 @@ const getPortfolioReview = defineTool({
   readOnly: true,
   async run(ctx, { months }) {
     return { ...(await loadPortfolioReview(ctx.db, ctx.userId, today(ctx), months)), link: `${ctx.origin}/portfolio` };
+  },
+});
+
+const checkPurchaseFit = defineTool({
+  name: "check_purchase_fit",
+  title: "How a purchase fits",
+  description:
+    "What buying one investment would do to ollie's portfolio, and the most that fits within ollie's own limits (Orion's suggested ones when suggestedPolicy is true): the largest holding, shares that move together, the largest sector, speculative ideas. Use it when ollie asks how much of something could be bought or whether it suits the portfolio, and do none of these sums yourself. headline and lines say it in words; room.most is the amount, in currency, of new money added from outside, and wholeShares the shares that buys at the last close, when that close is in the same currency. Limits named under room.unknown are not counted because the sector or risk is not recorded: say so. Give amount to see shares of the portfolio before and after, each limit after it and the limits it would newly break (newlyBroken), and the expected yearly return beside what is held (fractions, from the latest valuation; null when it has none). It says what fits, never what to buy: it is not an amount to aim for, and a company with no room can still be a good one. Nothing is saved or traded.",
+  input: z.object({ security: SecurityRef, amount: z.string().trim().regex(/^\d{1,10}(\.\d{1,2})?$/, "A plain number above zero, such as 2000.").optional().describe("Money to put in, in the portfolio's own currency. Leave it out to ask only for the most that fits.") }),
+  readOnly: true,
+  async run(ctx, { security, amount }) {
+    const sec = await resolveSecurity(ctx, security);
+    const money = amount === undefined ? null : toDecimal(amount);
+    if (money && !money.greaterThan(0)) throw new ToolInputError("The amount must be above zero.");
+    const checked = await loadPurchaseFit(ctx.db, ctx.userId, sec, money, today(ctx));
+    if (checked.status === "mixed-currencies") throw new ToolInputError(`ollie's accounts use different base currencies (${checked.currencies.join(", ")}), which this check does not combine yet.`);
+    const { room, units, fit } = checked;
+    const share = (v: Decimal) => v.toDecimalPlaces(2).toString();
+    const exposure = (e: { key: string; before: Decimal; after: Decimal }) => ({ what: e.key, beforePercent: share(e.before), afterPercent: share(e.after) });
+    return {
+      security: label(sec),
+      name: sec.name,
+      currency: checked.currency,
+      suggestedPolicy: checked.suggestedPolicy,
+      ...roomText(sec.ticker, checked),
+      room: {
+        most: room.firstPurchase ? null : (room.most?.toFixed(2, 1) ?? null),
+        wholeShares: units && { count: units.count.toString(), price: units.price.toString(), priceDate: units.priceDate },
+        unknown: room.unknown,
+      },
+      withAmount: fit && {
+        amount: money!.toFixed(2),
+        shares: [fit.weight, ...(fit.sector ? [fit.sector] : []), fit.country, fit.currency].map(exposure),
+        limits: fit.policyAfter.map((r) => ({ rule: r.rule, status: r.status, limitPercent: share(r.limitPercent), actualPercent: r.actualPercent && share(r.actualPercent), names: r.offenders })),
+        newlyBroken: fit.newlyBroken,
+        expectedYearlyReturn: fit.returns.status === "compared" ? { thisOne: fit.returns.candidate.toFixed(4), held: fit.returns.holdings?.toFixed(4) ?? null, heldCoveredPercent: share(fit.returns.coveredPercent), meetsRequired: fit.returns.meetsRequired } : null,
+      },
+      leftOut: { noPrice: checked.unpriced, accountsWithProblems: checked.skipped },
+      // The page takes the exchanges ollie's broker account trades on.
+      link: isFollowedExchange(sec.exchangeCode) ? `${ctx.origin}/portfolio/fit?code=${encodeURIComponent(sec.ticker)}&exchange=${sec.exchangeCode}${amount ? `&amount=${amount}` : ""}` : null,
+    };
   },
 });
 
@@ -2897,6 +2938,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getDailyDigest,
   getWeeklyBriefing,
   getPortfolioReview,
+  checkPurchaseFit,
   getWhatChanged,
   getSourceTrackRecord,
   listResearchToRefresh,

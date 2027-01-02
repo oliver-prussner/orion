@@ -16,6 +16,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_daily_digest` | Unread alerts of the last seven days that ask for ollie: act now first, then review today, each with why it fired (D-041) | No |
 | `get_weekly_briefing` | The last seven days for holdings and watched companies: headlines, theses needing attention, events, price moves, reviews due, ideas (#200) | No |
 | `get_portfolio_review` | The last 1 to 12 months (3 by default): result against the index, each holding's part, trades with and without a recorded reason and how each has done against the ASX 200 since (D-195), policy limits and what it takes to get back within a broken one (D-184), thesis health, and what needs a decision (#116) | No |
+| `check_purchase_fit` | What buying one investment would do to the portfolio, and the most that fits within ollie's own limits (D-200) | No |
 | `get_what_changed` | One company's "What changed" timeline for the last year, each item labelled fact, guidance, estimate or speculation with its source, and what is new since ollie last marked it read | No |
 | `get_source_track_record` | Which publishers cited in research proved right: per publisher, forward-looking claims that came true, partly or not (hit rate from 3 settled), and how many claims held up when ollie checked them | No |
 | `list_signals` | The newest early signals with the range that usually follows, the study behind it and why it may be wrong, and how each kind of signal has turned out | No |
