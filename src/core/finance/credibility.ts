@@ -1,4 +1,4 @@
-import { compareDates, type PlainDate } from "./dates";
+import { addDays, compareDates, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
 
 /**
@@ -7,7 +7,8 @@ import { toDecimal, type Decimal } from "./decimal";
  * golden tests. Delivered counts 1, partly 0.5, missed 0; the hit rate is over
  * resolved promises only. On time means delivered (fully) on or before the due
  * date; a number guided for a period (guidance) is on time whenever it is met,
- * because a company can only report it after the period has ended. Promises past their due date with no outcome are listed as overdue and
+ * because a company can only report it after the period has ended. Promises
+ * whose result should be out by now (`resultDueBy`) are listed as overdue and
  * not counted, because "not yet known" is not a miss.
  */
 export type PromiseOutcome = "delivered" | "partly" | "missed";
@@ -33,6 +34,15 @@ export interface Credibility {
   onTimePercent: Decimal | null;
 }
 
+/** Days a company has to report a number after its period ends: US annual reports take up to 90 for the smallest, ASX full years 60. */
+const DAYS_TO_REPORT = 90;
+
+/** The last day by which the result of a promise should be known: a guided number only comes with the next results. */
+export const resultDueBy = (r: Pick<PromiseRecord, "kind" | "dueBy">): PlainDate => (r.kind === "guidance" ? addDays(r.dueBy, DAYS_TO_REPORT) : r.dueBy);
+
+/** Whether a promise has no result although one should be known by now. */
+export const promiseOverdue = (r: PromiseRecord, today: PlainDate): boolean => r.outcome === null && compareDates(resultDueBy(r), today) < 0;
+
 const SCORE: Record<PromiseOutcome, string> = { delivered: "1", partly: "0.5", missed: "0" };
 
 export function credibility(records: readonly PromiseRecord[], today: PlainDate): Credibility {
@@ -49,7 +59,7 @@ export function credibility(records: readonly PromiseRecord[], today: PlainDate)
     partly: count("partly"),
     missed: count("missed"),
     pending: pending.length,
-    overdue: pending.filter((r) => compareDates(r.dueBy, today) < 0).length,
+    overdue: pending.filter((r) => promiseOverdue(r, today)).length,
     hitRatePercent: pct(points),
     onTimePercent: pct(toDecimal(onTime)),
   };
