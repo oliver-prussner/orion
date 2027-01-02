@@ -4,18 +4,13 @@ import { PhoneTable } from "@/lib/ui/phone-table";
 import { credibilityRepository, type ManagementPromise } from "@/core/db/repositories/credibility";
 import type { getDb } from "@/core/db/server";
 import { compareDates, credibility, promiseOverdue, resultDueBy, type PlainDate } from "@/core/finance";
+import { noteAndLink } from "@/core/research/promise-words";
 import { deletePromiseAction, undoOutcomeAction } from "./credibility-actions";
 import { AddPromiseForm, ResolvePromiseForm } from "./credibility-forms";
 
 type Db = ReturnType<typeof getDb>;
 
 const OUTCOME_TEXT: Record<NonNullable<ManagementPromise["outcome"]>, string> = { delivered: "Delivered", partly: "Partly delivered", missed: "Missed" };
-
-/** Claude's notes end with the address of the page the result was read on. */
-function noteAndLink(note: string | null): { note: string; url: string | null } {
-  const url = note?.match(/(?:^|\s)(https:\/\/\S+)$/)?.[1] ?? null;
-  return { note: url ? note!.slice(0, -url.length).trim() : (note ?? ""), url };
-}
 
 const dueText = (p: ManagementPromise, today: PlainDate) =>
   promiseOverdue(p, today) ? ", result not recorded yet" : compareDates(p.dueBy, today) < 0 ? `, result expected by ${fullDate(resultDueBy(p))}` : "";

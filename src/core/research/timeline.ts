@@ -3,6 +3,7 @@ import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events"
 import type { StoredClose } from "@/core/db/repositories/prices";
 import type { TimelineRows } from "@/core/db/repositories/timeline";
 import { exactPriceText, priceChange, priceText, toDecimal } from "@/core/finance";
+import { noteAndLink } from "./promise-words";
 import { readPillars } from "@/core/theses/structure";
 
 /**
@@ -283,6 +284,7 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
       important: false,
     });
     if (r.outcome && r.resolvedOn) {
+      const outcome = noteAndLink(r.resolutionNote);
       items.push({
         id: `promise-outcome:${r.id}`,
         securityId: r.securityId,
@@ -290,10 +292,10 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
         date: r.resolvedOn,
         recordedAt: r.updatedAt,
         title: `Promise ${OUTCOME_WORDS[r.outcome]}: ${short(r.statement, 120)}`,
-        detail: r.resolutionNote,
+        detail: outcome.note || null,
         label: "fact",
         source: r.resolutionSource ?? r.sourceDescription,
-        url: null,
+        url: outcome.url,
         important: r.outcome === "missed",
       });
     }
