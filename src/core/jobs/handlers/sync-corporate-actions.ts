@@ -1,7 +1,7 @@
 import { addDays, isBefore, plainDate, type PlainDate } from "@/core/finance";
 import type { CorporateActionsRepository, CorporateActionSyncTarget } from "@/core/db/repositories/corporate-actions";
 import { ProviderError, type CorporateActionsProvider } from "@/core/marketdata";
-import { SP500_AUD } from "@/core/portfolio";
+import { MARKET_FUNDS } from "@/core/portfolio";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { isFollowedExchange } from "@/core/marketdata/exchanges";
 import { eodhdSymbol, isSunday } from "./sync-prices";
@@ -58,7 +58,7 @@ export function syncCorporateActionsHandler(deps: {
       throw error;
     }
     const now = deps.now?.() ?? new Date();
-    const targets = await deps.actions.syncTargets(deps.providerId, SP500_AUD);
+    const targets = await deps.actions.syncTargets(deps.providerId, MARKET_FUNDS);
     const recheckFrom = addDays(day, -CORPORATE_ACTION_RECHECK_DAYS);
     const due = targets.filter((t) => t.checkedTo === null || !isBefore(recheckFrom, t.checkedTo));
     const budget = deps.callsPerRun ?? CORPORATE_ACTION_CALLS_PER_RUN;

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ScoreDraft } from "@/core/db/repositories/score-drafts";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import type { ProposedScores } from "@/core/research/proposed-scores";
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
@@ -15,7 +16,7 @@ export function ScoreDraftsWaiting({ drafts, names, proposed }: { drafts: readon
       <Link href={companyHref(c.id, "scores")} className="flex min-h-11 flex-col justify-center py-2.5 leading-snug">
         <span className="font-semibold">{c.name}</span>
         <span className="mt-0.5 text-[0.84375rem] text-muted">
-          {c.code} · {c.kinds.map((k) => `${k} ${proposed.get(c.id)?.[k]?.total?.toFixed(0) ?? "not known yet"}`).join(", ")}
+          {c.code} · {c.kinds.map((k) => `${k} ${shownScore(proposed.get(c.id)?.runs[k])?.toFixed(0) ?? "not known yet"}`).join(", ")}
         </span>
       </Link>
     </li>

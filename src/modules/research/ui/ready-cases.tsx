@@ -1,6 +1,7 @@
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -157,7 +158,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
     bear: bear && { id: bear.id, verdict: bear.verdict, summary: bear.summary },
     scores:
       decided
-        ? `Orion's verdict: ${verdictWords(decided.verdict ?? { action: "insufficient_evidence" })}. Quality ${outOf100(run?.quality?.total)}, opportunity ${outOf100(decided.total)}.`
+        ? `Orion's verdict: ${verdictWords(decided.verdict ?? { action: "insufficient_evidence" })}. Quality ${outOf100(run?.quality?.total)}, opportunity ${outOf100(shownScore(decided))}.`
         : null,
     pick,
   };
@@ -194,7 +195,7 @@ export function ReadyCases({ cases, scores, canDismiss }: { canDismiss: boolean;
               {v.pick && <PickPriceLine pick={v.pick} />}
               {waits ? (
                 <>
-                  <KeyFacts value={v.value} close={v.close} verdict={v.bear?.verdict ?? null} score={scores.get(c.securityId)?.opportunity?.total ?? null} />
+                  <KeyFacts value={v.value} close={v.close} verdict={v.bear?.verdict ?? null} score={shownScore(scores.get(c.securityId)?.runs.opportunity)} />
                   <div className="mt-1 flex flex-wrap items-center gap-3">
                     <AcceptCaseForm securityId={c.securityId} label={c.security} drafts={{ ...c.draftIds }} />
                     <DismissButton label={`Dismiss ${c.name}`} />

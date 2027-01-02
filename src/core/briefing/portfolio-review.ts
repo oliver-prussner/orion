@@ -1,12 +1,11 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { journalRepository, type DecisionRow } from "@/core/db/repositories/journal";
 import { researchRepository } from "@/core/db/repositories/research";
-import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import type * as schema from "@/core/db/schema";
 import { addDays, addMonths, isAfter, isBefore, plainDate, type Decimal, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, expectedReturnsNow, loadPortfolioRules, portfolioSnapshot, routeText, ruleText, SP500_AUD, type PerformanceReport } from "@/core/portfolio";
+import { accountPerformanceReport, expectedReturnsNow, loadPortfolioRules, marketBenchmarks, portfolioSnapshot, routeText, ruleText, type PerformanceReport } from "@/core/portfolio";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
 
@@ -85,11 +84,11 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
   const healthy = snapshot.accounts.filter((a) => !a.problem);
   const heldIds = [...new Set(healthy.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
   const journal = journalRepository(db, userId);
-  const sp500 = (await securityMasterRepository(db).findActive(SP500_AUD.exchangeCode, [SP500_AUD.ticker])).get(SP500_AUD.ticker);
+  const extraBenchmarks = await marketBenchmarks(db);
 
   const [reports, decisions, rules, theses, expected, stale, research, thesisDrafts] = await Promise.all([
     Promise.all(
-      healthy.map((a) => accountPerformanceReport(db, userId, a.account.id, today, { from, extraBenchmarks: sp500 ? [{ label: SP500_AUD.label, securityId: sp500.id }] : [] })),
+      healthy.map((a) => accountPerformanceReport(db, userId, a.account.id, today, { from, extraBenchmarks })),
     ),
     journal.allDecisions(),
     loadPortfolioRules(db, userId, today, snapshot),

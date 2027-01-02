@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import { priceText, type Decimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 import { PhoneTable } from "@/lib/ui/phone-table";
@@ -17,7 +18,8 @@ const none = (why: string): Answer => ({ short: <span className="font-sans text-
 function score(run: SideBySideColumn["quality"], today: string): Answer {
   if (!run) return none("Not scored.");
   if (run.total === null) return none(`Not enough evidence, grade ${run.grade}.`);
-  return { short: run.total.toFixed(0), why: `${run.total.toFixed(0)} out of 100, evidence grade ${run.grade}, ${shortDate(run.asOf, today)}.` };
+  const shown = shownScore(run)!.toFixed(0);
+  return { short: shown, why: `${shown} out of 100, evidence grade ${run.grade}, ${shortDate(run.asOf, today)}.` };
 }
 
 const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: string) => Answer }[] = [

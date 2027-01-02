@@ -1,4 +1,5 @@
 import { ideasRepository } from "@/core/db/repositories/ideas";
+import { shownScore } from "./opportunity-ranking";
 import type { ReportListItem } from "@/core/db/repositories/research";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
@@ -90,14 +91,14 @@ export async function loadUnfollowed(db: PortfolioDatabase, userId: string, toda
     const s = securities.get(id);
     if (!s) return [];
     const saved = runs.get(id)?.opportunity;
-    const draft = proposed.get(id)?.opportunity;
+    const draft = proposed.get(id)?.runs.opportunity;
     return [
       {
         id,
         name: s.name,
         code: s.ticker,
         sector: sectors.get(id) ?? null,
-        score: saved ? { total: saved.total, draft: false } : draft ? { total: draft.total, draft: true } : null,
+        score: saved ? { total: shownScore(saved), draft: false } : draft ? { total: shownScore(draft), draft: true } : null,
         hasReport: reports.some((r) => r.security.id === id),
         researchedAt: savedAt.get(id) ?? new Date(0),
       },

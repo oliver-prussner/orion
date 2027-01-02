@@ -2,6 +2,7 @@ import { searchKeys } from "@/lib/ui/code-keys";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { eventOrigin, eventsRepository, typedIn } from "@/core/db/repositories/events";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -139,7 +140,7 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
   const { recent: news } = watchlistEvents(found, [...onList], (e) => (typedIn(e) ? "Entered by you" : eventOrigin(e)));
   const alerting = automations.some((a) => a.kind === "events" && a.watchlistId === list.id && a.enabled);
 
-  const ordered = orderRows(rows, sort, new Map([...scores].map(([id, s]) => [id, s.opportunity?.total ?? null])), buyBelow);
+  const ordered = orderRows(rows, sort, new Map([...scores].map(([id, s]) => [id, shownScore(s.opportunity)])), buyBelow);
   const groups = groupByBuyPrice(ordered, buyBelow);
   const items = (group: readonly WatchlistRowView[]) => group.map((r) => <Company key={r.itemId} r={r} buyBelow={buyBelow.get(r.securityId)} unclear={noBuyBelow.has(r.securityId)} score={scores.get(r.securityId)?.opportunity?.total ?? null} />);
 

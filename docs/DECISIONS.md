@@ -1297,3 +1297,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** More weight for governance (weights change only in the quarterly review, D-041, and an average still hides it). A cap on the score (a made-up number). A warning on the card only (the alert about a new pick would still go out).
 - **Trade-offs:** One judged factor decides, and the judgement is Claude's or ollie's, so it must name its source. Level 2.5 ("Several concerns") does not stop a pick. Explorers have no governance factor, so the rule cannot reach them.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; extends the hard rules of D-041 and D-115, changes no weight).
+
+## D-187 Every portfolio is compared with the ASX 200 and the S&P 500
+- **Decision:** Performance and the portfolio review always compare an account with two index funds on the ASX, in Australian dollars: STW (ASX 200, the fund Orion's picks are measured against) and IVV (S&P 500, unhedged). A fund chosen for the account is shown as well, and is still the one beta and tracking error use.
+- **Why:** An Australian investor's plain alternative is an Australian index fund. Until now that comparison appeared only after choosing a fund on the Performance screen, so the default answer to "am I beating the market?" used the American market alone.
+- **Alternatives:** Setting the account's benchmark automatically (changes ollie's own setting, and hides that it was not their choice). IOZ or A200 (same index, but a second fund to price beside the one the picks use).
+- **Trade-offs:** One more of the 20 free daily price calls, and a Sunday call for dividends.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; extends D-121).

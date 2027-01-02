@@ -106,7 +106,7 @@ export function corporateActionsRepository(db: Database) {
      * with an older price; then those with a forecast or pick to measure
      * (D-120), the longest since they were last asked about first.
      */
-    async syncTargets(provider: ProviderId, comparison?: { exchangeCode: string; ticker: string }): Promise<CorporateActionSyncTarget[]> {
+    async syncTargets(provider: ProviderId, comparisons: readonly { exchangeCode: string; ticker: string }[] = []): Promise<CorporateActionSyncTarget[]> {
       const result = await db.execute(sql`
         with traded as (
           -- Shares received in a takeover or demerger are held from that day, though never bought.
@@ -120,8 +120,8 @@ export function corporateActionsRepository(db: Database) {
           -- Index funds a portfolio is compared with, from the day before its first trade (D-121).
           select a.benchmark_security_id as security_id, t.trade_date - 1 as since from accounts a join transactions t on t.account_id = a.id
           where a.benchmark_security_id is not null
-          ${comparison ? sql`union all select s.id, t.trade_date - 1 from securities s join exchanges e on e.id = s.exchange_id cross join transactions t
-            where e.code = ${comparison.exchangeCode} and s.ticker = ${comparison.ticker}` : sql``}
+          ${sql.join(comparisons.map((c) => sql`union all select s.id, t.trade_date - 1 from securities s join exchanges e on e.id = s.exchange_id cross join transactions t
+            where e.code = ${c.exchangeCode} and s.ticker = ${c.ticker}`), sql` `)}
         ), measured as (
           select m.security_id, min(m.since) as since from (
             select security_id, made_on as since from predictions

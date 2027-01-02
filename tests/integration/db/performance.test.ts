@@ -4,7 +4,8 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { portfolioRepository, type NewTransaction } from "@/core/db/repositories/portfolio";
 import { plainDate, toDecimal } from "@/core/finance";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
-import { accountPerformance, accountPerformanceReport } from "@/core/portfolio";
+import { accountPerformance, accountPerformanceReport, MARKET_FUNDS, marketBenchmarks } from "@/core/portfolio";
+import { PICK_BENCHMARKS } from "@/core/research/picks";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up account, security, prices and rates only.
@@ -185,5 +186,25 @@ describe("accountPerformanceReport", () => {
     expect([a.gain, a.price, a.currency].map((x) => x.abs().toFixed(2))).toEqual(["0.00", "100.00", "100.00"]);
     expect(a.currency.isNegative()).toBe(true);
     expect(a.benchmarks).toEqual([]);
+  });
+});
+
+describe("marketBenchmarks", () => {
+  it("compares with the ASX 200 first, then the S&P 500, leaving out a fund Orion does not know", async () => {
+    await client.query(`insert into exchanges (code, mic, name, country, currency, time_zone) values ('ASX', 'XASX', 'ASX', 'AU', 'AUD', 'Australia/Sydney') on conflict do nothing`);
+    const add = (ticker: string) =>
+      client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, 'Test fund', 'etf', 'AUD' from exchanges where code = 'ASX' returning id`, [ticker]);
+    const us = (await add("IVV")).rows[0]!.id;
+    expect(await marketBenchmarks(db)).toEqual([{ label: "S&P 500 in AUD (IVV)", securityId: us }]);
+    const au = (await add("STW")).rows[0]!.id;
+    await close(au, "2026-06-30", "70");
+    await close(au, "2026-07-06", "73.5");
+    const report = await accountPerformanceReport(db, ALICE, accountId, plainDate("2026-07-06"), { extraBenchmarks: await marketBenchmarks(db) });
+    // 73.5 / 70 - 1 = 5%; the S&P 500 fund has no price stored.
+    expect(report.attribution!.benchmarks.map((b) => [b.label, b.benchmarkReturn?.toFixed(4) ?? null])).toEqual([["ASX 200 (STW)", "0.0500"], ["S&P 500 in AUD (IVV)", null]]);
+  });
+
+  it("uses the same ASX fund as Orion's picks", () => {
+    expect(PICK_BENCHMARKS.ASX).toMatchObject(MARKET_FUNDS[0]);
   });
 });

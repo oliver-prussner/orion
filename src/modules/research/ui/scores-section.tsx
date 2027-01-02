@@ -2,6 +2,7 @@ import { datesInWords, fullDate, savedDay } from "@/lib/ui/dates";
 import { Empty, Fold, Halves, Section, Unfolds } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
 import Link from "next/link";
+import { shownScore } from "@/core/research/opportunity-ranking";
 import type { Db } from "@/core/db/client";
 import { loadProposedScores } from "@/core/research/proposed-scores";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
@@ -55,16 +56,19 @@ function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: str
         <Empty>{asks} Not scored yet.</Empty>
       </Section>
     );
-  const change = run.total && previous?.total ? run.total.minus(previous.total) : null;
+  const shown = shownScore(run);
+  const before = shownScore(previous);
+  const capped = run.verdict?.capped ?? false;
+  const change = shown && before ? shown.minus(before) : null;
   const pillar = (key: string) => run.pillars.find((p) => p.key === key)?.label ?? key;
   return (
     <Section title={title} id={id}>
       <div className="flex flex-col gap-3">
         <div className="card flex flex-col gap-2 p-4 text-[0.9375rem]">
           <p className="text-sm text-muted">{asks}</p>
-          {run.total ? (
+          {shown ? (
             <p className="figure-lg text-[2.375rem] leading-tight font-semibold">
-              {run.total.toFixed(1)} <span className="unit">of 100</span>
+              {shown.toFixed(1)} <span className="unit">of 100</span>
             </p>
           ) : (
             <p className="text-xl font-semibold">Not enough evidence for a score yet</p>
@@ -78,12 +82,12 @@ function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: str
             </>
           )}
           <p className="text-sm text-muted">
-            {run.total ? "Could be anywhere from" : "Somewhere from"} {run.low.toFixed(0)} to {run.high.toFixed(0)}, with {run.coverage.times(100).toFixed(0)}% of it backed by evidence
+            {capped && run.total ? `The parts below add up to ${run.total.toFixed(1)}, which could be anywhere from` : run.total ? "Could be anywhere from" : "Somewhere from"} {run.low.toFixed(0)} to {run.high.toFixed(0)}, with {run.coverage.times(100).toFixed(0)}% of it backed by evidence
             {change && !change.isZero() ? `. ${change.greaterThan(0) ? "Up" : "Down"} ${change.abs().toFixed(1)} since ${fullDate(previous!.asOf)}` : ""}.
           </p>
           {draft?.total && (
             <p className="text-sm text-muted">
-              The draft waiting for you would make it <span className="figure text-foreground">{draft.total.toFixed(1)}</span>.
+              The draft waiting for you would make it <span className="figure text-foreground">{shownScore(draft)!.toFixed(1)}</span>.
             </p>
           )}
           {pick && run.total && run.verdict?.action !== "insufficient_evidence" && (
@@ -115,7 +119,7 @@ function DraftCard({ securityId, title, id, asks, draft }: { securityId: string;
           <p className="text-sm text-muted">{asks}</p>
           {draft.total ? (
             <p className="figure-lg text-[2.375rem] leading-tight font-semibold">
-              {draft.total.toFixed(1)} <span className="unit">of 100</span>
+              {shownScore(draft)!.toFixed(1)} <span className="unit">of 100</span>
             </p>
           ) : (
             <p className="text-xl font-semibold">Not enough evidence for a score yet</p>
