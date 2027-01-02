@@ -4,7 +4,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import type * as schema from "@/core/db/schema";
 import { addDays, addMonths, isAfter, isBefore, plainDate, type Decimal, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, expectedReturnsNow, loadPortfolioRules, portfolioSnapshot, ruleText, SP500_AUD, type PerformanceReport } from "@/core/portfolio";
+import { accountPerformanceReport, expectedReturnsNow, loadPortfolioRules, portfolioSnapshot, routeText, ruleText, SP500_AUD, type PerformanceReport } from "@/core/portfolio";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
 
@@ -123,7 +123,7 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
 
   const limits =
     rules.status === "checked"
-      ? { checked: true as const, suggestedPolicy: rules.suggested, rules: rules.rules.map((r) => ({ level: r.level, text: ruleText(r) })), unpriced: rules.unpriced }
+      ? { checked: true as const, suggestedPolicy: rules.suggested, rules: rules.rules.map((r) => ({ level: r.level, text: ruleText(r) })), waysBack: rules.routes.map((r) => ({ over: r.label, ...routeText(r, rules.currency) })), unpriced: rules.unpriced }
       : { checked: false as const, why: rules.status === "no-accounts" ? "No account can be checked." : `Accounts in ${rules.currencies.join(" and ")} are not added together.` };
 
   const toDecide = [

@@ -75,7 +75,7 @@ describe("brokenThesisItems", () => {
       { rule: "max_position", status: "breaks", limitPercent: d(20), actualPercent: d(30), offenders: ["ZZA"] },
       { rule: "max_sector", status: "holds", limitPercent: d(35), actualPercent: d(34), offenders: [] },
     ]);
-    const checked = { status: "checked" as const, policy: {} as never, suggested: true, rules, unpriced: [], skipped: [] };
+    const checked = { status: "checked" as const, policy: {} as never, suggested: true, rules, routes: [], currency: "AUD", unpriced: [], skipped: [] };
     expect(policyItems(checked)).toEqual([
       { kind: "policy", tag: "Decide", title: "One holding is over your size limit", detail: "Largest position: 30%, over the 20% limit (ZZA) (Orion's suggested policy).", href: "/portfolio/policy" },
     ]);

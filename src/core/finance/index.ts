@@ -40,6 +40,7 @@ export * from "./allocation";
 export * from "./price-history";
 export * from "./price-scale";
 export * from "./policy";
+export * from "./limit-routes";
 export * from "./portfolio-fit";
 export * from "./opportunity";
 export * from "./runway";
