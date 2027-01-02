@@ -271,7 +271,7 @@ function BuyPrices({ data }: { data: DashboardData }) {
                 key={b.securityId}
                 href={`/research/security/${b.securityId}`}
                 title={b.ticker}
-                detail={`${priceText(b.price, b.currency)} now, buy at ${priceText(b.buyBelow, b.currency)} or less`}
+                detail={`${priceText(b.price, b.currency)} on ${shortDate(b.priceDate, data.asOf)}, buy at ${priceText(b.buyBelow, b.currency)} or less`}
                 right={b.toFall ? <span className="font-normal">needs to fall {percent(b.toFall).replace("+", "")}</span> : <span className="text-positive">At your price</span>}
               />
             ))}
@@ -380,7 +380,7 @@ function Picks({ data }: { data: DashboardData }) {
           {notEnoughEvidence.length > 0 && <p className="mt-2 text-xs text-muted">Not enough evidence to score: {notEnoughEvidence.map((n) => n.ticker).join(", ")}.</p>}
           <PicksTrackRecord record={data.picksTrackRecord} />
           <p className="mt-3 text-xs text-muted">
-            Picks need an opportunity score of at least {cutoff} after hard rules and a buy or special-situation verdict, from held, watched and found companies. Scores
+            A pick needs an opportunity score of at least {cutoff}, an accepted case against it, and nothing that breaks your rules. Orion looks at companies you own, watch or that it found. Scores
             are a guide for research, not advice.
           </p>
         </div>
