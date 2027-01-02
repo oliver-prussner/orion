@@ -1453,3 +1453,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Ask ollie to choose a benchmark first (one more step for the answer D-187 already gives).
 - **Trade-offs:** A US decision's verdict can change with the dollar alone, as the money itself does.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; extends D-187).
+
+## D-209 The quality score reads how often management kept its word from Orion's own record
+- **Decision:** Once the record of a company's promises (D-192) has four known results, the quality score's "Promises and guidance kept" comes from it: kept counts 1, partly half, missed 0. It wins over a figure given with a score, follows each new result at the next daily refresh, and the score form no longer asks for it. With fewer results a figure with its source can still be given.
+- **Why:** The same question had two answers. Figures typed into scores were counted by hand from different years and by different rules, while the record has the company's own words and page for every promise and one rule for judging them.
+- **Alternatives:** Keep both (they disagree on the same page). Use the record from its first result (one result says little). Count only production and cost guidance for miners, as that template's label says (the record does not sort promises by kind, and capital guidance matters too).
+- **Trade-offs:** A record is only as complete as what was entered, so scores can move when older years are added. Promises are not weighted by importance.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).

@@ -1,3 +1,4 @@
+import { loadPromisesKept } from "@/core/research/promise-metric";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
@@ -49,7 +50,8 @@ export async function saveScoreDraft(db: PortfolioDatabase, userId: string, draf
       const template = QUALITY_TEMPLATES.find((t) => t.id === draft.templateId);
       if (!template) return "Its score template no longer exists.";
       const statements = await financialStatementsRepository(db).listForSecurity(draft.securityId, { periodLength: "annual" });
-      const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
+      const promises = (await loadPromisesKept(db, userId, [draft.securityId], today)).get(draft.securityId);
+      const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, promises, today });
       runId = (await runs.record({ securityId: draft.securityId, result, inputs, trigger: "user" })).id;
     } else {
       const { facts, gates } = await loadOpportunityFacts(db, userId, draft.securityId, today);

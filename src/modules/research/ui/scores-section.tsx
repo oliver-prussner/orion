@@ -1,3 +1,4 @@
+import { loadPromisesKept, PROMISES_KEPT } from "@/core/research/promise-metric";
 import { datesInWords, fullDate, savedDay } from "@/lib/ui/dates";
 import { Empty, Fold, Halves, Section, Unfolds } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
@@ -233,7 +234,7 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
 export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const repo = scoreRunsRepository(db, userId);
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const [quality, opportunity, drafts, sectors, statements, { facts }, evidence, proposed] = await Promise.all([
+  const [quality, opportunity, drafts, sectors, statements, { facts }, evidence, proposed, promises] = await Promise.all([
     repo.history(securityId, "quality", 10),
     repo.history(securityId, "opportunity", 2),
     scoreDraftsRepository(db, userId).pending(securityId),
@@ -242,11 +243,12 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
     loadOpportunityFacts(db, userId, securityId, today),
     loadCompanyEvidence(db, userId, securityId, today),
     loadProposedScores(db, userId, securityId, today),
+    loadPromisesKept(db, userId, [securityId], today),
   ]);
   // Newest pending proposal of each kind; older ones stay listed until discarded or used.
   const qualityDraft = drafts.find((d) => d.kind === "quality");
   const opportunityDraft = drafts.find((d) => d.kind === "opportunity");
-  const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields.map(named) }));
+  const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields.map((f) => (f.key === PROMISES_KEPT && promises.has(securityId) ? { ...f, automatic: "from Orion's record of what management promised" } : f)).map(named) }));
   // Which quality template fits, from the sector and whether revenue is reported; a suggestion the form can change.
   const suggestion = suggestQualityTemplate(sectors.get(securityId) ?? null, latestAnnualRevenue(statements));
   const suggestedLabel = suggestion ? templates.find((t) => t.id === suggestion.templateId)?.label : undefined;

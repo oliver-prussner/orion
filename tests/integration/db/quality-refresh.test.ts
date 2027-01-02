@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { credibilityRepository } from "@/core/db/repositories/credibility";
 import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -51,5 +52,33 @@ describe("refreshing quality scores when accounts arrive (D-086)", () => {
     expect(now!.inputs.current_ratio).toMatchObject({ source: STORED_STATEMENTS_SOURCE });
     expect(await refreshScores(db, ALICE, addDays(later, 1))).toEqual({ checked: 1, updated: 0 });
     expect(await runs.history(securityId, "quality")).toHaveLength(2);
+  });
+});
+
+describe("the record of management's promises in the quality score (D-209)", () => {
+  it("replaces a figure typed in once four results are known, and follows each new one", async () => {
+    const { rows } = await client.query<{ id: string }>("insert into securities (exchange_id, ticker, name, type, currency) select id, 'EXPR', 'Example Promises', 'stock', 'AUD' from exchanges where code = 'ASX' returning id");
+    const securityId = rows[0]!.id;
+    const runs = scoreRunsRepository(db, ALICE);
+    const promises = credibilityRepository(db, ALICE);
+    const metrics = { guidance_delivery: { value: "1", source: "Made-up count", category: 7 } };
+    const first = buildQualityScore({ template: QUALITY_STANDARD_V1, statements: [], judgements: {}, metrics, today: scoredOn });
+    await runs.record({ securityId, result: first.result, inputs: first.inputs, trigger: "user" });
+    const add = async (outcome: "delivered" | "partly" | "missed") => {
+      const madeOn = addDays(scoredOn, -400);
+      const p = await promises.add({ securityId, kind: "guidance", statement: `Made-up promise, ${outcome}`, madeOn, dueBy: addDays(scoredOn, -100), sourceDescription: "Made-up results" });
+      await promises.resolve(p.id, { outcome, resolvedOn: addDays(scoredOn, -60), resolutionSource: "Made-up report" });
+    };
+    for (const o of ["delivered", "delivered", "missed"] as const) await add(o);
+    expect(await refreshQualityScore(db, ALICE, securityId, scoredOn)).toBeNull();
+
+    await add("partly");
+    // 2 kept and 1 partly of 4: (2 + 0.5) / 4.
+    const run = await refreshQualityScore(db, ALICE, securityId, scoredOn);
+    expect(run!.inputs.guidance_delivery).toMatchObject({ value: "0.625", source: expect.stringContaining("2 kept, 1 partly and 1 missed, of 4") });
+    expect(await refreshQualityScore(db, ALICE, securityId, scoredOn)).toBeNull();
+
+    await add("delivered");
+    expect((await refreshQualityScore(db, ALICE, securityId, scoredOn))!.inputs.guidance_delivery).toMatchObject({ value: "0.7" });
   });
 });

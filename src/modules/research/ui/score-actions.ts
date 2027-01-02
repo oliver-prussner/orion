@@ -12,6 +12,7 @@ import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement
 import { refreshAfterQuality, saveScoreDraft } from "../services/save-score-draft";
 
 import type { ApprovalResult } from "@/lib/ui/approval";
+import { loadPromisesKept } from "@/core/research/promise-metric";
 import type { JournalState } from "./journal-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -36,7 +37,8 @@ export async function scoreQualityAction(_prev: JournalState, form: FormData): P
   try {
     const today = dateInTimeZone(new Date(), "Australia/Sydney");
     const statements = await financialStatementsRepository(db).listForSecurity(parsed.data.securityId, { periodLength: "annual" });
-    const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
+    const promises = (await loadPromisesKept(db, user.id, [parsed.data.securityId], today)).get(parsed.data.securityId);
+    const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, promises, today });
     const run = await scoreRunsRepository(db, user.id).record({ securityId: parsed.data.securityId, result, inputs, trigger: "user" });
     await markDraftUsed(db, user.id, form, run.id);
     await refreshAfterQuality(db, user.id, parsed.data.securityId, today);

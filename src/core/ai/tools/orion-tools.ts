@@ -49,6 +49,7 @@ import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score
 import { scoreDraftsRepository, ScoreDraftError, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { LinkDraftError, linkDraftsRepository, type NewLinkDraft } from "@/core/db/repositories/link-drafts";
 import { OTHER_KINDS, RELATION_CHOICES } from "@/core/research/relation-choices";
+import { ENOUGH_RESULTS, fromPromiseRecord, PROMISES_KEPT } from "@/core/research/promise-metric";
 import { automaticKeys, GIVEN_WHEN_UNREPORTED, PROPOSAL_CATEGORIES, QUALITY_TEMPLATES, scoreTemplate } from "@/core/research/score-templates";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
@@ -1673,7 +1674,9 @@ const describeForProposal = (kind: "quality" | "opportunity", t: (typeof QUALITY
           ? { key: f.key, label: f.label, give: "nothing: Orion works this out itself" }
           : f.kind === "rubric"
             ? { key: f.key, label: f.label, give: "judgement", levels: Object.fromEntries(f.levels.map((l, i) => [String([0, 2.5, 5, 7.5, 10][i]), l])) }
-            : { key: f.key, label: f.label, give: "metric", unit: f.unit },
+            : f.key === PROMISES_KEPT
+              ? { key: f.key, label: f.label, unit: f.unit, give: `nothing once Orion's record of the company's promises (list_management_promises) has ${ENOUGH_RESULTS} results: Orion uses the record. Below that, add to the record with save_management_promises first; give a metric with its source only when the results cannot be found` }
+              : { key: f.key, label: f.label, give: "metric", unit: f.unit },
       ),
     })),
   };
@@ -1691,7 +1694,7 @@ function proposalToExtend(run: ScoreRun | null, draft: ScoreDraft | null) {
     from: "ollie's saved score",
     templateId: run.templateId,
     judgements: inputs.flatMap(([key, i]) => (i.kind === "rubric" ? [{ key, score: i.score, reason: i.reason }] : [])),
-    metrics: inputs.flatMap(([key, i]) => (i.kind === "metric" && (!automatic.has(key) || (GIVEN_WHEN_UNREPORTED.has(key) && i.source !== STORED_STATEMENTS_SOURCE)) ? [{ key, value: i.value, source: i.source, category: i.category }] : [])),
+    metrics: inputs.flatMap(([key, i]) => (i.kind === "metric" && !fromPromiseRecord(i) && (!automatic.has(key) || (GIVEN_WHEN_UNREPORTED.has(key) && i.source !== STORED_STATEMENTS_SOURCE)) ? [{ key, value: i.value, source: i.source, category: i.category }] : [])),
   };
 }
 

@@ -32,6 +32,8 @@ export interface Credibility {
   hitRatePercent: Decimal | null;
   /** Percent of resolved promises delivered in full by their due date; null with none resolved. */
   onTimePercent: Decimal | null;
+  /** The day the newest result was reported; null with none resolved. */
+  latestResult: PlainDate | null;
 }
 
 /** Days a company has to report a number after its period ends: US annual reports take up to 90 for the smallest, ASX full years 60. */
@@ -62,6 +64,7 @@ export function credibility(records: readonly PromiseRecord[], today: PlainDate)
     overdue: pending.filter((r) => promiseOverdue(r, today)).length,
     hitRatePercent: pct(points),
     onTimePercent: pct(toDecimal(onTime)),
+    latestResult: resolved.reduce<PlainDate | null>((a, r) => (r.resolvedOn && (!a || compareDates(r.resolvedOn, a) > 0) ? r.resolvedOn : a), null),
   };
 }
 
