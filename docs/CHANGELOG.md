@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- "What changed" links the page a promise's result was read on, instead of printing its address after the note (`noteAndLink`).
 - A signal read from accounts says "from figures to 31 Dec" instead of "known since", because the accounts came out weeks later (`firstDateIs`). `list_signals`, the reviews list, the briefing, the digest and `list_new_companies` use the screens' plain words for a signal (`readableSignal`).
 - "What changed" and the briefing no longer call an old promise new because Orion only now wrote it down (`PROMISE_NEWS_DAYS`), leave out promises from before the last year, and show the note on an outcome. `list_opportunities` gives the price to wait for on the first twenty companies, not ten.
 - "Not now" says why: neither cheap enough nor a top business (`verdictWords`). `list_opportunities` gives each verdict in the same words.

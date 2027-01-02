@@ -42,7 +42,7 @@ beforeAll(async () => {
 
   const promises = credibilityRepository(db, ALICE);
   const p = await promises.add({ securityId, kind: "milestone", statement: "First production", madeOn: plainDate("2026-03-01"), dueBy: plainDate("2026-09-30"), sourceDescription: "Example quarterly report" });
-  await promises.resolve(p.id, { outcome: "missed", resolvedOn: plainDate("2026-10-31"), resolutionSource: "Example quarterly report, October", resolutionNote: "The plant started late." });
+  await promises.resolve(p.id, { outcome: "missed", resolvedOn: plainDate("2026-10-31"), resolutionSource: "Example quarterly report, October", resolutionNote: "The plant started late. https://example.com/october.pdf" });
 });
 
 describe("What changed timeline", () => {
@@ -85,7 +85,7 @@ describe("What changed timeline", () => {
     expect(before.seenAt).toBeNull();
     // Promises made and broken long before they were written down fill in the record; they are not news.
     expect(before.fresh.map((i) => i.id)).toEqual(before.items.filter((i) => i.kind !== "promise").map((i) => i.id));
-    expect((await loadCompanyTimeline(db, ALICE, securityId, addDays(plainDate("2026-03-02"), 366))).items.filter((i) => i.kind === "promise").map((i) => [i.title, i.detail])).toEqual([["Promise missed: First production", "The plant started late."]]);
+    expect((await loadCompanyTimeline(db, ALICE, securityId, addDays(plainDate("2026-03-02"), 366))).items.filter((i) => i.kind === "promise").map((i) => [i.title, i.detail, i.url])).toEqual([["Promise missed: First production", "The plant started late.", "https://example.com/october.pdf"]]);
     // Seen a month later, never marked: what was recorded a month ago is no longer new.
     const later = await loadCompanyTimeline(db, ALICE, securityId, addDays(today, 30));
     expect(later.items.length).toBeGreaterThan(0);
