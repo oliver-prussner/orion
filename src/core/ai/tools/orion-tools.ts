@@ -1360,7 +1360,7 @@ const listNewCompanies = defineTool({
     const ids = all.map((c) => c.securityId);
     const [checks, quarters] = await Promise.all([loadPriceChecks(ctx.db, ids), loadLatestQuarters(ctx.db, ids, today(ctx))]);
     const slowing = new Set(ids.filter((id) => quarters.get(id)?.turned === "down"));
-    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next, firstLook }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), newestQuarter: latestQuarterLine(quarters.get(securityId)), lastFourQuarters: lastFourLine(quarters.get(securityId)), next, ...(next.step === "looked_at" && firstLook ? { firstLook: lookView(firstLook) } : {}), link: `${ctx.origin}/research/security/${securityId}` });
+    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next, firstLook }: (typeof all)[number]) => ({ security, name, stage, why: readableSignal(why), foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), newestQuarter: latestQuarterLine(quarters.get(securityId)), lastFourQuarters: lastFourLine(quarters.get(securityId)), next, ...(next.step === "looked_at" && firstLook ? { firstLook: lookView(firstLook) } : {}), link: `${ctx.origin}/research/security/${securityId}` });
     // Finish a company that is under way before starting another, so ollie gets whole cases to decide on.
     const forClaude = all.filter((c) => c.next.who === "claude");
     const toResearch = researchOrder(forClaude.filter((c) => c.next.step === "research"), checks, slowing, new Map(ids.map((id) => [id, profitKept(quarters.get(id))])));
