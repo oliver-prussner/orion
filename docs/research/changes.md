@@ -2,6 +2,10 @@
 
 Newest first. Each says what should get better, so the weekly review can tell whether it did. A change that made things no better is undone. Small changes to wording, limits, sources and order are made by the weekly review itself. Changes to the 43% bar, the scores, the evidence labels, data, security or anything near trading are proposed to ollie first.
 
+## 2 January 2027: three new tools in deep research
+- Full cases now record whether management kept its promises, compare US companies with their peers, and take quarterly cash figures from Orion instead of reading the reports again.
+- **Should improve:** fewer page reads for cash, and a view of management that rests on a record. **Undo if** a full case costs more and no verdict or value changes. **Check on:** 31 January.
+
 ## 2 January 2027: what ollie owns comes first
 - The pipeline never looked at ollie's own holdings, and one company held had no research at all. Companies owned (not funds) without research now go first to deep research, whatever their price.
 - **Should improve:** every company owned has research and a case against it. **Check on:** 10 January.
