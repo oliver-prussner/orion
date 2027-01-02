@@ -74,3 +74,10 @@ export async function readReportPages(url: string, pages: readonly number[], fet
   const read = await reportLines(url, fetchImpl, wanted);
   return { url, pages: read, withoutText: wanted.filter((p) => !read.some((r) => r.page === p)) };
 }
+
+/** The quotes that are on no page of the report, compared as findInReport does but across line ends (D-192). */
+export async function quotesMissingFromReport(url: string, quotes: readonly string[], fetchImpl: FetchLike = fetch): Promise<string[]> {
+  const flat = (s: string) => plain(s.replace(/[“”]/g, '"')).replace(/\|/g, " ").replace(/\s+/g, " ").trim();
+  const pages = (await reportLines(url, fetchImpl)).map((p) => flat(p.lines.join(" ")));
+  return quotes.filter((q) => flat(q) === "" || !pages.some((p) => p.includes(flat(q))));
+}

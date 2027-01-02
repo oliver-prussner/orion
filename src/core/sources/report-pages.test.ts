@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildPdfPages } from "./testing/build-pdf";
-import { findInReport, readReportPages, reportUrlProblem } from "./report-pages";
+import { findInReport, quotesMissingFromReport, readReportPages, reportUrlProblem } from "./report-pages";
 
 const REPORT = buildPdfPages([
   [{ text: "Example Ltd Annual Report", x: 40, y: 700 }],
@@ -80,5 +80,11 @@ describe("readReportPages", () => {
     await expect(readReportPages(address(), [1], site({ report: () => new Response("x", { headers: { "content-length": "99999999" } }) }))).rejects.toThrow("larger than 25 MB");
     await expect(readReportPages(address(), [1], site({ report: () => new Response("<html></html>") }))).rejects.toThrow("not a PDF");
     await expect(readReportPages(address(), [7], site())).rejects.toThrow("past the end");
+  });
+});
+
+describe("quotesMissingFromReport", () => {
+  it("finds a quote across columns and line ends of one page, and names one that is not there", async () => {
+    expect(await quotesMissingFromReport(address(), ["Finance costs interest on lease liabilities 1,234", "Interest on lease liabilities 1,999"], site())).toEqual(["Interest on lease liabilities 1,999"]);
   });
 });

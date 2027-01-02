@@ -35,7 +35,7 @@ describe("management credibility ledger (#254)", () => {
     const score = (await repo.scores([sec], plainDate("2026-12-01"))).get(sec)!;
     expect(score).toMatchObject({ promises: 3, resolved: 2, delivered: 1, missed: 1, pending: 1, overdue: 0 });
     expect(score.hitRatePercent!.toString()).toBe("50");
-    expect(score.onTimePercent!.toString()).toBe("0"); // delivered after the due date
+    expect(score.onTimePercent!.toString()).toBe("50"); // a guided number is on time once met: it is reported after its period
     expect((await repo.forSecurity(sec)).map((p) => p.statement)).toEqual(["First ore by March 2026", "FY26 production 100 kt", "Costs below $50/t"]);
     expect(await credibilityRepository(db, BOB).forSecurity(sec)).toEqual([]);
     expect(await credibilityRepository(db, BOB).resolve(a.id, { outcome: "missed", resolvedOn: plainDate("2026-07-25"), resolutionSource: "x" })).toBeNull();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { credibility, type PromiseRecord } from "./credibility";
+import { credibility, judgeGuidance, type PromiseRecord } from "./credibility";
 import { plainDate } from "./dates";
+import { toDecimal } from "./decimal";
 
 const p = (dueBy: string, outcome: PromiseRecord["outcome"], resolvedOn: string | null = null): PromiseRecord => ({
   dueBy: plainDate(dueBy),
@@ -35,5 +36,25 @@ describe("credibility", () => {
 
   it("counts a promise due today as not yet overdue", () => {
     expect(credibility([p("2027-01-01", null)], plainDate("2027-01-01")).overdue).toBe(0);
+  });
+
+  it("counts a guided number as on time once met, though it is reported after its period (D-192)", () => {
+    const c = credibility([{ kind: "guidance", dueBy: plainDate("2026-06-30"), outcome: "delivered", resolvedOn: plainDate("2026-08-20") }, { kind: "milestone", dueBy: plainDate("2026-06-30"), outcome: "delivered", resolvedOn: plainDate("2026-08-20") }], plainDate("2027-01-01"));
+    expect(c.onTimePercent!.toString()).toBe("50");
+  });
+});
+
+describe("judgeGuidance (D-192)", () => {
+  const d = (x: string) => toDecimal(x);
+  const range = (low: string | null, high: string | null, better: "higher" | "lower") => ({ low: low === null ? null : d(low), high: high === null ? null : d(high), better });
+  it("is kept at the near end or better, partly within 5% of it, else missed", () => {
+    // 5% of 180 is 9, so 171 is the last that is partly kept; 5% of 2,000 is 100.
+    for (const [actual, want] of [["210", "delivered"], ["180", "delivered"], ["171", "partly"], ["170.9", "missed"]]) expect(judgeGuidance(range("180", "200", "higher"), d(actual!))).toBe(want);
+    for (const [actual, want] of [["1800", "delivered"], ["2000", "delivered"], ["2100", "partly"], ["2101", "missed"]]) expect(judgeGuidance(range("1900", "2000", "lower"), d(actual!))).toBe(want);
+  });
+  it("works for a guided loss and gives no verdict without the end that decides", () => {
+    // A loss of 20 to 25: 5% of 25 is 1.25.
+    for (const [actual, want] of [["-25", "delivered"], ["-26.25", "partly"], ["-26.3", "missed"]]) expect(judgeGuidance(range("-25", "-20", "higher"), d(actual!))).toBe(want);
+    expect(judgeGuidance(range(null, "200", "higher"), d("190"))).toBeNull();
   });
 });

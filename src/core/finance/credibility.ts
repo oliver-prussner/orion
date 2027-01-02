@@ -6,12 +6,14 @@ import { toDecimal, type Decimal } from "./decimal";
  * company's management delivered what it guided or promised. Pure, with
  * golden tests. Delivered counts 1, partly 0.5, missed 0; the hit rate is over
  * resolved promises only. On time means delivered (fully) on or before the due
- * date. Promises past their due date with no outcome are listed as overdue and
+ * date; a number guided for a period (guidance) is on time whenever it is met,
+ * because a company can only report it after the period has ended. Promises past their due date with no outcome are listed as overdue and
  * not counted, because "not yet known" is not a miss.
  */
 export type PromiseOutcome = "delivered" | "partly" | "missed";
 
 export interface PromiseRecord {
+  kind?: "guidance" | "milestone";
   dueBy: PlainDate;
   outcome: PromiseOutcome | null;
   resolvedOn: PlainDate | null;
@@ -38,7 +40,7 @@ export function credibility(records: readonly PromiseRecord[], today: PlainDate)
   const pending = records.filter((r) => r.outcome === null);
   const count = (o: PromiseOutcome) => resolved.filter((r) => r.outcome === o).length;
   const points = resolved.reduce((s, r) => s.plus(SCORE[r.outcome!]), toDecimal(0));
-  const onTime = resolved.filter((r) => r.outcome === "delivered" && r.resolvedOn !== null && compareDates(r.resolvedOn, r.dueBy) <= 0).length;
+  const onTime = resolved.filter((r) => r.outcome === "delivered" && (r.kind === "guidance" || (r.resolvedOn !== null && compareDates(r.resolvedOn, r.dueBy) <= 0))).length;
   const pct = (n: Decimal) => (resolved.length === 0 ? null : n.dividedBy(resolved.length).times(100));
   return {
     promises: records.length,
@@ -51,4 +53,28 @@ export function credibility(records: readonly PromiseRecord[], today: PlainDate)
     hitRatePercent: pct(points),
     onTimePercent: pct(toDecimal(onTime)),
   };
+}
+
+export interface GuidedNumber {
+  low: Decimal | null;
+  high: Decimal | null;
+  /** Whether a higher or a lower number than guided is the better one: sales and output are higher, costs lower. */
+  better: "higher" | "lower";
+}
+
+/** How far short of the guided range still counts as partly delivered. */
+const NEARLY = "0.05";
+
+/**
+ * Judges a reported number against the guided one (D-192): delivered when it
+ * reached the near end of the range or did better, partly when it fell short
+ * by no more than 5% of that end, missed otherwise. Null when the range lacks
+ * the end that decides.
+ */
+export function judgeGuidance(target: GuidedNumber, actual: Decimal): PromiseOutcome | null {
+  const end = target.better === "higher" ? target.low : target.high;
+  if (!end) return null;
+  const short = target.better === "higher" ? end.minus(actual) : actual.minus(end);
+  if (short.lessThanOrEqualTo(0)) return "delivered";
+  return short.lessThanOrEqualTo(end.abs().times(NEARLY)) ? "partly" : "missed";
 }

@@ -82,6 +82,15 @@ export async function resolvePromiseAction(_prev: PromiseState, form: FormData):
   return { status: "ok", message: "Outcome recorded." };
 }
 
+/** Takes back an outcome Claude recorded, so the promise is open again (D-192). */
+export async function undoOutcomeAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const id = z.uuid().safeParse(form.get("id"));
+  if (!user || !id.success) return;
+  await credibilityRepository(getDb(), user.id).undoClaudeOutcome(id.data);
+  revalidatePath("/research", "layout");
+}
+
 /** Deletes an unresolved promise entered by mistake. */
 export async function deletePromiseAction(form: FormData): Promise<void> {
   const user = await signedInUser();

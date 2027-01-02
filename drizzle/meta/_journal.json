@@ -582,6 +582,13 @@
       "when": 1798841084490,
       "tag": "0082_research_pipeline",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798877223332,
+      "tag": "0083_promise_quotes",
+      "breakpoints": true
     }
   ]
 }

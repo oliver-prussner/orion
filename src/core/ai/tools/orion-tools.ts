@@ -1,4 +1,5 @@
 import { Listing, listingNames, today } from "./listings";
+import { listManagementPromises, saveManagementPromises } from "./promise-tools";
 import { getResearchPipeline, saveLeads, saveResearchRun } from "./research-pipeline-tools";
 import { shownScore } from "@/core/research/opportunity-ranking";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
@@ -2847,6 +2848,8 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveNewsCheck,
   listNewsToFind,
   saveCompanyNews,
+  listManagementPromises,
+  saveManagementPromises,
   suggestCompany,
   saveFirstLooks,
   withdrawFirstLook,
