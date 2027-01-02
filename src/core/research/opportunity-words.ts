@@ -1,4 +1,4 @@
-import type { StoredVerdict } from "@/core/finance";
+import { SERIOUS_RED_FLAGS, type StoredVerdict } from "@/core/finance";
 
 const ACTION_WORDS = {
   buy_candidate: "buy candidate",
@@ -15,6 +15,7 @@ const ACTION_WORDS = {
  */
 export function verdictWords(verdict: { readonly action: StoredVerdict["action"]; readonly reasons?: readonly string[] }): string {
   const reasons = verdict.reasons ?? [];
+  if (reasons.includes(SERIOUS_RED_FLAGS)) return "serious red flags, so not a buy at any price";
   if (reasons.some((r) => r.startsWith("On hold until the valuation is updated"))) return "on hold until its valuation is updated";
   if (reasons.some((r) => r.startsWith("Not a buy candidate yet"))) return "scores well, but not a buy yet";
   if (reasons.some((r) => r.startsWith("No verdict yet"))) return "no verdict until its quality score has enough evidence";

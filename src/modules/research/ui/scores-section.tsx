@@ -92,7 +92,7 @@ function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: str
           )}
           {pick && run.total && run.verdict?.action !== "insufficient_evidence" && (
             <div className="border-t border-border pt-3">
-              <PickPriceLine pick={pick} />
+              <PickPriceLine pick={pick} said={run.verdict?.reasons} />
             </div>
           )}
         </div>

@@ -6,6 +6,9 @@ export const BELOW_REQUIRED_CAP = 50;
 /** Starting cut-off on both scores for the four actions; tested and moved only on evidence. */
 export const SCORE_CUTOFF = 65;
 
+/** What a verdict says when governance is at its lowest level (D-186). */
+export const SERIOUS_RED_FLAGS = "Not a buy candidate yet: its governance is judged to have serious red flags. The reason is on the company's Scores tab.";
+
 export interface OpportunityGates {
   /** Probability-weighted expected return a year is below the policy's required return. */
   readonly belowRequiredReturn: boolean;
@@ -74,9 +77,11 @@ export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResul
     }
   }
   // At 3 or 4 points of 100, the worst governance hardly moves the quality score, so it stops a pick on its own.
-  if (gates.seriousRedFlags && (action === "buy_candidate" || action === "special_situation")) {
-    action = action === "buy_candidate" ? "wait_for_price" : "not_now";
-    reasons.push("Not a buy candidate yet: its governance is judged to have serious red flags. The reason is on the company's Scores tab.");
+  // Said at any score: no lower price clears it, so "wait for a better price" alone would mislead.
+  if (gates.seriousRedFlags) {
+    if (action === "buy_candidate") action = "wait_for_price";
+    if (action === "special_situation") action = "not_now";
+    reasons.push(SERIOUS_RED_FLAGS);
   }
   // Values and score may be right, but nobody can buy at an old price.
   if (gates.oldPriceFrom && (action === "buy_candidate" || action === "special_situation")) {
