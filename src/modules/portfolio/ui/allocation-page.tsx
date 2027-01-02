@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import {
@@ -15,7 +16,7 @@ import {
   type Decimal,
 } from "@/core/finance";
 import { Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
-import { portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
+import { loadPortfolioRules, overLimitsHeadline, portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
 import {
   allocationHoldings,
   type AllocationHolding,
@@ -76,17 +77,27 @@ async function AllocationContent() {
       ),
     ),
   ];
-  const [securities, sectors, trees] = await Promise.all([
+  const [securities, sectors, trees, rules] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     sectorsRepository(db, user.id).forSecurities(ids),
     weightedClassificationsRepository(db, user.id).list(),
+    loadPortfolioRules(db, user.id, today, snapshot),
   ]);
   const healthy = snapshot.accounts.filter((a) => !a.problem);
+  const over = overLimitsHeadline(rules);
   const bases = new Set(healthy.map((a) => a.account.baseCurrency));
   const combined = healthy.length > 1 && bases.size === 1;
 
   return (
     <div className="mt-6 flex flex-col gap-12">
+      {over && (
+        <p className="card -mb-5 p-4 text-[0.9375rem]">
+          {over}{" "}
+          <Link href="/portfolio/policy" className="underline">
+            See what it takes to get back
+          </Link>
+        </p>
+      )}
       {combined && (
         <AllocationSection
           id="all"
@@ -128,6 +139,9 @@ async function AllocationContent() {
           />
         ),
       )}
+      <List label="Your own groups">
+        <LinkRow opens href="/portfolio/classifications" title="Your own groups" detail="Split holdings by commodity, region or anything else, and set targets" />
+      </List>
     </div>
   );
 }
@@ -220,9 +234,6 @@ function AllocationSection({
                 <ClassifiedList label={`By ${tree.name.toLowerCase()} (your own groups)`} rows={classifiedAllocation(holdings, tree.splits, tree.categories)} />
               </Section>
             ))}
-            <List label="Your own groups">
-              <LinkRow opens href="/portfolio/classifications" title="Your own groups" detail="Split holdings by commodity, region or anything else, and set targets" />
-            </List>
           </div>
         </div>
       )}

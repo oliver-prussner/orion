@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- "Where your money sits" says which of your limits the portfolio is over, with a link to what it takes to get back.
 - "How good are Orion's calls?" compares each of your decisions with the ASX 200 fund when no account has a benchmark, and counts the exchange rate for shares in another currency (D-208). It also says the day the first yearly return is checked. "How you're doing" says the ASX 200 and the S&P 500 are already compared when you add another fund, and "Best use of new money" says why an index fund is never ranked.
 - 2027-01-02 The watchlist shows the opportunity score after the hard rules, as other screens do, says the verdict of a company at its buy price or with serious red flags, and lists funds apart; `list_watchlists` gives the same score and verdict.
 - 2027-01-02 "What if I buy this?" names holdings left out of a limit because their sector or risk is not recorded, and then speaks of "the limits Orion can check" (`notCounted` in `buyingRoom`, D-200).
