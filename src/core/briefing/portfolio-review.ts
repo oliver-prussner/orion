@@ -5,7 +5,7 @@ import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import type * as schema from "@/core/db/schema";
 import { addDays, addMonths, isAfter, isBefore, plainDate, type Decimal, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, expectedReturnsNow, loadPortfolioRules, marketBenchmarks, portfolioSnapshot, routeText, ruleText, tradeResults, type JudgedTrade, type PerformanceReport } from "@/core/portfolio";
+import { accountPerformanceReport, belowRequiredText, expectedReturnsNow, loadPortfolioRules, marketBenchmarks, portfolioSnapshot, routeText, ruleText, tradeResults, type JudgedTrade, type PerformanceReport } from "@/core/portfolio";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
 
@@ -160,6 +160,7 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
     ...snapshot.accounts.filter((a) => a.problem).map((a) => `${a.account.name}: a transaction needs fixing before this account can be reviewed (${a.problem!.message})`),
     ...holdings.flatMap((h) => (h.thesis?.broken ?? []).map((b) => `${h.security}: one of your reasons no longer holds. ${b}`)),
     ...(limits.checked ? limits.rules.filter((r) => r.level === "over").map((r) => r.text) : []),
+    ...(rules.status === "checked" ? rules.belowRequired.map((b) => `${b.label}: ${belowRequiredText(b, rules.suggested)}`) : []),
     ...holdings.filter((h) => !h.isFund && !h.thesis).map((h) => `${h.security}: held with no written reasons, so nothing says when to sell.${h.thesisDraftWaiting ? " Claude has drafted some: accept or change them under Waiting for you." : ""}`),
     ...holdings.filter((h) => h.research === "none").map((h) => `${h.security}: Orion has no research on it, so it has no value or score to judge the holding by.`),
     // One order often fills as several trades on a day; one written reason covers them all.

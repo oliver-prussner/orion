@@ -18,7 +18,7 @@ import { loadPortfolioRules, portfolioChange, portfolioSnapshot, type PortfolioC
 import { currentThesisStates } from "@/core/theses/current";
 import { dailyDigest } from "@/core/automations";
 import { followedSecurities } from "@/core/briefing/load";
-import { alertItems, attentionItems, brokenThesisItems, approvalItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems, tradeReasonItems, type AttentionItem } from "./attention";
+import { alertItems, attentionItems, brokenThesisItems, approvalItems, belowRequiredItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems, tradeReasonItems, type AttentionItem } from "./attention";
 import { buyBelowFromExpected, loadOpportunityCards, loadPickDays, weeklyPicks, type OpportunityCards } from "./opportunities";
 import { PROOF_GATE } from "@/core/research/proof-gate";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
@@ -133,6 +133,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     ...alertRows.filter((i) => i.kind === "act-now"),
     ...broken,
     ...policyItems(rules),
+    ...belowRequiredItems(rules, asOf),
     ...newPickItems(picks.map((p) => ({ securityId: p.securityId, name: p.name, score: p.score, since: pickDays.get(p.securityId) ?? null })), asOf),
     ...approvalItems(waitingParts(waiting)),
     ...foundItems(newCompanies, asOf),

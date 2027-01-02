@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 D-207: Today and the portfolio review ask about a company held whose valuation expects less than the required return, until a decision is written down after that valuation (`belowRequiredReturn`).
+- 2027-01-02 The case against a company is written about the company only; how Claude worked stays in its reply (`BEAR_CASE_INSTRUCTIONS`).
 - 2027-01-02 D-206: a "special situation" needs an accepted case against, no broken kill criterion and no policy breach, like a buy candidate. Screens now call it "cheap, but not a top business: keep it small".
 - 2027-01-02 The weekly briefing says near the top which portfolio limits are broken, by how much and which holdings cause it (`overLimitsHeadline`). Until now only Today said so.
 - 2027-01-02 D-205: an alert is finished by saying "Useful" or "Not useful", in the digest and on Automations; Undo takes the rating back too.

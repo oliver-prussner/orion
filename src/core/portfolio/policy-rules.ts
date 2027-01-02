@@ -1,9 +1,10 @@
 import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { checkPolicy, groupDigits, limitRoutes, policyRuleLevel, priceText, type Decimal, type LimitRoute, type Parcel, type PlainDate, type PolicyLimits, type PolicyPosition, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
+import { checkPolicy, groupDigits, limitRoutes, policyRuleLevel, priceText, toDecimal, type Decimal, type LimitRoute, type Parcel, type PlainDate, type PolicyLimits, type PolicyPosition, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
 import { holdingCorrelations } from "./correlations";
-import { expectedReturnsNow } from "./expected-returns";
+import { expectedReturnsNow, RANKING_YEARS, type ExpectedReturnNow } from "./expected-returns";
 import { portfolioSnapshot, type AccountSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "./snapshot";
 
 /**
@@ -81,6 +82,52 @@ export interface PortfolioRule {
   readonly level: PolicyRuleLevel;
 }
 
+export interface BelowRequired {
+  readonly securityId: string;
+  readonly label: string;
+  /** Yearly, as fractions. */
+  readonly expectedReturn: Decimal;
+  readonly required: Decimal;
+  /** Fall to the bear value, as a fraction; null when not known. */
+  readonly downside: Decimal | null;
+  /** Share of everything held, in percent. */
+  readonly sharePercent: Decimal;
+}
+
+/**
+ * The companies held whose expected yearly return is below the required one,
+ * the largest first (D-207). A hold, buy or sell written down on or after the
+ * day of the valuation settles it until the company is valued again.
+ */
+export function belowRequiredReturn(
+  requiredPercent: Decimal | null,
+  positions: readonly Pick<PolicyPosition, "securityId" | "label" | "value">[],
+  expected: ReadonlyMap<string, Pick<ExpectedReturnNow, "expectedReturn" | "downside" | "valuedOn">>,
+  decisions: readonly { readonly securityId: string; readonly action: string; readonly decidedOn: string }[],
+): BelowRequired[] {
+  if (!requiredPercent) return [];
+  const required = requiredPercent.dividedBy(100);
+  const total = positions.reduce((s, p) => s.plus(p.value), toDecimal(0));
+  const held = new Map<string, { label: string; value: Decimal }>();
+  for (const p of positions) held.set(p.securityId, { label: p.label, value: p.value.plus(held.get(p.securityId)?.value ?? 0) });
+  const out: BelowRequired[] = [];
+  for (const [securityId, { label, value }] of held) {
+    const e = expected.get(securityId);
+    if (!e?.expectedReturn || !value.greaterThan(0) || e.expectedReturn.greaterThanOrEqualTo(required)) continue;
+    if (decisions.some((d) => d.securityId === securityId && ["hold", "buy", "sell"].includes(d.action) && d.decidedOn >= e.valuedOn)) continue;
+    out.push({ securityId, label, expectedReturn: e.expectedReturn, required, downside: e.downside, sharePercent: value.dividedBy(total).times(100) });
+  }
+  return out.sort((a, b) => b.sharePercent.comparedTo(a.sharePercent));
+}
+
+/** What Orion expects of such a holding, in one or two sentences. */
+export function belowRequiredText(b: BelowRequired, suggested: boolean): string {
+  const pc = (fraction: Decimal) => `${fraction.times(100).toDecimalPlaces(1).toString()}%`;
+  const earns = b.expectedReturn.isNegative() ? `lose about ${pc(b.expectedReturn.abs())} a year` : `return about ${pc(b.expectedReturn)} a year`;
+  const falls = b.downside?.greaterThan(0) ? ` In its bad case it falls ${b.downside.times(100).toFixed(0)}%.` : "";
+  return `Your valuation expects it to ${earns} over ${RANKING_YEARS} years, below the ${pc(b.required)} ${suggested ? "Orion suggests asking for" : "you require"}.${falls} It is ${b.sharePercent.toFixed(0)}% of what you own.`;
+}
+
 export type PortfolioRules =
   | { readonly status: "no-accounts" }
   | { readonly status: "mixed-currencies"; readonly currencies: readonly string[] }
@@ -95,6 +142,8 @@ export type PortfolioRules =
       readonly routes: readonly LimitRoute[];
       /** The currency of the amounts in `routes`. */
       readonly currency: string;
+      /** Companies held that are expected to return less than the policy requires, and were not decided on since they were valued (D-207). */
+      readonly belowRequired: readonly BelowRequired[];
       readonly unpriced: readonly string[];
       /** Accounts left out until their ledger problem is fixed. */
       readonly skipped: readonly string[];
@@ -123,11 +172,12 @@ export async function loadPortfolioRules(db: PortfolioDatabase, userId: string, 
   const currencies = [...new Set(healthy.map((a) => a.account.baseCurrency))].sort();
   if (currencies.length > 1) return { status: "mixed-currencies", currencies };
   const ids = [...new Set(healthy.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
-  const [securities, sectors, expected, together] = await Promise.all([
+  const [securities, sectors, expected, together, decisions] = await Promise.all([
     securityMasterRepository(db).findByIds(ids),
     sectorsRepository(db, userId).forSecurities(ids),
     expectedReturnsNow(db, userId, ids, asOf),
     holdingCorrelations(db, ids, asOf),
+    journalRepository(db, userId).allDecisions(),
   ]);
   const speculative = new Map<string, boolean>();
   for (const [id, e] of expected) if (e.riskTier !== null) speculative.set(id, e.riskTier === "speculative");
@@ -140,6 +190,7 @@ export async function loadPortfolioRules(db: PortfolioDatabase, userId: string, 
     rules: rankRules(results),
     routes: limitRoutes({ limits: policy, positions, movesTogether: together.groups, asOf, ...saleInputs(healthy) }),
     currency: currencies[0]!,
+    belowRequired: belowRequiredReturn(policy.requiredReturnPercent, positions, expected, decisions),
     unpriced,
     skipped: snapshot.accounts.filter((a) => a.problem).map((a) => a.account.name),
   };

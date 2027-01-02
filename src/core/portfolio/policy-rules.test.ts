@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal as d, type LimitRoute, type PolicyRuleResult } from "@/core/finance";
 import type { AccountSnapshot } from "./snapshot";
-import { portfolioPolicyCheck, rankRules, overLimitsHeadline, routeText, ruleText } from "./policy-rules";
+import { belowRequiredReturn, belowRequiredText, portfolioPolicyCheck, rankRules, overLimitsHeadline, routeText, ruleText } from "./policy-rules";
 
 // Made-up tickers and values.
 const result = (rule: PolicyRuleResult["rule"], status: PolicyRuleResult["status"], limit: string, actual: string | null, offenders: string[] = []): PolicyRuleResult => ({
@@ -109,5 +109,32 @@ describe("routeText (D-184)", () => {
     expect(text.gain).toBeNull();
     expect(text.keepCash).toBe("If you keep the money as cash, Health Care would go over the limit too, because your limits count investments only.");
     expect(text.after).toBe("With each company back at its own limit, this would be 38.2%, still over.");
+  });
+});
+
+describe("holdings expected to return less than required (D-207)", () => {
+  const positions = [
+    { securityId: "a", label: "ZZA", value: d(300) },
+    { securityId: "a", label: "ZZA", value: d(300) },
+    { securityId: "b", label: "ZZB", value: d(300) },
+    { securityId: "c", label: "ZZC", value: d(100) },
+  ];
+  const valued = (expectedReturn: string | null, downside: string | null = null) => ({ expectedReturn: expectedReturn === null ? null : d(expectedReturn), downside: downside === null ? null : d(downside), valuedOn: plainDate("2027-01-02") });
+  const expected = new Map([["a", valued("0.0681", "0.5506")], ["b", valued("0.10")], ["c", valued("-0.02")]]);
+
+  it("names them largest first, adding up accounts, and leaves out what reaches the bar or has no valuation", () => {
+    const found = belowRequiredReturn(d(10), positions, expected, []);
+    expect(found.map((b) => [b.label, b.sharePercent.toFixed(0)])).toEqual([["ZZA", "60"], ["ZZC", "10"]]);
+    expect(belowRequiredText(found[0]!, false)).toBe("Your valuation expects it to return about 6.8% a year over 3 years, below the 10% you require. In its bad case it falls 55%. It is 60% of what you own.");
+    expect(belowRequiredText(found[1]!, true)).toBe("Your valuation expects it to lose about 2% a year over 3 years, below the 10% Orion suggests asking for. It is 10% of what you own.");
+    expect(belowRequiredReturn(null, positions, expected, [])).toEqual([]);
+    expect(belowRequiredReturn(d(10), positions, new Map([["a", valued(null)]]), [])).toEqual([]);
+  });
+
+  it("is settled by a decision since the valuation, not by an older one or by only watching", () => {
+    const decided = (action: string, decidedOn: string) => belowRequiredReturn(d(10), positions, expected, [{ securityId: "a", action, decidedOn }]).map((b) => b.label);
+    expect(decided("hold", "2027-01-02")).toEqual(["ZZC"]);
+    expect(decided("hold", "2027-01-01")).toEqual(["ZZA", "ZZC"]);
+    expect(decided("watch", "2027-01-03")).toEqual(["ZZA", "ZZC"]);
   });
 });

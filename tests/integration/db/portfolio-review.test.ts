@@ -5,6 +5,8 @@ import { loadPortfolioReview, withoutReasons, reasonForTrade } from "@/core/brie
 import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { addDays, plainDate, type PlainDate } from "@/core/finance";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities, prices and holdings only.
@@ -127,5 +129,13 @@ describe("portfolio review", () => {
     // RV2 stayed at 5 while the fund rose 5%: 25 lost on the 500 bought, and saved on the 500 sold.
     const since = { to: "2026-12-16", shares: "0.0000", index: "0.0500", dividendsIncluded: false };
     expect(trades.map((t) => [t.side, t.since])).toEqual([["sell", { ...since, helpedBy: "25.00" }], ["buy", { ...since, helpedBy: "-25.00" }]]);
+  });
+
+  it("asks about a company expected to return less than required, until a decision is written down (D-207)", async () => {
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: ids.RV1!, asOf: TODAY, inputs: { ...exampleValuationInputs, price: "100", priceDate: TODAY }, dataSnapshot: { source: "test" } });
+    const asked = async () => (await loadPortfolioReview(db, ALICE, TODAY, 3)).toDecide.filter((t) => t.startsWith("RV1: Your valuation expects"));
+    expect(await asked()).toEqual([expect.stringMatching(/below the 10% Orion suggests asking for\..* It is \d+% of what you own\.$/)]);
+    await journalRepository(db, ALICE).recordDecision({ securityId: ids.RV1!, action: "hold", decidedOn: TODAY, reasons: "Made-up: waiting for the mine plan." });
+    expect(await asked()).toEqual([]);
   });
 });

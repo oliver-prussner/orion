@@ -1439,3 +1439,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Stop special situations from being picks (D-052's record would then hold nothing).
 - **Trade-offs:** A cheap company waits until its case against is written and accepted. No pick of 2 January 2027 changes: all have one.
 - **Date:** 2027-01-02. **Status:** Decided (tightens D-041's rules; free and easy to undo).
+
+## D-207 A holding below the required return gets a question
+- **Decision:** When the newest valuation of a company held expects less a year over three years than the policy's required return, Today and the portfolio review ask whether it is still worth keeping, with the expected return, the bad case and its share of the portfolio. Writing down a hold, buy or sell on or after the day of that valuation settles it until the company is valued again. Funds are left out, because they have no valuation.
+- **Why:** The required return was applied to companies to buy and never to the ones already owned, so a large holding could sit below the bar without a word outside the ranking on "Best use of new money".
+- **Alternatives:** An alert (repeats with every price move). A rule to sell (a valuation is an estimate, and tax and reasons count too).
+- **Trade-offs:** It is only as good as the valuation, and a small price move around the bar can make the row come and go until a decision is written down.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).
