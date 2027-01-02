@@ -82,17 +82,19 @@ export async function runNowAction(form: FormData): Promise<void> {
 }
 
 /**
- * Marks one alert done. The screens are not refreshed here, so the card can show
+ * Says whether one alert was useful, which also finishes it (D-205). The screens are not refreshed here, so the card can show
  * "Done" with its Undo where it stands; the lists catch up on the next visit.
  */
 export async function alertDoneAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
+  const rating = form.get("rating");
+  if (rating !== "worth_reading" && rating !== "not_useful") return { status: "error", message: "Choose Useful or Not useful." };
   return changeAlert(form, async (repo, id) => {
-    await repo.markRead([id]);
+    await repo.rateAlert(id, rating);
     return { status: "done", message: "" };
   });
 }
 
-/** The Undo beside "Done". */
+/** The Undo on a finished alert: it is new again and has no rating. */
 export async function alertNotDoneAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
   return changeAlert(form, async (repo, id) => {
     await repo.markUnread(id);

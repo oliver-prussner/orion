@@ -106,8 +106,11 @@ describe("automations repository", () => {
     expect(await repo.markRead([alerts[0]!.id])).toBe(1);
     expect(await repo.markRead([alerts[0]!.id])).toBe(0);
     expect(await repo.unreadAlertCount()).toBe(before - 1);
-    // Undo puts it back once.
+    // Undo puts it back once, without the rating it got on the way (D-205).
+    expect(await repo.rateAlert(alerts[0]!.id, "not_useful")).toBe(true);
+    expect((await repo.getAlert(alerts[0]!.id))?.rating).toBe("not_useful");
     expect(await repo.markUnread(alerts[0]!.id)).toBe(true);
+    expect(await repo.getAlert(alerts[0]!.id)).toMatchObject({ readAt: null, rating: null, ratedAt: null });
     expect(await repo.markUnread(alerts[0]!.id)).toBe(false);
     expect(await repo.unreadAlertCount()).toBe(before);
     expect(await repo.dismiss(alerts[1]!.id)).toBe(true);

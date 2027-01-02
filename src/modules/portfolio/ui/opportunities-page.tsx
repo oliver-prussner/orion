@@ -15,6 +15,7 @@ import { companyHref } from "@/lib/company-links";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, LinkRow, PageTitle, Section } from "@/lib/ui/kit";
 import { returnMarks, type ReturnMarks } from "../services/return-scale";
+import { TaxRateForm } from "./tax-rate-form";
 import { grouped, Notice } from "./exposure-table";
 import { verdictWords } from "@/core/research/opportunity-words";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -68,7 +69,7 @@ async function Content() {
     score: opportunityScore(scores.get(id)?.opportunity),
   }));
   const view = opportunityView(rows, policy?.requiredReturnPercent ?? null, fullSaleTaxShares(snapshot, policy.marginalTaxRatePercent));
-  return <Tables view={view} required={policy?.requiredReturnPercent ?? null} taxCounted={policy.marginalTaxRatePercent !== null} />;
+  return <Tables view={view} required={policy?.requiredReturnPercent ?? null} taxCounted={policy.marginalTaxRatePercent !== null} suggestedPolicy={policy.versionNumber === 0} />;
 }
 
 /** The capped score and action of an opportunity score run (the verdict), or the raw total when the run has no verdict. */
@@ -78,7 +79,7 @@ function opportunityScore(run: { verdict: StoredVerdict | null; total: Decimal |
   return { value: run.total, action: run.total === null ? "not enough evidence" : "", asOf: run.asOf };
 }
 
-function Tables({ view, required, taxCounted }: { view: OpportunityView; required: Decimal | null; taxCounted: boolean }) {
+function Tables({ view, required, taxCounted, suggestedPolicy }: { view: OpportunityView; required: Decimal | null; taxCounted: boolean; suggestedPolicy: boolean }) {
   const { ranked, unranked } = view.ranking;
   const marks = returnMarks(
     ranked.map((r) => ({ expected: r.expectedReturn.toNumber(), downside: r.downside?.toNumber() ?? null })),
@@ -101,13 +102,9 @@ function Tables({ view, required, taxCounted }: { view: OpportunityView; require
             estimates, not facts.
           </p>
           {!taxCounted && ranked.some((r) => r.held && r.betterAlternatives.length > 0) && (
-            <p className="mt-2 text-sm text-muted">
-              Selling something to buy a better idea can cost tax, which is not counted here yet.{" "}
-              <Link href="/portfolio/policy" className="font-semibold text-foreground underline">
-                Save your tax rate
-              </Link>{" "}
-              to see which swaps still pay.
-            </p>
+            <div className="card mt-4 p-4">
+              <TaxRateForm suggested={suggestedPolicy} why="Selling something to buy a better idea can cost tax, which is not counted here yet. This shows which swaps still pay." />
+            </div>
           )}
         </div>
       )}

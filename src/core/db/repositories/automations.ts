@@ -316,17 +316,17 @@ export function automationsRepository(db: Database, userId: string) {
       return this.markRead(rows.map((r) => r.id), at);
     },
 
-    /** Puts a read alert back among the new ones (the Undo beside "Done"). Dismissed alerts stay dismissed. */
+    /** Puts a read alert back among the new ones (the Undo on a finished alert) and takes its rating back with it. Dismissed alerts stay dismissed. */
     async markUnread(id: string): Promise<boolean> {
       return db.transaction(async (tx) => {
         const [before] = await tx
-          .select({ readAt: alerts.readAt })
+          .select({ readAt: alerts.readAt, rating: alerts.rating })
           .from(alerts)
           .where(and(eq(alerts.userId, userId), eq(alerts.id, id), isNull(alerts.dismissedAt)))
           .for("update");
         if (!before?.readAt) return false;
-        await tx.update(alerts).set({ readAt: null }).where(and(eq(alerts.userId, userId), eq(alerts.id, id)));
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "alerts", entityId: id, before: { readAt: before.readAt.toISOString() }, after: { readAt: null } });
+        await tx.update(alerts).set({ readAt: null, rating: null, ratedAt: null }).where(and(eq(alerts.userId, userId), eq(alerts.id, id)));
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "alerts", entityId: id, before: { readAt: before.readAt.toISOString(), rating: before.rating }, after: { readAt: null, rating: null } });
         return true;
       });
     },

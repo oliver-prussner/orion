@@ -34,6 +34,7 @@ export function Approval({
   action,
   undo,
   fields = {},
+  answer,
   other,
   after,
 }: {
@@ -52,6 +53,8 @@ export function Approval({
   undo?: (previous: ApprovalResult, form: FormData) => Promise<ApprovalResult>;
   /** Hidden fields sent with the form; a list sends the same name once for each. */
   fields?: Readonly<Record<string, string | readonly string[]>>;
+  /** When there are two answers: what the button sends, and the quieter button that sends the other. Both finish the card. */
+  answer?: { readonly name: string; readonly value: string; readonly second: { readonly label: string; readonly value: string } };
   /** A second, quieter choice beside the button, such as a link or a Discard form. */
   other?: ReactNode;
   /** Below the buttons: detail that is not needed to decide, folded. */
@@ -97,9 +100,9 @@ export function Approval({
             <h3 className="text-[1.0625rem] leading-snug font-semibold">{title}</h3>
             {children}
             <div className="mt-1 flex flex-wrap items-center gap-3">
-              <form action={send}>
+              <form action={send} className="flex flex-wrap items-center gap-3">
                 {hidden}
-                <button type="submit" className="btn-primary approve" disabled={sending || done}>
+                <button type="submit" name={answer?.name} value={answer?.value} className="btn-primary approve" disabled={sending || done}>
                   <span>
                     <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
                       <path d="M5 12.5l4.5 4.5L19 7.5" />
@@ -107,6 +110,11 @@ export function Approval({
                     {done ? doneLabel : sending ? "Saving…" : label}
                   </span>
                 </button>
+                {answer && !done && (
+                  <button type="submit" name={answer.name} value={answer.second.value} disabled={sending} className="min-h-11 rounded border border-border px-3.5 font-semibold">
+                    {answer.second.label}
+                  </button>
+                )}
               </form>
               {!done && other}
             </div>

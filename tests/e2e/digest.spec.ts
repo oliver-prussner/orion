@@ -28,12 +28,17 @@ test("the daily digest lists act-now and review-today alerts and clears them whe
   await expect(page.getByText(`DG${tag}: portfolio summary`)).toHaveCount(0);
 
   const item = actNow.getByRole("listitem").filter({ hasText: `DG${tag}` });
-  await item.getByRole("button", { name: "Done" }).click();
+  await item.getByRole("button", { name: "Useful", exact: true }).click();
   // The card closes to one line and can be taken back.
   await item.getByRole("button", { name: "Undo" }).click();
   await expect(item.getByRole("button", { name: "Undo" })).toBeHidden();
-  await item.getByRole("button", { name: "Done" }).click();
+  await item.getByRole("button", { name: "Not useful" }).click();
   await expect(item.getByRole("button", { name: "Undo" })).toBeVisible();
   await page.reload();
   await expect(item).toHaveCount(0);
+  // The answer that stands is the last one (D-205).
+  const check = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const rated = await check`select rating from alerts where dedupe_key = ${`e2e:digest:${tag}:1`}`;
+  await check.end();
+  expect(rated[0]?.rating).toBe("not_useful");
 });
