@@ -104,6 +104,25 @@ describe("thesis drafts", () => {
     expect(await repo.discard(old.id)).toBe(false);
   });
 
+  it("says when research or a valuation was accepted after the proposal, and lists it to rewrite", async () => {
+    const repo = thesisDraftsRepository(db, ALICE);
+    const refresh = ORION_TOOLS.find((t) => t.name === "list_research_to_refresh")!;
+    const context = { db, userId: ALICE, origin: "https://orion.example", now: new Date() } as Parameters<typeof runTool>[1];
+    const { draft: fresh } = await repo.create(draft(), PROPOSER, TODAY);
+    expect((await repo.pending())[0]!.overtakenBy).toEqual([]);
+    expect(await runTool(refresh, context, {})).toMatchObject({ ok: true, result: { thesesToRewrite: [] } });
+    await client.query("update thesis_drafts set created_at = now() - interval '2 days' where id = $1", [fresh.id]);
+    expect((await repo.pending(securityId))[0]!.overtakenBy).toEqual(["research"]);
+    expect(await runTool(refresh, context, {})).toMatchObject({ ok: true, result: { thesesToRewrite: [{ security: "ASX:EGX", newerAccepted: ["research"] }] } });
+    await client.query(
+      `insert into valuation_versions (user_id, security_id, version_number, method, as_of, currency, inputs, outputs, base_value_per_share, low_value_per_share, high_value_per_share, data_snapshot)
+       values ($1, $2, 1, 'dcf', $3, 'AUD', '{}', '{}', 1.5, 1, 2, '{}')`,
+      [ALICE, securityId, TODAY],
+    );
+    expect((await repo.pending(securityId))[0]!.overtakenBy).toEqual(["research", "valuation"]);
+    expect(await repo.discard(fresh.id)).toBe(true);
+  });
+
   it("is proposed and read back through the connector, without becoming a thesis", async () => {
     const call = (name: string, input: unknown) =>
       runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: new Date() } as Parameters<typeof runTool>[1], input);

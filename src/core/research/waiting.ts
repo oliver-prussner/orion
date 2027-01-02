@@ -7,7 +7,7 @@ import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/s
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { setAsideDraftsRepository } from "@/core/db/repositories/set-aside-drafts";
 import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/repositories/statement-drafts";
-import { thesisDraftsRepository, type ThesisDraft } from "@/core/db/repositories/thesis-drafts";
+import { thesisDraftsRepository, type WaitingThesisDraft } from "@/core/db/repositories/thesis-drafts";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { dateInTimeZone } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
@@ -31,7 +31,7 @@ export interface Waiting {
   readonly work: readonly CompanyWork[];
   /** Newest first. */
   readonly statements: readonly StatementDraftRow[];
-  readonly theses: readonly ThesisDraft[];
+  readonly theses: readonly WaitingThesisDraft[];
   readonly scores: readonly ScoreDraft[];
   readonly links: readonly LinkDraft[];
   readonly claims: readonly WaitingClaimCheck[];
