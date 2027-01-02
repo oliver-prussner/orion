@@ -30,7 +30,7 @@ export const EVENT_ALERT_KINDS = ["events", "announcements", "thesis_broken"] as
  * Early warnings (`risk_signals`) mix news with housekeeping. Only the ones raised by a filing or a news item
  * count for measure 3 (D-067), not reviews falling due, policy limits, results dates or short positions.
  */
-export const EVENT_RISK_SIGNALS = ["filing_red_flag", "insider_selling", "quiet_release", "linked_news"] as const satisfies readonly RiskSignal[];
+export const EVENT_RISK_SIGNALS = ["filing_red_flag", "insider_selling", "quiet_release", "linked_news", "big_news"] as const satisfies readonly RiskSignal[];
 
 export interface ProofGateInputs {
   /** Buy and sell decisions made in the period. */

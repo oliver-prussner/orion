@@ -382,6 +382,23 @@ describe("running automations", () => {
     expect(await runAutomation(deps(), a, { trigger: "manual", runDate: addDays(today, 1) })).toMatchObject({ alertsRaised: 0 });
   });
 
+  it("raises one alert per big story at a followed company, act now when it is owned (D-189)", async () => {
+    // Made-up news: Beta gets a bid, announced under two near-identical headlines, and a class action, which has its own alert.
+    const on = plainDate("2026-09-08");
+    const news = (externalId: string, title: string, category: "takeover" | "other", securityId: string) => ({ externalId, kind: "announcement" as const, category, occurredOn: on, publishedAt: null, title, materiality: "material" as const, url: null, details: {}, securityIds: [securityId] });
+    const nobody = (await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'EEE', 'Epsilon Ltd', 'stock', 'AUD' from exchanges where code = 'TST' returning id`)).rows[0]!.id;
+    await sharedEventsRepository(db).record("financial-filings", [news("bid-1", "Delta Proposal - Board Rejects Control Without a Premium", "takeover", aaa), news("bid-2", "Delta Proposal - Board Unanimously Rejects Control Without a Premium", "takeover", aaa), news("claim", "Class Action", "other", aaa), news("bid-3", "Takeover Offer Received", "takeover", nobody)]);
+    const a = await repo().create({ name: "Risk signals 5", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
+    const run = (day: string, held: string[]) => runAutomation({ ...deps(), heldSecurities: async () => new Set(held) }, a, { trigger: "manual", runDate: plainDate(day) });
+    await run("2026-09-09", [aaa]);
+    const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id && x.reason.includes("2026-09-08"));
+    expect(raised.map((x) => [x.securityId, x.title.replace("Unanimously ", ""), x.level]).sort()).toEqual([
+      [aaa, "AAA: Delta Proposal - Board Rejects Control Without a Premium", "act_now"],
+      [aaa, "AAA: class action", "review_today"],
+    ]);
+    expect(await run("2026-09-10", [aaa])).toMatchObject({ alertsRaised: 0 });
+  });
+
   it("warns about a late report filed weeks ago that Orion only received now, not about its quiet release time (D-124)", async () => {
     const today = dateInTimeZone(new Date(), "Australia/Sydney");
     const filed = (externalId: string, title: string, form: string) => ({ externalId, kind: "filing" as const, category: "results" as const, occurredOn: addDays(today, -20), publishedAt: null, title, materiality: "material" as const, url: null, details: { form, items: [] }, securityIds: [aaa] });

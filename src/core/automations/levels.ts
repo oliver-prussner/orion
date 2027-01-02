@@ -27,7 +27,7 @@ export interface AlertLevelInput {
   materiality: AlertRow["materiality"];
   /** Whether the alert's security is held in one of ollie's accounts today. */
   held: boolean;
-  /** For event alerts: the event's kind and category. */
+  /** For event alerts and big news: the event's kind and category. */
   event?: { kind: string; category: string } | null;
   /** For risk-signal alerts (#251): which signal fired. */
   signal?: string | null;
@@ -55,6 +55,8 @@ export function alertLevel(input: AlertLevelInput): AlertLevel {
     case "risk_signals":
       // A good company reached a good price: the "buy candidate" case of PRODUCT_SPEC §20.
       if (input.signal === "new_pick") return "act_now";
+      // A raise, takeover or guidance change at a holding (D-041, D-189).
+      if (input.signal === "big_news" && input.held && input.event && ACT_NOW_EVENT_CATEGORIES.has(input.event.category)) return "act_now";
       // A small rise in shorts or a small move in the share count is for the record; every other signal asks for a look today.
       return (input.signal === "shorts_rising" || input.signal === "share_count") && input.materiality !== "material" ? "for_record" : "review_today";
     case "portfolio_summary":

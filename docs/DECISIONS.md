@@ -1311,3 +1311,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Comparing time-weighted returns only (fair to a fund manager, but it ignores when ollie chose to buy, which is part of the result). Yearly money-weighted returns of both (hard to picture, and unstable over short periods).
 - **Trade-offs:** The fund needs a price within a week before every day money moved, or the comparison says which day is missing. Brokerage on the fund is left out, which favours the fund slightly.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; changes the benchmark half of the attribution method).
+
+## D-189 Big news at a followed company is an alert by default
+- **Decision:** The daily early warnings also alert to every material announcement or filing (a takeover or purchase, a capital raising, a forecast, results, or one the source marks as important) at a company ollie owns or watches, once per story. A takeover, raising or forecast at a holding is "act now"; the rest are "review today". News with a red flag keeps that alert alone.
+- **Why:** PRODUCT_SPEC §20 promises these alerts, but they came only from an "events" automation that has to be set up by hand, and none was. A bid for a watched company and a purchase by a holding were stored in December without any alert.
+- **Alternatives:** Creating an "events" automation for ollie (a second automation to manage, and it alerts on every public event, followed or not). Leaving it to the weekly briefing (up to a week late).
+- **Trade-offs:** An "events" automation set up later would tell the same story twice. News up to 14 days old counts when Orion only just received it, so a newly followed company can bring a few alerts at once.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; carries out D-041).

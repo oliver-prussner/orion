@@ -132,7 +132,7 @@ describe("weeklyBriefing", () => {
     expect(b.ideas.recent.map((i) => i.code)).toEqual(["ASX:XXX", "ASX:ZZZ"]);
     expect(b.headlines).toEqual([
       "A reason for owning has failed: AAA.",
-      "1 big news item this week, 1 on a company you have written reasons for.",
+      "Big news this week: AAA, Event e2. You have written reasons for owning it.",
       "Moved 10% or more: AAA −15.0%, CCC +10.0%.",
       "1 research review is due.",
     ]);
