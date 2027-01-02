@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- `save_management_promises` accepts a guided number printed in billions when the unit is millions, and the other way round ("$1.39 billion" for 1390), so guidance and result can be compared in one unit (`numberInQuote`).
+- `list_management_promises` no longer names index funds among the companies with no record: a fund has no management to hold to its word.
 - "Waiting for you": the draft scores inside "Read it first" show the opportunity score after the hard limits, like the figure at the top of the card.
 - A company's page says what its valuation expects a year at the latest price, beside the return asked for, and lists the next three dates Orion expects for it under "Coming up".
 - Alerts, Dates lists the dates Orion expects (results, quarterly reports, dividends, RBA decisions, index changes) beside the ones typed in. It showed only typed-in dates, so it said "No dates yet" while Today and the briefing knew of many. Compare's "Next date" had the same gap.

@@ -33,7 +33,7 @@ beforeAll(async () => {
   ({ client, db } = await createTestDatabase());
   await createUser(client, ALICE, "alice-promises@example.com");
   await createUser(client, BOB, "bob-promises@example.com");
-  const rows = await client.query<{ id: string; ticker: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select e.id, v.t, 'Made-up ' || v.t, 'stock', 'AUD' from exchanges e, (values ('GDR'), ('EMP')) v(t) where e.code = 'ASX' returning id, ticker`);
+  const rows = await client.query<{ id: string; ticker: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select e.id, v.t, 'Made-up ' || v.t, v.k::security_type, 'AUD' from exchanges e, (values ('GDR', 'stock'), ('EMP', 'stock'), ('FND', 'etf')) v(t, k) where e.code = 'ASX' returning id, ticker`);
   for (const r of rows.rows) ids.set(r.ticker, r.id);
   const lists = watchlistsRepository(db, ALICE);
   const list = (await lists.createWatchlist({ name: "Ideas" })).id;
