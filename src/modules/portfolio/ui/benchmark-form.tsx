@@ -15,7 +15,7 @@ export function BenchmarkForm({ accountId, current }: { accountId: string; curre
       <input type="hidden" name="accountId" value={accountId} />
       <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark code
-        <input name="code" {...codeKeys} maxLength={6} defaultValue={current ?? ""} placeholder="e.g. VAS" className={input} />
+        <input name="code" {...codeKeys} maxLength={6} defaultValue={current ?? ""} placeholder="e.g. VGS" className={input} />
       </label>
       <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark name
