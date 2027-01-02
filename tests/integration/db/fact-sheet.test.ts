@@ -121,6 +121,10 @@ describe("twelve months from company facts (D-178)", () => {
     // 110 kept of the interest and 34 of fees; the tag for sales says 440.
     expect([bank.deposits, bank.lines.get("revenue")!.value, bank.years[0]!.lines.get("revenue")!.value, bank.otherClaims].map((v) => v!.dividedBy(M).toString())).toEqual(["400", "144", "130", "8"]);
     expect(bank.years[1]!.lines.has("revenue")).toBe(false);
+    // Redeemable preferred shares only the balance sheet's sum shows, beside the ordinary preferred shares inside equity (D-198).
+    const between = parseSecTrailing(companyFacts({ gaap: join(rows, only(["Liabilities", 300, DAY], ["StockholdersEquity", 90, DAY], ["PreferredStockValue", 6, DAY])) }))!;
+    const assets = between.lines.get("total_assets")!.value.dividedBy(M);
+    expect(between.otherClaims!.dividedBy(M).toString()).toBe(assets.minus(300 + 90 - 6).toString());
     const trust = parseSecTrailing(companyFacts({ gaap: join(rows, over("PaymentsToAcquireCommercialRealEstate", 90, 60, 75), only(["RealEstateInvestmentPropertyNet", 450, DAY])) }))!;
     expect([trust.deposits, trust.propertyTrust!.bought!.dividedBy(M).toString()]).toEqual([null, "105"]);
     expect(facts.propertyTrust).toBeNull();

@@ -1,5 +1,5 @@
 import { addDays, daysBetween, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
-import type { SecFiling, SecInstanceFact } from "@/core/marketdata";
+import { untaggedClaims, type SecFiling, type SecInstanceFact } from "@/core/marketdata";
 import { aroundMatch, sentences } from "./quotes";
 
 /**
@@ -174,13 +174,21 @@ export function capitalFigures(facts: readonly SecInstanceFact[], balanceDay: Pl
     if ((FIRST_TERMS.test(f.concept) || group === "conversionTerms") && f.members.some((m) => repaid.has(m))) continue;
     if (group) groups[group].push(f);
   }
-  const shown = (list: readonly SecInstanceFact[]) =>
-    distinct(newestPeriod(list).map(asLine))
+  // Redeemable preferred shares under the company's own tag fall in no group; the balance sheet's own sum shows them (D-198).
+  const whole = (concept: string) => facts.find((f) => f.concept === concept && f.to === balanceDay && f.from === null && f.members.length === 0 && isUnit(f, MONEY));
+  const assets = whole("Assets");
+  const isBetween = /^(MinorityInterest|RedeemableNoncontrollingInterestEquityCarryingAmount|TemporaryEquityCarryingAmount\w*)$/;
+  const seen = distinct(groups.otherClaims.filter((f) => isBetween.test(f.concept) && f.members.length === 0).map(asLine));
+  // Two tags for one thing would count twice here, which at worst leaves the line out.
+  const between = untaggedClaims(assets?.value, whole("Liabilities")?.value, (whole("StockholdersEquity") ?? whole("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"))?.value, seen.reduce((a, l) => a.plus(l.value), toDecimal(0)));
+  const workedOut: CapitalLine[] = between && assets ? [{ ...asLine(assets), what: "Everything between liabilities and shareholders' equity, such as redeemable preferred shares (worked out from the balance sheet's totals; holds any tagged part below)", value: between }] : [];
+  const shown = (list: readonly SecInstanceFact[], first: readonly CapitalLine[] = []) =>
+    [...first, ...distinct(newestPeriod(list).map(asLine))]
       .sort((a, b) => Number(a.of !== null) - Number(b.of !== null))
       .slice(0, MOST_LINES);
   return {
     repaid,
-    groups: Object.fromEntries(CAPITAL_GROUPS.map((g) => [g, shown(groups[g])])) as unknown as CapitalFigures["groups"],
+    groups: Object.fromEntries(CAPITAL_GROUPS.map((g) => [g, shown(groups[g], g === "otherClaims" ? workedOut : [])])) as unknown as CapitalFigures["groups"],
     afterBalanceDay: distinct(facts.filter((f) => isLater(f) && isUnit(f, SHARES, PRICE, MONEY, "pure") && !f.value.isZero()).map(asLine)).slice(0, MOST_LINES),
   };
 }

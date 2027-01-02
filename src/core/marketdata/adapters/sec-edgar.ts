@@ -210,6 +210,22 @@ function fiscalYearLabels(facts: readonly Fact[]): Map<string, string> {
   return labels;
 }
 
+/** Added to the label when the amount comes from the balance sheet's own sum, not from a tag. */
+export const WORKED_OUT_CLAIMS = " (worked out: total assets less liabilities and shareholders' equity)";
+
+/**
+ * What a balance sheet holds between its liabilities and its shareholders'
+ * equity when that is more than the tags say, or null (D-198). A balance sheet
+ * always adds up, and some companies put redeemable preferred shares there
+ * under a tag of their own, which SEC's company facts leave out. No equity at
+ * all means the accounts of a business before it listed: that gap is its owners' own.
+ */
+export function untaggedClaims(assets: Decimal | undefined, liabilities: Decimal | undefined, equity: Decimal | undefined, tagged: Decimal): Decimal | null {
+  if (!assets?.greaterThan(0) || !liabilities || !equity || equity.isZero()) return null;
+  const between = assets.minus(liabilities).minus(equity);
+  return between.minus(tagged).greaterThan(assets.times("0.01")) ? between : null;
+}
+
 /** Every US dollar figure for one year, whichever report gives it: balances at its end and totals over it. */
 function* yearFacts(gaap: Record<string, { units: Record<string, Fact[]> }>, end: string): Generator<DebtFact> {
   for (const [tag, { units }] of Object.entries(gaap)) {
@@ -389,7 +405,11 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     const at = (tag: string) => filed(tag, "balance_sheet", end);
     const minority = filed("StockholdersEquity", "balance_sheet", end) ? at("MinorityInterest") : undefined;
     const held = [minority, at("RedeemableNoncontrollingInterestEquityCarryingAmount"), at("TemporaryEquityCarryingAmountAttributableToParent") ?? at("TemporaryEquityCarryingAmount")].filter((v): v is Decimal => v !== undefined && !v.isZero());
-    if (held.length) period.items.set("other_equity_claims", { label: SEC_LINES.find((l) => l.code === "other_equity_claims")!.label, code: "other_equity_claims", value: held.reduce((a, b) => a.plus(b)) });
+    const label = SEC_LINES.find((l) => l.code === "other_equity_claims")!.label;
+    const tagged = held.reduce((a, b) => a.plus(b), toDecimal(0));
+    const between = untaggedClaims(at("Assets"), at("Liabilities"), at("StockholdersEquity") ?? at("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"), tagged);
+    if (between) period.items.set("other_equity_claims", { label: `${label}${WORKED_OUT_CLAIMS}`, code: "other_equity_claims", value: between });
+    else if (held.length) period.items.set("other_equity_claims", { label, code: "other_equity_claims", value: tagged });
   }
 
   // Some reports give the share count in thousands but tag it as whole shares (D-149). Profit over earnings per share shows it.

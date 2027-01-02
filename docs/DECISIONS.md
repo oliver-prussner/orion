@@ -1376,3 +1376,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Take them from the morning price call itself (no extra call, but it reads only the last few days, so gaps and past years would need a second path). Keep Sundays only.
 - **Trade-offs:** Part of a company handed out to owners still shows as an unexplained price jump, as it should. Tiingo gives no payment date for a dividend.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-119, D-120 and D-151).
+
+## D-198 What the tags leave out, the balance sheet's sum shows
+- **Decision:** When a US company's total assets exceed its liabilities, its shareholders' equity and the tagged claims between them by more than 1% of assets, the whole gap is taken as claims of outside owners and preferred holders (`other_equity_claims`). The line's label says it was worked out. Accounts with no equity at all (a business before it listed) are left alone.
+- **Why:** SEC's company facts hold only standard tags. One followed company had US$136m of redeemable preferred shares under its own tag, more than its ordinary equity, and Orion's valuations, multiples and first screens left it out while only a data warning said the sheet did not add up. A balance sheet always adds up, so the gap is known exactly.
+- **Alternatives:** Read every report's own data file for custom tags (slow, and each company names them differently). Leave it to the warning (nobody can act on it).
+- **Trade-offs:** If a company tags its total liabilities wrongly, the error now appears as a claim instead of a warning. The label shows how the figure was reached. Book value can differ from what redeeming the shares would cost.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-150 and D-171).

@@ -3,7 +3,7 @@ import { addDays, daysBetween, plainDate, toDecimal, type Decimal, type PlainDat
 import { ProviderError } from "../errors";
 import { fetchProviderText } from "../http";
 import type { StatementLineItem } from "../types";
-import { IMPAIRMENT_TAGS, INTEREST_PAID_LABEL, paddedCik, parseSecCompanyFacts, SEC_LINES, SEC_PROVIDER_ID, type SecEdgarProviderOptions } from "./sec-edgar";
+import { IMPAIRMENT_TAGS, INTEREST_PAID_LABEL, paddedCik, parseSecCompanyFacts, SEC_LINES, SEC_PROVIDER_ID, untaggedClaims, type SecEdgarProviderOptions } from "./sec-edgar";
 
 /**
  * A US company's last twelve months and newest balance sheet from SEC's company
@@ -312,7 +312,10 @@ export function parseSecTrailing(body: string): SecTrailing | null {
     if (cash && !lines.has("cash")) lines.set("cash", { label: "Cash and due from banks", code: "cash", value: cash });
   }
   const bought = [PROPERTY_BOUGHT_TAGS.map(total).find((v) => v !== undefined), total("PaymentsToDevelopRealEstateAssets")].filter((v): v is Decimal => v !== undefined);
-  const claims = [balance("MinorityInterest"), balance("RedeemableNoncontrollingInterestEquityCarryingAmount"), balance("TemporaryEquityCarryingAmountAttributableToParent") ?? balance("TemporaryEquityCarryingAmount"), balance("PreferredStockValue") ?? balance("PreferredStockValueOutstanding")].filter((v): v is Decimal => v !== undefined && !v.isZero());
+  const tagged = [balance("MinorityInterest"), balance("RedeemableNoncontrollingInterestEquityCarryingAmount"), balance("TemporaryEquityCarryingAmountAttributableToParent") ?? balance("TemporaryEquityCarryingAmount")].filter((v): v is Decimal => v !== undefined);
+  // A company's own tag for redeemable preferred shares is not in these facts, but the balance sheet's sum shows it (D-198).
+  const between = untaggedClaims(wholeAssets, balance("Liabilities"), balance("StockholdersEquity") ?? balance("StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"), tagged.reduce((a, v) => a.plus(v), toDecimal(0)));
+  const claims = [...(between ? [between] : tagged), balance("PreferredStockValue") ?? balance("PreferredStockValueOutstanding")].filter((v): v is Decimal => v !== undefined && !v.isZero());
   if (international && lines.has("interest_expense") && !(parsed.facts["ifrs-full"]?.InterestExpense?.units[currency] ?? []).some((f) => f.end === balanceDay)) interestIs = "allFinanceCosts";
   const leaseParts = [balance("OperatingLeaseLiabilityCurrent"), balance("OperatingLeaseLiabilityNoncurrent")];
   const shortLoans = SHORT_LOAN_TAGS.map(balance).filter((v): v is Decimal => v !== undefined);
