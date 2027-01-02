@@ -58,3 +58,12 @@ export function partOfHash(hash: string): CompanyPart | null {
   const id = hash.replace(/^#/, "");
   return Object.hasOwn(COMPANY_SECTIONS, id) ? COMPANY_SECTIONS[id as CompanySection] : null;
 }
+
+/** Exchanges the "What if I buy this?" page takes. */
+export const FIT_EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
+
+/** "What if I buy this?" with the company filled in; null for an exchange the page does not take. */
+export function fitHref(exchange: string | null, ticker: string, amount?: string): string | null {
+  if (!FIT_EXCHANGES.some((e) => e === exchange)) return null;
+  return `/portfolio/fit?code=${encodeURIComponent(ticker)}&exchange=${exchange}${amount ? `&amount=${encodeURIComponent(amount)}` : ""}`;
+}

@@ -5,7 +5,7 @@ import { shownScore } from "@/core/research/opportunity-ranking";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
-import { companyHref } from "@/lib/company-links";
+import { companyHref, fitHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
 import { addDays, checkValue, countsForeignShares, FormulaError, MAX_FORMULA_LENGTH, daysBetween, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
@@ -1225,6 +1225,7 @@ const checkPurchaseFit = defineTool({
     const checked = await loadPurchaseFit(ctx.db, ctx.userId, sec, money, today(ctx));
     if (checked.status === "mixed-currencies") throw new ToolInputError(`ollie's accounts use different base currencies (${checked.currencies.join(", ")}), which this check does not combine yet.`);
     const { room, units, fit } = checked;
+    const page = fitHref(sec.exchangeCode, sec.ticker, amount);
     const share = (v: Decimal) => v.toDecimalPlaces(2).toString();
     const exposure = (e: { key: string; before: Decimal; after: Decimal }) => ({ what: e.key, beforePercent: share(e.before), afterPercent: share(e.after) });
     return {
@@ -1246,8 +1247,7 @@ const checkPurchaseFit = defineTool({
         expectedYearlyReturn: fit.returns.status === "compared" ? { thisOne: fit.returns.candidate.toFixed(4), held: fit.returns.holdings?.toFixed(4) ?? null, heldCoveredPercent: share(fit.returns.coveredPercent), meetsRequired: fit.returns.meetsRequired } : null,
       },
       leftOut: { noPrice: checked.unpriced, accountsWithProblems: checked.skipped },
-      // The page takes the exchanges ollie's broker account trades on.
-      link: isFollowedExchange(sec.exchangeCode) ? `${ctx.origin}/portfolio/fit?code=${encodeURIComponent(sec.ticker)}&exchange=${sec.exchangeCode}${amount ? `&amount=${amount}` : ""}` : null,
+      link: page && `${ctx.origin}${page}`,
     };
   },
 });

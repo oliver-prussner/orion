@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 Each of Orion's picks links to "What if I buy this?" with the company filled in (`fitHref`).
 - 2027-01-02 The weekly briefing puts what happened to a company before Orion's own new scores and valuations (`HAPPENED`, `sinceSummary`), and its headline counts only what happened. A stranger's US filing that names it comes after that, and a footnote or price table that does is folded away with the paperwork.
 - 2027-01-02 D-200: "What if I buy this?" says the most that fits within ollie's limits (`buyingRoom`, `loadPurchaseFit`), counts shares that move together, opens from a company's page, and answers in Claude through `check_purchase_fit`.
 - 2027-01-02 D-199: `save_us_peer_comparison` keeps Claude's comparison of a US company with similar ones, with a reason for each; the Peers tab shows it and the valuation points to it (`peerSnapshot`). Comparables on screen now count outside owners' and preferred shares, which they had left out.
