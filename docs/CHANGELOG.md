@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 Performance and the portfolio review compare the portfolio with the ASX 200 as well as the S&P 500 without anyone choosing a fund (`MARKET_FUNDS`, D-187). The daily price job and the Sunday dividend job read both funds.
 - 2027-01-02 The portfolio review says when Claude has already drafted the reasons for owning a company, so the next step is one press rather than writing them.
 - 2027-01-02 A company whose governance is judged to have serious red flags (0 of 10) can no longer become one of Orion's picks or a buy candidate, whatever its scores (D-186). Its scores do not change; the verdict gives the reason, and "becomes a pick at" says no price would do.
 - 2027-01-02 Companies ollie owns that have no research go first to deep research, without the 43% bar (`ownedWithoutResearch` in `pipeline.ts`, `get_research_pipeline`).

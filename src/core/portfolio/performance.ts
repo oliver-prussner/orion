@@ -3,6 +3,7 @@ import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import {
   addDays,
   attributePerformance,
@@ -36,8 +37,24 @@ export interface NamedBenchmark {
   readonly securityId: string;
 }
 
-/** The S&P 500 in Australian dollars: the iShares S&P 500 ETF on the ASX (unhedged). */
-export const SP500_AUD = { exchangeCode: "ASX", ticker: "IVV", label: "S&P 500 in AUD (IVV)" } as const;
+/**
+ * The markets every portfolio is compared with, in Australian dollars (D-187):
+ * the ASX 200 through the same fund picks are measured against, and the S&P 500
+ * through the unhedged iShares fund on the ASX.
+ */
+export const MARKET_FUNDS = [
+  { exchangeCode: "ASX", ticker: "STW", label: "ASX 200 (STW)" },
+  { exchangeCode: "ASX", ticker: "IVV", label: "S&P 500 in AUD (IVV)" },
+] as const;
+
+/** Those of MARKET_FUNDS that Orion has on its list of securities. */
+export async function marketBenchmarks(db: PortfolioDatabase): Promise<NamedBenchmark[]> {
+  const found = await securityMasterRepository(db).findActive("ASX", MARKET_FUNDS.map((f) => f.ticker));
+  return MARKET_FUNDS.flatMap((f) => {
+    const fund = found.get(f.ticker);
+    return fund ? [{ label: f.label, securityId: fund.id }] : [];
+  });
+}
 
 export interface PerformanceReport {
   readonly performance: PerformanceOutcome;

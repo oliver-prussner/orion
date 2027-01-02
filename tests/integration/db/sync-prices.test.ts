@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
+import { MARKET_FUNDS } from "@/core/portfolio";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -262,15 +263,16 @@ describe("sync-prices job", () => {
     expect(await tickers()).toEqual(["WAT", "BRK.B"]);
   });
 
-  it("prices the S&P 500 fund once there is a portfolio, so performance can be compared with it", async () => {
-    await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'IVV', 'Test index fund', 'etf', currency from exchanges where code = 'ASX' on conflict do nothing`);
+  it("prices the ASX 200 and S&P 500 funds once there is a portfolio, so performance can be compared with it", async () => {
+    await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, t, 'Test index fund', 'etf', currency from exchanges, unnest(array['IVV', 'STW']) t where code = 'ASX' on conflict do nothing`);
     const t = runner();
     await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
     expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
-    expect(calls.slice(0, 2)).toEqual(["/api/eod/HLD.AU", "/api/eod/IVV.AU"]);
+    expect(calls.slice(0, 3)).toEqual(["/api/eod/HLD.AU", "/api/eod/IVV.AU", "/api/eod/STW.AU"]);
     await client.query("delete from transactions");
-    const tickers = (await pricesRepository(db).syncTargets("eodhd", { exchangeCode: "ASX", ticker: "IVV" })).map((x) => x.ticker);
+    const tickers = (await pricesRepository(db).syncTargets("eodhd", MARKET_FUNDS)).map((x) => x.ticker);
     expect(tickers).not.toContain("IVV");
+    expect(tickers).not.toContain("STW");
   });
 
   it("stays within the call budget and skips securities already up to date", async () => {

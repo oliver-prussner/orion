@@ -126,7 +126,7 @@ export function pricesRepository(db: Database) {
      * longest without a stored close first (D-117). Delisted securities are left out.
      * `comparison` is priced like a holding as soon as anyone has a transaction.
      */
-    async syncTargets(provider: ProviderId, comparison?: { exchangeCode: string; ticker: string }): Promise<PriceSyncTarget[]> {
+    async syncTargets(provider: ProviderId, comparisons: readonly { exchangeCode: string; ticker: string }[] = []): Promise<PriceSyncTarget[]> {
       const result = await db.execute<SyncTargetRow>(sql`
         with used as (
           select security_id, true as held from transactions where security_id is not null
@@ -142,9 +142,9 @@ export function pricesRepository(db: Database) {
             where i.stage not in ('dropped', 'decided') and not exists (select 1 from prices_daily p where p.security_id = i.security_id)
           -- Account benchmarks need daily prices like holdings (risk figures).
           union all select benchmark_security_id, true from accounts where benchmark_security_id is not null
-          -- The market every portfolio is compared with, once there is a portfolio.
-          ${comparison ? sql`union all select s.id, true from securities s join exchanges e on e.id = s.exchange_id
-            where e.code = ${comparison.exchangeCode} and s.ticker = ${comparison.ticker} and exists (select 1 from transactions)` : sql``}
+          -- The markets every portfolio is compared with, once there is a portfolio.
+          ${sql.join(comparisons.map((c) => sql`union all select s.id, true from securities s join exchanges e on e.id = s.exchange_id
+            where e.code = ${c.exchangeCode} and s.ticker = ${c.ticker} and exists (select 1 from transactions)`), sql` `)}
           -- Recorded picks and their benchmarks are measured later (D-052).
           union all select security_id, false from pick_records
           union all select benchmark_security_id, false from pick_records where benchmark_security_id is not null

@@ -6,7 +6,7 @@ import { portfolioRepository, type AccountRow } from "@/core/db/repositories/por
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { addMonths, dateInTimeZone, LedgerError, priceText, signedPercent, summariseFinancialYears, toDecimal, type Decimal, type PerformanceOutcome, type PerformanceResult, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, SP500_AUD, type PortfolioDatabase } from "@/core/portfolio";
+import { accountPerformanceReport, marketBenchmarks, type PortfolioDatabase } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
 import { Fold, PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
@@ -72,14 +72,13 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
     );
   }
   const ids = [...new Set([...transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]), account.benchmarkSecurityId].filter((id): id is string => id !== null))];
-  const [securities, active] = await Promise.all([master.findByIds(ids), master.findActive(SP500_AUD.exchangeCode, [SP500_AUD.ticker])]);
-  const sp500 = active.get(SP500_AUD.ticker);
+  const [securities, extraBenchmarks] = await Promise.all([master.findByIds(ids), marketBenchmarks(db)]);
   const benchmark = account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null;
   const report = await accountPerformanceReport(db, userId, account.id, today, {
     benchmarkLabel: benchmark ? `benchmark (${benchmark})` : undefined,
-    extraBenchmarks: sp500 ? [{ label: SP500_AUD.label, securityId: sp500.id }] : [],
+    extraBenchmarks,
   });
-  const comparesSp500 = report.attribution?.benchmarks.some((b) => b.label === SP500_AUD.label && b.benchmarkReturn !== null);
+  const compared = report.attribution?.benchmarks.some((b) => b.benchmarkReturn !== null);
 
   return (
     <article aria-label={account.name} className="flex flex-col gap-7">
@@ -93,7 +92,7 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
         <Section title="Where the return came from">
           <div>
             <AttributionSection attribution={report.attribution} note={report.attributionNote} securities={securities} currency={account.baseCurrency} today={today} />
-            {!comparesSp500 && <p className="mt-2 text-xs text-muted">The S&amp;P 500 comparison appears once its prices have been collected, usually within a day.</p>}
+            {!compared && <p className="mt-2 text-xs text-muted">The comparison with the ASX 200 and the S&amp;P 500 appears once their prices have been collected, usually within a day.</p>}
           </div>
         </Section>
       )}

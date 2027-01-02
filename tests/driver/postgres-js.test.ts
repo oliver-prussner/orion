@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MARKET_FUNDS } from "@/core/portfolio";
 import { createDb, type Db } from "@/core/db/client";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { coverageRepository } from "@/core/db/repositories/coverage";
@@ -103,7 +104,7 @@ describe.skipIf(!serverUrl)("repositories through postgres.js on a real Postgres
     const between = await prices.closesBetween([securityId], "2026-12-18" as PlainDate, "2026-12-19" as PlainDate);
     expect(between.map((c) => c.date)).toEqual(["2026-12-17", "2026-12-18"]);
     expect(await prices.syncTargets("eodhd")).toEqual([]);
-    expect(await prices.syncTargets("eodhd", { exchangeCode: "ASX", ticker: "IVV" })).toEqual([]);
+    expect(await prices.syncTargets("eodhd", MARKET_FUNDS)).toEqual([]);
   });
 
   it("runs the other raw-SQL reads without driver errors", async () => {
