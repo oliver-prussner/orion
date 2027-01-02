@@ -2,6 +2,10 @@
 
 Newest first. Each says what should get better, so the weekly review can tell whether it did. A change that made things no better is undone. Small changes to wording, limits, sources and order are made by the weekly review itself. Changes to the 43% bar, the scores, the evidence labels, data, security or anything near trading are proposed to ollie first.
 
+## 2 January 2027: what ollie owns comes first
+- The pipeline never looked at ollie's own holdings, and one company held had no research at all. Companies owned (not funds) without research now go first to deep research, whatever their price.
+- **Should improve:** every company owned has research and a case against it. **Check on:** 10 January.
+
 ## 2 January 2027: what the first run showed
 - The value calculator refused every number when called through the connector. Fixed, so values need no script of their own.
 - A company came back because of a date that was already history in its own words. Loan due dates and rule start dates now give way to the day the news is due.

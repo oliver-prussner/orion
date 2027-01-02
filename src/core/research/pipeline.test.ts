@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { FirstLook } from "./first-looks";
-import { asxCompanies, asxToSweep, costByStage, costPerQualified, fullCasesWithoutLead, goesStraightToDeep, knownCompanies, marketSplit, newestLeads, pipelineWarnings, PRIORITY_WEIGHTS, priorityOf, sourceYields, stageCounts, waitingAfter, whyNotAgain, type PriorityScores, type ResearchLead, type ResearchRun } from "./pipeline";
+import { asxCompanies, asxToSweep, costByStage, costPerQualified, fullCasesWithoutLead, goesStraightToDeep, knownCompanies, marketSplit, newestLeads, ownedWithoutResearch, pipelineWarnings, PRIORITY_WEIGHTS, priorityOf, sourceYields, stageCounts, waitingAfter, whyNotAgain, type PriorityScores, type ResearchLead, type ResearchRun } from "./pipeline";
 
 // Made-up companies.
 const TODAY = plainDate("2027-02-01");
@@ -66,6 +66,13 @@ describe("queues", () => {
     expect(after({ stage: "deep", outcome: "reject" })).toEqual([]);
     expect(after({ outcome: "reject", recordedOn: plainDate("2027-01-02") })).toHaveLength(1);
     expect(fullCasesWithoutLead(new Map(), looks, plainDate("2027-08-01"))).toEqual([]);
+  });
+  it("puts forward companies ollie owns without research, never funds", () => {
+    const own = (ticker: string, name: string, type = "stock", exchangeCode = "ASX") => ({ exchangeCode, ticker, name, type });
+    const held = [own("TWO", "Two Example Ltd"), own("ONE", "One Example Ltd"), own("ONE", "One Example Ltd"), own("DONE", "Done Example Ltd"), own("DONE", "Other Done Inc", "stock", "NYSE"), own("IDX", "Made Up Index", "etf"), own("MFD", "Made Up Growth Fund")];
+    const waiting = ownedWithoutResearch(held, new Set(["ASX:DONE"]), TODAY);
+    expect(waiting.map((l) => `${l.exchangeCode}:${l.ticker}`)).toEqual(["ASX:ONE", "NYSE:DONE", "ASX:TWO"]);
+    expect(waiting[0]).toMatchObject({ stage: "assessment", outcome: "advance", source: "ollie", priority: null });
   });
   it("puts near dates first, then priority, then the longest waiting", () => {
     const at = (ticker: string, over: Partial<ResearchLead>) => lead({ ticker, outcome: "advance", ...over });

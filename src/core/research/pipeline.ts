@@ -175,6 +175,18 @@ export function fullCasesWithoutLead(newest: ReadonlyMap<string, ResearchLead>, 
   });
 }
 
+/**
+ * Companies ollie owns that nobody ever researched, by name. They go first to
+ * deep research: money is already in them. Funds are left out. `researched`
+ * holds every company with a research version, a draft included.
+ */
+export function ownedWithoutResearch(held: readonly { readonly exchangeCode: string; readonly ticker: string; readonly name: string; readonly type: string }[], researched: ReadonlySet<string>, today: PlainDate): ResearchLead[] {
+  return [...new Map(held.map((s) => [listingKey(s), s])).values()]
+    .filter((s) => s.type === "stock" && notACompany(s.name) === null && !POOL.test(s.name) && !researched.has(listingKey(s)))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((s) => ({ exchangeCode: s.exchangeCode, ticker: s.ticker, companyName: s.name, stage: "assessment", outcome: "advance", recordedOn: today, source: "ollie", whatHappened: "ollie owns it and Orion has no research on it.", eventOn: null, evidenceUrl: null, scores: null, priority: null, actBy: null, reason: "Do the reasons to own it hold? The price bar for a new find does not apply.", risk: null, reopenWhen: null }));
+}
+
 const isUrgent = (l: ResearchLead, today: PlainDate) => l.actBy !== null && l.actBy >= today && daysBetween(today, l.actBy) <= URGENT_DAYS;
 
 /** Companies waiting for the stage after `done`: near act-by dates first, then by priority, then the longest waiting. */

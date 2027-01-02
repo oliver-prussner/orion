@@ -5,6 +5,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 ## 2027-01-02
 - 2027-01-02 The portfolio review says when Claude has already drafted the reasons for owning a company, so the next step is one press rather than writing them.
 - 2027-01-02 A company whose governance is judged to have serious red flags (0 of 10) can no longer become one of Orion's picks or a buy candidate, whatever its scores (D-186). Its scores do not change; the verdict gives the reason, and "becomes a pick at" says no price would do.
+- 2027-01-02 Companies ollie owns that have no research go first to deep research, without the 43% bar (`ownedWithoutResearch` in `pipeline.ts`, `get_research_pipeline`).
 - 2027-01-02 A company that is owned but was never researched is named in the weekly briefing and the portfolio review (D-185). Orion read thousands of companies nobody owned and did not notice that gap.
 - 2027-01-02 "Your rules" shows what it takes to get back within a limit that is broken (D-184): shares to sell with the capital gain, why keeping the money as cash takes more, or new money to add elsewhere. `limitRoutes` in `src/core/finance/limit-routes.ts`; `get_portfolio_review` gives the same under `limits.waysBack`.
 - 2027-01-02 21 more sites whose terms forbid programs are refused when a page is read (`polite-fetch.ts`); they were known from December's checks but only noted. `docs/research/sources.md` lists every one, and the lessons and cost of the first research run are written down.
