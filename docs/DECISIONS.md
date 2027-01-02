@@ -1467,3 +1467,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Delete old responses (breaks tracing a figure to its source). A paid plan (no money until Orion is proven). Compress at once (the newest copies are read most).
 - **Trade-offs:** Reading an old response takes slightly longer. The yearly figures of the US search (97 MB) are not touched.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; refines issue #257).
+
+## D-211 The stress test uses exposures a company reports before ollie accepts the link
+- **Decision:** A proposed link to a commodity or an interest rate counts in the stress test at once when its evidence is the company's own report or a verified fact. The page says how many links still wait. Links resting on a judgement wait for ollie, as every link does everywhere else. Discarding one takes it out.
+- **Why:** A scenario answers "not known: nothing you own is linked to it" for as long as a well-sourced link waits for one button. An understated risk is worse than one shown with its status.
+- **Alternatives:** Accept such links automatically (drafts are ollie's to accept). Leave it (the answer is wrong until then).
+- **Trade-offs:** A wrong proposal would move one scenario until it is discarded.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).

@@ -204,6 +204,28 @@ export function linkDraftsRepository(db: Database, userId: string) {
     },
 
     /**
+     * Commodity and macro exposures still waiting that the company itself
+     * reports (or are verified), for the stress test (D-211). Judgements wait for ollie.
+     */
+    async reportedExposures(securityIds: readonly string[]): Promise<{ securityId: string; kind: EntityKind; name: string }[]> {
+      if (securityIds.length === 0) return [];
+      const rows = await db
+        .select({ securityId: linkDrafts.securityId, kind: linkDrafts.otherKind, name: linkDrafts.otherName })
+        .from(linkDrafts)
+        .where(
+          and(
+            eq(linkDrafts.userId, userId),
+            eq(linkDrafts.status, "pending"),
+            eq(linkDrafts.kind, "exposed_to"),
+            inArray(linkDrafts.otherKind, ["commodity", "macro_series"]),
+            inArray(linkDrafts.category, ["verified_fact", "company_reported"]),
+            inArray(linkDrafts.securityId, [...securityIds]),
+          ),
+        );
+      return rows.map((r) => ({ securityId: r.securityId, kind: r.kind as EntityKind, name: r.name ?? "" }));
+    },
+
+    /**
      * Records the proposed link as ollie's own (creating the theme, person or
      * other entity if new) and marks the draft accepted. Returns the link id, or
      * null when the draft is not theirs or no longer waiting. Throws

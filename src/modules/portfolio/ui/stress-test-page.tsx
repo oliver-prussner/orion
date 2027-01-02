@@ -158,6 +158,15 @@ function AccountStress({
                   </li>
                 ))}
               </ul>
+              {context.proposedLinks > 0 && (
+                <p className="mt-4 text-sm text-muted">
+                  {context.proposedLinks === 1 ? "One of these links comes" : `${context.proposedLinks} of these links come`} from the company&rsquo;s own report and{" "}
+                  <Link href="/research/waiting#company-links" className="underline">
+                    {context.proposedLinks === 1 ? "waits" : "wait"} for you to accept
+                  </Link>
+                  .
+                </p>
+              )}
               <p className="mt-4 text-sm text-muted">
                 A holding linked to two things counts under both. For market, currency and sector, see{" "}
                 <Link href="/portfolio/allocation" className="underline">
