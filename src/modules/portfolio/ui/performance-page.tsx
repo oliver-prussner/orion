@@ -105,7 +105,7 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
         </Section>
       )}
       <Section title="Compare with">
-        <Fold summary={benchmark ? `Compared with ${benchmark}` : "Choose an index fund"}>
+        <Fold summary={benchmark ? `Also compared with ${benchmark}` : "Add another index fund"}>
           <BenchmarkForm accountId={account.id} current={benchmark} />
         </Fold>
       </Section>
