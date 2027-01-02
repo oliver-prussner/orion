@@ -139,13 +139,15 @@ export function roomText(ticker: string, fit: Extract<PurchaseFit, { status: "ch
     : room.rules.map((r) => {
         const what = r.rule === "max_position" ? r.label : r.rule === "max_moves_together" ? `${r.label}, which move together` : r.label;
         const now = `${percent(r.nowPercent)} now, limit ${percent(r.limitPercent)}`;
-        return `${what}: ${now}. ${r.room.lessThan(1) ? "No room." : `Room for ${upTo(r.room, currency)}.`}`;
+        const gap = r.notCounted.length > 0 ? ` Not counting ${r.notCounted.join(", ")}, with no ${r.rule === "max_sector" ? "sector" : "risk level"} recorded.` : "";
+        return `${what}: ${now}. ${r.room.lessThan(1) ? "No room." : `Room for ${upTo(r.room, currency)}.`}${gap}`;
       });
   if (room.unknown.includes("max_sector")) lines.push(`No sector is recorded for ${ticker}, so your sector limit is not counted here.`);
   if (room.unknown.includes("max_speculative")) lines.push(`${ticker} has no valuation that says how risky it is, so your limit on speculative ideas is not counted here.`);
   if (!fit.togetherKnown) lines.push(`Too few prices are stored to tell whether ${ticker} moves with what you own.`);
+  const partly = room.unknown.length > 0 || !fit.togetherKnown || room.rules.some((r) => r.notCounted.length > 0);
   if (room.firstPurchase) return { headline: "This would be your first investment, so it is all of your portfolio and over any limit until you add others.", lines };
   if (room.most === null) return { headline: room.unknown.length > 0 ? "Orion can't tell how much fits within your limits." : `None of your limits caps ${ticker}.`, lines };
   if (room.most.lessThan(1)) return { headline: `No room for more ${ticker} within your limits.`, lines };
-  return { headline: `You can add up to ${upTo(room.most, currency)} of ${ticker} and stay within ${room.unknown.length > 0 || !fit.togetherKnown ? "the limits Orion can check" : "your limits"}.`, lines };
+  return { headline: `You can add up to ${upTo(room.most, currency)} of ${ticker} and stay within ${partly ? "the limits Orion can check" : "your limits"}.`, lines };
 }
