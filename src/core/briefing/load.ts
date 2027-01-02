@@ -15,13 +15,13 @@ import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
 import { addDays, plainDate, type PlainDate } from "@/core/finance";
-import { loadPortfolioStress, portfolioSnapshot } from "@/core/portfolio";
+import { accountPerformanceReport, loadPortfolioStress, marketBenchmarks, portfolioSnapshot } from "@/core/portfolio";
 import { cameDown, listingKey, newestLooks } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
 import { lookAgainDue } from "@/core/research/look-again-date";
 import { loadSinceLastLooked } from "@/core/research/timeline-load";
 import { currentThesisStates } from "@/core/theses/current";
-import { BRIEFING_DAYS, dateHasComeHeadline, lookAgainHeadline, weeklyBriefing, type BriefingSecurity, type WeeklyBriefing } from "./weekly";
+import { BRIEFING_DAYS, dateHasComeHeadline, lookAgainHeadline, marketHeadline, weeklyBriefing, type BriefingSecurity, type WeeklyBriefing } from "./weekly";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -52,7 +52,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   const securities = new Map((await followedSecurities(db, userId, today)).map((s) => [s.id, s]));
   const ids = [...securities.keys()];
   const from = addDays(today, -BRIEFING_DAYS);
-  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record, unfollowed, { lookAgain, dateHasCome }] = await Promise.all([
+  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record, unfollowed, { lookAgain, dateHasCome }, market] = await Promise.all([
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
@@ -66,6 +66,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
     loadPicksTrackRecord(db, userId, today),
     loadUnfollowed(db, userId, today, researchRepository(db, userId).listReports()),
     loadLookAgain(db, userId, today),
+    loadMarketLines(db, userId, today),
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
@@ -85,7 +86,20 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   if (dated) pickLine.push(dated);
   const recordLine = trackRecordLine(trackRecord);
   if (recordLine) pickLine.push(recordLine);
-  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items, waitFor }, newFinds, lookAgain, dateHasCome, picksTrackRecord: trackRecord };
+  return { ...briefing, headlines: [...briefing.headlines, ...market, ...pickLine], picks: { cutoff, items, waitFor }, newFinds, lookAgain, dateHasCome, picksTrackRecord: trackRecord };
+}
+
+/** One line per account on the past year against the same money in an index fund; an account that cannot be measured has none. */
+async function loadMarketLines(db: Database, userId: string, today: PlainDate): Promise<string[]> {
+  const [{ accounts }, extraBenchmarks] = await Promise.all([portfolioSnapshot(db, userId, today), marketBenchmarks(db)]);
+  const healthy = accounts.filter((a) => !a.problem);
+  const lines = await Promise.all(
+    healthy.map(async ({ account }) => {
+      const { attribution } = await accountPerformanceReport(db, userId, account.id, today, { from: addDays(today, -364), extraBenchmarks, benchmarkLabel: "fund you compare with" });
+      return marketHeadline(attribution, account.baseCurrency, today, healthy.length > 1 ? account.name : null);
+    }),
+  );
+  return lines.filter((l) => l !== null);
 }
 
 /** Companies passed over that have come down to their look-again price, by code, and those whose awaited date went by this week. */
