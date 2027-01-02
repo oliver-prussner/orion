@@ -8,12 +8,13 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { journalRepository } from "@/core/db/repositories/journal";
 import { researchRepository } from "@/core/db/repositories/research";
 import { secReportDates } from "@/core/db/repositories/sec-report-dates";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import type * as schema from "@/core/db/schema";
 import { addDays, dateParts, plainDate, type PlainDate } from "@/core/finance";
 import { AnalystFieldsSchema } from "@/core/research/analyst-fields";
 import { readPillars, type ThesisPillar } from "@/core/theses/structure";
-import { buildCalendar, DEFAULT_YEAR_END, pastReportOf, type CalendarEntry, type CompanyInput, type Market, type PastReport } from "./calendar";
+import { buildCalendar, DEFAULT_YEAR_END, isMiner, isQuarterlyForm, pastReportOf, type CalendarEntry, type CompanyInput, type Market, type PastReport } from "./calendar";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -44,7 +45,7 @@ export async function loadCalendar(db: Database, userId: string, today: PlainDat
   // Typed-in dates count even for a company ollie no longer follows.
   const manual = await catalystsRepository(db, userId).between(from, to, securityIds);
   const ids = securityIds ? [...securityIds] : [...new Set([...(await followedSecurities(db, userId, today)).map((s) => s.id), ...manual.map((m) => m.securityId)])];
-  const [listings, events, yearEnds, quarterly, theses, actions, accepted, usReports] = await Promise.all([
+  const [listings, events, yearEnds, quarterly, theses, actions, accepted, usReports, sectors] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, -PAST_DAYS), today, ids) : Promise.resolve([]),
     financialStatementsRepository(db).latestAnnualPeriodEnds(ids),
@@ -53,16 +54,19 @@ export async function loadCalendar(db: Database, userId: string, today: PlainDat
     corporateActionsRepository(db).listForSecurities(ids),
     researchRepository(db, userId).latestAnalystFields(ids),
     secReportDates(db, ids, addDays(from, -PAST_DAYS)),
+    sectorsRepository(db, userId).forSecurities(ids),
   ]);
 
   const past = new Map<string, PastReport[]>();
   const tenK = new Map<string, PlainDate>();
+  const reportsQuarterly = new Set<string>();
   for (const e of events) {
     const kind = pastReportOf(e);
     if (!kind) continue;
     for (const s of e.securities) {
       if (!ids.includes(s.id)) continue;
       past.set(s.id, [...(past.get(s.id) ?? []), { kind, date: e.occurredOn }]);
+      if (isQuarterlyForm(e.title)) reportsQuarterly.add(s.id);
       const reportDate = typeof e.details.reportDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.details.reportDate) ? (e.details.reportDate as PlainDate) : null;
       if (kind === "annual_filing" && reportDate && (!tenK.has(s.id) || reportDate > tenK.get(s.id)!)) tenK.set(s.id, reportDate);
     }
@@ -88,7 +92,7 @@ export async function loadCalendar(db: Database, userId: string, today: PlainDat
       ticker: listing.ticker,
       market,
       yearEnd: { month: yearEnd.month, day: yearEnd.day, assumed: yearEnd.assumed },
-      quarterlyReporter: market === "ASX" && (quarterly.has(id) || own.some((p) => p.kind === "quarterly_report")),
+      quarterlyReporter: market === "ASX" && (listing.type === "stock" && isMiner(listing.name, sectors.get(id)) ? "mining" : quarterly.has(id) || reportsQuarterly.has(id)),
       past: own,
       pillars: pillarsOf(theses.get(id)?.pillars),
     });

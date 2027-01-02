@@ -9,7 +9,8 @@ import type { ThesisPillar } from "@/core/theses/structure";
  *   results within two months of the period's end (Listing Rules 4.2A, 4.3A),
  *   hold its AGM within five months of the year's end (Corporations Act s250N)
  *   and, if it reports quarterly cash flows, lodge them within a month of the
- *   quarter's end (Listing Rules 4.7B, 5.5). A US company files its 10-K within
+ *   quarter's end (Listing Rules 4.7B, 5.5). Mining and oil companies report on
+ *   every quarter in that time as well (Listing Rules 5.1 to 5.4). A US company files its 10-K within
  *   90 days and 10-Qs within 45 days at the latest (60 and 40 for the largest).
  *   Most tell the market earlier, in an 8-K under item 2.02, and that is the day
  *   the shares move, so a company that did so last year is expected to again.
@@ -82,8 +83,8 @@ export interface CompanyInput {
   readonly market: Market;
   /** The company's financial year end (month and day) and whether it was assumed. */
   readonly yearEnd: { readonly month: number; readonly day: number; readonly assumed: boolean };
-  /** ASX companies that lodge an Appendix 4C or 5B each quarter. */
-  readonly quarterlyReporter: boolean;
+  /** ASX companies that report each quarter: an Appendix 4C or 5B, or a mining company's activities (`isMiner`). */
+  readonly quarterlyReporter: boolean | "mining";
   readonly past: readonly PastReport[];
   readonly pillars: readonly ThesisPillar[];
 }
@@ -159,6 +160,12 @@ const ASX_RULES: readonly Rule[] = [
   { kind: "agm", label: "Annual general meeting", periods: (ye) => [ye], deadline: (p) => monthsAfter(p, 5), why: "Corporations Act s250N: within five months of the year's end" },
 ];
 const ASX_QUARTERLY: Rule = { kind: "quarterly_report", label: "Quarterly cash flow report (Appendix 4C/5B)", periods: quarterEnds, deadline: (p) => monthsAfter(p, 1), why: "ASX Listing Rules 4.7B and 5.5: within a month of the quarter's end" };
+const ASX_MINING_QUARTERLY: Rule = { ...ASX_QUARTERLY, label: "Quarterly activities report", why: "ASX Listing Rules 5.1 to 5.5: mining companies report within a month of the quarter's end" };
+
+const MINING_NAME = /\b(resources?|minerals?|metals?|mining|mines?|gold|goldfields?|silver|lithium|copper|nickel|uranium|zinc|tin|iron ore|rare earths?|exploration|graphite|tungsten|cobalt|coal|petroleum|oil|gas)\b/i;
+/** Whether an ASX company most likely digs or drills, from its name; a known sector outside Materials and Energy rules it out. */
+export const isMiner = (name: string, sector: string | null | undefined): boolean => (!sector || sector === "Materials" || sector === "Energy") && MINING_NAME.test(name);
+
 const US_RULES: readonly Rule[] = [
   { kind: "annual_filing", label: "Annual report (Form 10-K)", periods: (ye) => [ye], deadline: (p) => addDays(p, 90), why: "SEC: 10-K within 60 to 90 days of the year's end, by company size" },
   { kind: "quarterly_filing", label: "Quarterly report (Form 10-Q)", periods: (ye) => [3, 6, 9].map((m) => monthsAfter(ye, -m)), deadline: (p) => addDays(p, 45), why: "SEC: 10-Q within 40 to 45 days of the quarter's end, by company size" },
@@ -183,7 +190,7 @@ const fmt = (d: PlainDate) => {
 
 /** Expected reporting dates for one company between `from` and `to` (inclusive). */
 export function expectedCompanyDates(c: CompanyInput, from: PlainDate, to: PlainDate): CalendarEntry[] {
-  const rules: readonly Rule[] = c.market === "ASX" ? [...ASX_RULES, ...(c.quarterlyReporter ? [ASX_QUARTERLY] : [])] : c.market === "US" ? [...(c.past.some((r) => r.kind === "earnings") ? US_EARNINGS : []), ...US_RULES] : [];
+  const rules: readonly Rule[] = c.market === "ASX" ? [...ASX_RULES, ...(c.quarterlyReporter ? [c.quarterlyReporter === "mining" ? ASX_MINING_QUARTERLY : ASX_QUARTERLY] : [])] : c.market === "US" ? [...(c.past.some((r) => r.kind === "earnings") ? US_EARNINGS : []), ...US_RULES] : [];
   const announced = new Set<PlainDate>();
   const out: CalendarEntry[] = [];
   const { year: y0 } = dateParts(from);
@@ -399,7 +406,12 @@ export function buildCalendar(input: CalendarInput): CalendarEntry[] {
 const FULL_YEAR = /appendix\s*4e|full[- ]year (results|report|financial)|annual results|preliminary final/i;
 const HALF_YEAR = /appendix\s*4d|half[- ]year (results|report|financial)|interim (results|report)/i;
 const QUARTERLY = /\b(quarterly\s+(activities|cash\s*flow)|appendix\s*(4c|5b))\b/i;
+/** Other names a quarter's report goes by. Companies with no duty to report use them too. */
+const QUARTERLY_LOOSE = /\bquarterly\s+(report|results|update|production)\b/i;
 const AGM = /\bagm\b|annual general meeting/i;
+
+/** Whether a title names the report the listing rules ask for each quarter. */
+export const isQuarterlyForm = (title: string): boolean => QUARTERLY.test(title);
 
 /** What kind of report a stored event is, if any (to date next year's). Pure. */
 export function pastReportOf(e: { kind: string; title: string; details: Record<string, unknown> }): PastReport["kind"] | null {
@@ -414,5 +426,6 @@ export function pastReportOf(e: { kind: string; title: string; details: Record<s
   if (HALF_YEAR.test(e.title)) return "half_year_results";
   if (FULL_YEAR.test(e.title)) return "results";
   if (AGM.test(e.title) && !/notice of/i.test(e.title)) return "agm";
+  if (QUARTERLY_LOOSE.test(e.title)) return "quarterly_report";
   return null;
 }
