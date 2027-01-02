@@ -1325,3 +1325,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Discarding them by program (loses pillars that are mostly still right). Swapping the figures in the text by program (the argument may no longer follow from them).
 - **Trade-offs:** A new version that changes nothing that matters also marks the proposal out of date.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; adds to D-064).
+
+## D-191 Orion reads quarterly cash flow reports by itself
+- **Decision:** The daily job `read-asx-cash` reads the Appendix 4C and 5B of ASX companies the licence holder follows from FinancialFilings and saves the figures straight to `cash_flow_reports`, with the source. Fixed rules read the form, not an AI, and a report counts only if its opening cash, flows and exchange rate effect add up to its closing cash. A mining company with none saved has its last four quarters looked up, one company a day. At most 5 reports a day at 6 credits each, never into the 100 credits kept back; companies ollie does not own are only caught up on above 250. Early warnings tell of under four quarters of cash, by the lower of the company's estimate and Orion's. Figures typed in by hand are never replaced.
+- **Why:** Cash runway has worked since December from figures typed in by hand, and nobody typed any, so an explorer in the portfolio had none.
+- **Alternatives:** A draft for ollie to accept, as annual accounts have (another press for figures that are copied by program and checked by their own sums). The company's website (often shows its announcements only through the ASX, whose terms forbid programs).
+- **Trade-offs:** A corrected report does not replace the first one: delete the quarter on the company page and type it in. Software and biotech companies are read from their next report on, not looked up backwards.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; adds to D-042 and D-058).

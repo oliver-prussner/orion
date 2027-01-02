@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildPdf } from "./testing/build-pdf";
-import { CashFlowReportReadError, normaliseFigure, parseCashFlowReportText, readCashFlowReportPdf } from "./cash-flow-report";
+import { CashFlowReportReadError, normaliseFigure, parseCashFlowReportText, readCashFlowReportMarkdown, readCashFlowReportPdf } from "./cash-flow-report";
 
 // Made-up companies and figures, laid out the way pdf.js reads lodged reports
 // (text in content order, joined by spaces), as recorded on 2026-12-19.
@@ -102,5 +102,37 @@ describe("readCashFlowReportPdf", () => {
     const parts = FOUR_C.match(/.{1,90}(\s|$)/g)!.map((text, i) => ({ text: text.trim(), x: 20, y: 800 - i * 12 }));
     const draft = await readCashFlowReportPdf(buildPdf(parts));
     expect(draft).toMatchObject({ form: "4C", quarterEnded: "2026-06-30", operating: "-300", cash: "10050" });
+  });
+});
+
+// The layout of a lodged 5B as the filings provider turns it into markdown (seen 2027-01-02); made-up company and figures.
+const MARKDOWN = `Spending in the quarter: 1.9 Net cash from / (used in) operating activities (9,999) as Appendix 5B shows.
+<!-- page 12 -->
+_Rule 5.5_
+## **Appendix 5B**
+## **Mining exploration entity or oil and gas exploration entity quarterly cash flow report**
+Name of entity Example Minerals Ltd ABN Quarter ended (“current quarter”) 11 222 333 444 30 September 2026
+|**Con**|**solidated statement of cash flows**|**Current quarter**<br>**$A’000**|**Year to date**<br>**(3 months)**<br>**$A’000**|
+|---|---|---|---|
+|**1.9**|**Net cash from / (used in) operating**<br>**activities**|**(1,500)**|**(1,500)**|
+|**2.6**|**Net cash from / (used in) investing**<br>**activities**|**(4,000)**|**(4,000)**|
+|**3.10**|**Net cash from / (used in) financing**<br>|**(100)**|**(100)**|
+||**activities**|||
+|4.1|Cash and cash equivalents at beginning of<br>period|20,000|20,000|
+|4.2|Net cash from / (used in) operating<br>activities (item 1.9 above)|(1,500)|(1,500)|
+|4.5|Effect of movement in exchange rates on<br>cash held|-|-|
+|**4.6**|**Cash and cash equivalents at end of**<br>**period**|**14,401**|**14,401**|
+|7.5|**Unused financing facilities available at quarter end**|-|
+|8.7|**Estimated quarters of funding available (item 8.6 divided by**<br>**item 8.3)**|2.75|`;
+
+describe("readCashFlowReportMarkdown", () => {
+  it("reads the form, not what the activities report says before it", () => {
+    expect(readCashFlowReportMarkdown(MARKDOWN)).toEqual({ form: "5B", quarterEnded: "2026-09-30", currency: "AUD", unit: "1000", cash: "14401", operating: "-1500", investing: "-4000", financing: "-100", unusedFacilities: "0", reportedQuarters: "2.75" });
+  });
+
+  it("refuses figures that do not add up, or cannot be checked", () => {
+    expect(() => readCashFlowReportMarkdown(MARKDOWN.replaceAll("14,401", "41,401"))).toThrow("do not add up");
+    expect(() => readCashFlowReportMarkdown(MARKDOWN.replace("|4.1|", "|4.x|"))).toThrow("could not be checked");
+    expect(() => readCashFlowReportMarkdown("Quarterly activities report. No form.")).toThrow(CashFlowReportReadError);
   });
 });

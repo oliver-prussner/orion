@@ -1,3 +1,4 @@
+import { toDecimal } from "@/core/finance";
 import { extractPdfCells } from "./pdf-text";
 
 /**
@@ -53,7 +54,7 @@ const NET = String.raw`Net\s+cash\s+from\s*\/\s*\(\s*used\s+in\s*\)\s*`;
 const ITEMS = {
   operating: new RegExp(String.raw`\b1\.9\s+${NET}operating\s+activities\s+${FIGURE}`, "i"),
   investing: new RegExp(String.raw`\b2\.6\s+${NET}investing\s+activities\s+${FIGURE}`, "i"),
-  financing: new RegExp(String.raw`\b3\.10\s+${NET}financing\s+activities\s+${FIGURE}`, "i"),
+  financing: new RegExp(String.raw`\b3\.10\s+${NET}financing\s+(?:activities\s+)?${FIGURE}`, "i"),
   cash: new RegExp(String.raw`\b4\.6\s+Cash\s+and\s+cash\s+equivalents\s+at\s+end\s+of\s+(?:the\s+)?(?:period|quarter)\s+${FIGURE}`, "i"),
 } as const;
 const UNUSED = new RegExp(String.raw`\b7\.5\s+Unused\s+financ\w*\s+facilities\s+available\s+at\s+quarter\s+end\s+${FIGURE}`, "i");
@@ -130,6 +131,34 @@ export function parseCashFlowReportText(text: string): CashFlowReportDraft {
     unusedFacilities: unused ? normaliseFigure(unused[1]!).replace(/^-/, "") : "0",
     reportedQuarters: quarters && !/N/i.test(quarters[1]!) ? quarters[1]! : null,
   };
+}
+
+const OPENING = new RegExp(String.raw`\b4\.1\s+Cash\s+and\s+cash\s+equivalents\s+at\s+beginning\s+of\s+(?:the\s+)?(?:period|quarter)\s+${FIGURE}`, "i");
+const EXCHANGE = new RegExp(String.raw`\b4\.5\s+Effect\s+of\s+movement\s+in\s+exchange\s+rates\s+on\s+cash\s+held\s+${FIGURE}`, "i");
+
+/**
+ * Reads the form from a filing's text in markdown, with nobody to check it: the
+ * figures must add up as the form does (opening cash, the three flows and the
+ * exchange rate effect give closing cash), or it is refused. Pure.
+ */
+export function readCashFlowReportMarkdown(markdown: string): CashFlowReportDraft {
+  const text = markdown
+    .replace(/<!--.*?-->/gs, " ")
+    .replace(/<[^<>]{1,40}>/g, " ")
+    .replace(/[*|_#]/g, " ")
+    .replace(/\s+/g, " ");
+  // Only the form itself: the activities report before it can quote figures in its own way.
+  const start = text.search(/Appendix\s+(?:4C|5B)\s+(?:Mining\s+exploration|Quarterly\s+cash\s+flow\s+report)/i);
+  if (start < 0) throw new CashFlowReportReadError("No Appendix 4C or 5B was found in this document.");
+  const form = text.slice(start);
+  const draft = parseCashFlowReportText(form);
+  const opening = OPENING.exec(form);
+  const exchange = EXCHANGE.exec(form);
+  if (!opening || !exchange) throw new CashFlowReportReadError("Opening cash or the exchange rate effect could not be read, so the figures could not be checked.");
+  const worked = [normaliseFigure(opening[1]!), draft.operating, draft.investing, draft.financing, normaliseFigure(exchange[1]!)].reduce((sum, v) => sum.plus(toDecimal(v)), toDecimal(0));
+  // Each of the five is rounded in print.
+  if (worked.minus(toDecimal(draft.cash)).abs().greaterThan(3)) throw new CashFlowReportReadError("The cash flows do not add up to the closing cash.");
+  return draft;
 }
 
 /** Reads a lodged 4C or 5B PDF (the cash flow pages may follow an activities report). */

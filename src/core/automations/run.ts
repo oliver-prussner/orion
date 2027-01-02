@@ -22,7 +22,7 @@ import {
   type RuleStatus,
   exactPriceText,
 } from "@/core/finance";
-import { ASX_NOTICES_SOURCE, NoticeDetails, noticeTrades } from "@/core/sources/financial-filings";
+import { ASX_CASH_SOURCE, ASX_NOTICES_SOURCE, NoticeDetails, noticeTrades } from "@/core/sources/financial-filings";
 import type { NewPick } from "@/core/research/picks";
 import { SIGNAL_THRESHOLDS } from "@/core/research/signals";
 import { triageEvent } from "@/core/events/triage";
@@ -520,6 +520,9 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     .flatMap((e) =>
       e.securities.filter((s) => scoped(s.id)).map((s) => ({ eventId: e.id, securityId: s.id, title: e.title, occurredOn: e.occurredOn, up: e.details.up === true, split: e.details.split === true, material: e.materiality === "material", source: saidBy(e), url: e.url })),
     );
+  const lowCash = recentEvents
+    .filter((e) => e.source === ASX_CASH_SOURCE && (e.materiality === "notable" || e.materiality === "material"))
+    .flatMap((e) => e.securities.filter((s) => scoped(s.id)).map((s) => ({ eventId: e.id, securityId: s.id, title: e.title, quarterEnded: String(e.details.quarterEnded), occurredOn: e.occurredOn, material: e.materiality === "material", source: saidBy(e), url: e.url })));
   const insiderSales = events
     .filter((e) => e.kind === "insider_trade" && typeof e.details.insider === "object" && e.details.insider !== null)
     .flatMap((e) => {
@@ -559,9 +562,9 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const linked = await linkedEvents(deps, runDate, scoped);
   const newPicks = (await newPicksOrNone(deps, runDate)).filter((p) => scoped(p.securityId));
   const warnings = (await warningsOrNone(deps, addDays(runDate, -SHORTS_LOOKBACK_DAYS))).filter((w) => scoped(w.securityId));
-  const allIds = [...new Set([...bigNews.map((n) => n.securityId), ...warnings.map((w) => w.securityId), ...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...shareCounts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const allIds = [...new Set([...bigNews.map((n) => n.securityId), ...warnings.map((w) => w.securityId), ...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...shareCounts.map((s) => s.securityId), ...lowCash.map((c) => c.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, shareCounts, insiderSales, directorSales, results, filings, linked, warnings, newPicks, bigNews });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, shareCounts, lowCash, insiderSales, directorSales, results, filings, linked, warnings, newPicks, bigNews });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {

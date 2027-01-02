@@ -16,7 +16,10 @@ import { eventsRepository, sharedEventsRepository } from "@/core/db/repositories
 import { storeSkippedYears } from "@/core/db/repositories/company-statements";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorFillTargets, sharedSectorsRepository } from "@/core/db/repositories/sectors";
+import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { isMiner } from "@/core/catalysts/calendar";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
@@ -48,8 +51,9 @@ import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec
 import { SEC_EXCHANGES } from "./handlers/sync-statements";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
 import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handlers/sync-asx-announcements";
-import { creditCheck, creditsRemaining, fetchFinancials, filingMarkdown, FINANCIAL_FILINGS_PROVIDER_ID, listFilings, parseFinancials, resolveCompany, SIGNAL_CANDIDATE_CODES } from "@/core/sources/financial-filings";
+import { creditCheck, creditsRemaining, fetchFinancials, filingMarkdown, FINANCIAL_FILINGS_PROVIDER_ID, WHOLE_REPORT_WINDOW, listFilings, parseFinancials, resolveCompany, SIGNAL_CANDIDATE_CODES } from "@/core/sources/financial-filings";
 import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx";
+import { READ_ASX_CASH_JOB, readAsxCashHandler } from "./handlers/read-asx-cash";
 import { READ_ASX_NOTICES_JOB, readAsxNoticesHandler } from "./handlers/read-asx-notices";
 import { HISTORY_DAYS } from "./health";
 import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
@@ -194,6 +198,23 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       events: sharedEventsRepository(db),
       creditsRemaining: (key) => creditsRemaining(key),
       read: (key, id) => filingMarkdown(key, id),
+    }),
+    [READ_ASX_CASH_JOB]: readAsxCashHandler({
+      apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
+      holder: () => licenceHolderId(db),
+      followed: async (userId) => {
+        const targets = await financialStatementsRepository(db).syncTargets(FINANCIAL_FILINGS_PROVIDER_ID, ["ASX"], { userId });
+        const ids = targets.map((t) => t.securityId);
+        const [names, sectors, reported] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), sectorsRepository(db, userId).forSecurities(ids), cashFlowReportsRepository(db, userId).securitiesWithReports(ids)]);
+        return targets.map((t) => ({ securityId: t.securityId, held: t.held, companyId: /^\d+$/.test(t.symbol ?? "") ? Number(t.symbol) : null, miner: isMiner(names.get(t.securityId)?.name ?? "", sectors.get(t.securityId)), hasReports: reported.has(t.securityId) }));
+      },
+      eventsFor: (userId) => eventsRepository(db, userId),
+      events: sharedEventsRepository(db),
+      reportsFor: (userId) => cashFlowReportsRepository(db, userId),
+      earlierResults: (since) => jobsRepository(db).resultsSince(READ_ASX_CASH_JOB, since),
+      creditsRemaining: (key) => creditsRemaining(key),
+      list: (key, options) => listFilings(key, options),
+      read: (key, id) => filingMarkdown(key, id, fetch, WHOLE_REPORT_WINDOW),
     }),
     [COMPARE_FILING_WORDING_JOB]: compareFilingWordingHandler({
       fetchFilings: (cik) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik),
@@ -439,6 +460,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: RESOLVE_PREDICTIONS_JOB, ...MARKETS_CLOSED },
   // Director and substantial-holder notices of followed ASX companies (D-058): at most 4 a day, 6 credits each, never into the reserve.
   { type: READ_ASX_NOTICES_JOB, ...MARKETS_CLOSED },
+  // Quarterly cash flow reports (Appendix 4C and 5B) of followed ASX companies (D-191): at most 5 a day, 6 credits each, never into the reserve.
+  { type: READ_ASX_CASH_JOB, ...MARKETS_CLOSED },
   // Opportunity scores at the latest close, valuation and quality score (D-073), before signals and picks read them.
   { type: REFRESH_SCORES_JOB, ...MARKETS_CLOSED },
   // Signals (#203): rules that open ideas, on the prices, valuations, scores and short positions stored above.

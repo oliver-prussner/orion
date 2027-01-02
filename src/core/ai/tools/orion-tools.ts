@@ -12,6 +12,7 @@ import { ASIC_SHORTS_CREDIT, EODHD_PROVIDER_ID, EodhdProvider, lastTradingDayBef
 import { providerResponsesRepository, requestKeysSince } from "@/core/db/repositories/provider-responses";
 import { loadUsCloses, tiingoShareOf } from "@/core/marketdata/us-closes";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
+import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { THESIS_METRICS } from "@/core/theses/structure";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
@@ -54,7 +55,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type CaseValue, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
+import { cashRunway, dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type CaseValue, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -268,16 +269,17 @@ const getCompanyFigures = defineTool({
   name: "get_company_figures",
   title: "Accounts, ratios and price of a company",
   description:
-    "What Orion has stored for one company, in one call: up to six years of annual accounts line by line, the last eight quarters of sales and profit for US companies and their last four added up (lastFourQuarters, when they run past the last full year: start a forecast from these, not from an older year alone), the ratios worked out from them, the last close, how that price compares with last year's profit and cash, and the base-year part of a DCF (valuationStart) in the shape save_valuation_draft takes. comingDates lists its next results, meetings and dividends: `expected` ones are worked out from last year's date or the legal deadline, so call them expected, look for the company's own announced date, and never treat a routine result as a special event. Read it before researching, valuing or scoring a company instead of copying figures from the web; check a figure against the filing when the case rests on it. Growth, discount rates, terminal values and probabilities are never filled in: judge those and give your reasons. notStored and toSet name what is missing; never treat a missing line as zero without a source.",
+    "What Orion has stored for one company, in one call: up to six years of annual accounts line by line, the last eight quarters of sales and profit for US companies and their last four added up (lastFourQuarters, when they run past the last full year: start a forecast from these, not from an older year alone), the ratios worked out from them, the last close, how that price compares with last year's profit and cash, and the base-year part of a DCF (valuationStart) in the shape save_valuation_draft takes. quarterlyCash is an ASX company's own quarterly cash flow reports (Appendix 4C or 5B), newest first, in whole currency units: quartersLeft is its cash and unused loans over what operations and investing used that quarter, so it can be lower or higher than the company's own estimate; empty means none is stored, not that it files none. comingDates lists its next results, meetings and dividends: `expected` ones are worked out from last year's date or the legal deadline, so call them expected, look for the company's own announced date, and never treat a routine result as a special event. Read it before researching, valuing or scoring a company instead of copying figures from the web; check a figure against the filing when the case rests on it. Growth, discount rates, terminal values and probabilities are never filled in: judge those and give your reasons. notStored and toSet name what is missing; never treat a missing line as zero without a source.",
   input: z.object({ security: SecurityRef }),
   readOnly: true,
   async run(ctx, { security }) {
     const sec = await resolveSecurity(ctx, security);
-    const [stored, closes, checks, coming] = await Promise.all([
+    const [stored, closes, checks, coming, cashReports] = await Promise.all([
       financialStatementsRepository(ctx.db).listForSecurity(sec.id),
       pricesRepository(ctx.db).latestCloses([sec.id], today(ctx)),
       loadPriceChecks(ctx.db, [sec.id]),
       loadCalendar(ctx.db, ctx.userId, today(ctx), today(ctx), addDays(today(ctx), COMING_DAYS), { securityIds: [sec.id] }),
+      cashFlowReportsRepository(ctx.db, ctx.userId).list(sec.id),
     ]);
     const statements = stored.filter((s) => s.periodLength === "annual");
     const secPeriods = mergeStatements(stored.filter((s) => s.provider === SEC_PROVIDER_ID));
@@ -330,6 +332,10 @@ const getCompanyFigures = defineTool({
         revenueChange: r4(lastFour.revenueChange),
         operatingProfitChange: r4(lastFour.operatingChange),
       },
+      quarterlyCash: cashReports.slice(0, FIGURE_QUARTERS).map((r) => {
+        const { burn, quarters: left } = cashRunway(r);
+        return { quarterEnded: r.quarterEnded, currency: r.currency, cash: r.cash.toString(), operating: r.operating.toString(), investing: r.investing.toString(), financing: r.financing?.toString() ?? null, unusedFacilities: r.unusedFacilities.toString(), cashUsed: burn.toString(), quartersLeft: left?.toFixed(1) ?? null, source: r.sourceDescription, url: r.sourceUrl };
+      }),
       notStored: ratios.filter((x) => x.fiscalPeriodEnd === periods.at(-1)?.periodEnd && x.value === null).map((x) => ({ figure: RATIO_DEFINITIONS.find((d) => d.code === x.metric)!.label, reason: x.reason })),
       source: chosen[0] ? { provider: [...new Set(chosen.map((s) => s.provider))].join(", missing lines from "), retrievedAt: new Date(Math.max(...chosen.map((s) => s.retrievedAt.getTime()))) } : null,
       valuationStart: start &&
