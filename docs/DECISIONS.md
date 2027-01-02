@@ -1348,3 +1348,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Follow the peers so that the screen fills (takes price calls every morning for companies ollie has no interest in). A data site's ready-made multiples (terms, and no way to see the figures behind them).
 - **Trade-offs:** US companies only: there is no free source of accounts for the rest of the ASX. It says what the market pays today, so it can't find a whole industry that is dear or cheap; the tool says never to use it alone.
 - **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §5).
+
+## D-194 A new version goes live only after its database changes
+- **Decision:** On Vercel, a production build ends by asking the live database which migrations it has (`scripts/db/wait-for-migrations.ts`). While one that the code needs is missing, the build waits, up to 20 minutes, and the old version keeps running. After that the build fails and the old version stays. A database that never answers in 3 minutes, or a new copy that has no tables yet, doesn't stop the build. Production is still migrated by hand after the rehearsal (D-034).
+- **Why:** Vercel finished a few minutes before the migration, so every save to a changed table failed in between. On 2 January the gap grew when approval for the migration took longer than usual.
+- **Alternatives:** Migrate production during the build (no rehearsal, and it takes the person out). Merge every migration one release before its code (two merges each time, and a rule that is easy to forget). Turn off automatic deployments and start them from GitHub (needs a Vercel token).
+- **Trade-offs:** The next deployment queues behind a waiting build. The old version runs against the new tables for a minute or so, so a migration may add but not drop or rename what the old version uses; that goes in a later merge.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; refines D-034).
