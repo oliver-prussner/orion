@@ -10,13 +10,14 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import type { getDb } from "@/core/db/server";
-import { priceScale, ValuationError, type Decimal } from "@/core/finance";
+import { addDays, dateInTimeZone, priceScale, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
+import { expectedReturnsNow } from "@/core/portfolio";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { scenarioValues, type ValuationInputs } from "@/core/valuation/inputs";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
-import { percent, shareText } from "./format";
+import { earnsTooLittle, expectsText, percent, shareText } from "./format";
 import { Problem } from "./problem";
 import { PARTS, SecurityView, type Part } from "./security-view";
 import { INPUT } from "./styles";
@@ -84,6 +85,8 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
 }
 
 const PROPOSED_SHOWN = 6;
+/** Prices take turns (D-117), so one a few days old is normal. Past this its date is shown. */
+const OLD_PRICE_DAYS = 14;
 
 /** How far the price is below the value, as a fraction of the value; null when the value is not above zero. */
 const marginOf = (value: Decimal, price: Decimal) => (value.greaterThan(0) ? value.minus(price).dividedBy(value) : null);
@@ -108,10 +111,14 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
     investmentPolicyRepository(db, userId).effective(),
     valuationDraftsRepository(db, userId).pending(),
   ]);
-  const [prices, waitingFor] = await Promise.all([
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const [prices, waitingFor, returns] = await Promise.all([
     pricesRepository(db).latestCloses([...new Set([...latest, ...waiting].map((v) => v.securityId))]),
     securityMasterRepository(db).findByIdsWithExchange([...new Set(waiting.map((d) => d.securityId))]),
+    expectedReturnsNow(db, userId, latest.map((v) => v.securityId), today),
   ]);
+  const priceLine = (close: { close: Decimal; currency: string; date: PlainDate } | null) =>
+    close ? `price ${shareText(close.close, close.currency)}${close.date < addDays(today, -OLD_PRICE_DAYS) ? `, ${shortDate(close.date, today)}` : ""}` : "no price yet";
 
   const proposed = waiting.map((d) => {
     const close = prices.get(d.securityId) ?? null;
@@ -134,7 +141,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
         </span>
         <span className="shrink-0 text-right tabular-nums">
           <span className="block font-semibold">{value ? shareText(value, d.inputs.currency) : "No value"}</span>
-          <span className="mt-0.5 block text-[0.84375rem] text-muted">{close ? `price ${shareText(close.close, close.currency)}` : "no price yet"}</span>
+          <span className="mt-0.5 block text-[0.84375rem] text-muted">{priceLine(close)}</span>
         </span>
       </Link>
     </li>
@@ -173,7 +180,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
                     </span>
                     <span className="shrink-0 text-right tabular-nums">
                       <span className="block font-semibold">{shareText(v.baseValuePerShare, v.currency)}</span>
-                      <span className="mt-0.5 block text-[0.84375rem] text-muted">{close ? `price ${shareText(close.close, close.currency)}` : "no price yet"}</span>
+                      <span className="mt-0.5 block text-[0.84375rem] text-muted">{priceLine(close)}</span>
                     </span>
                   </span>
                   {marks && (
@@ -182,7 +189,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
                     </span>
                   )}
                   <span className="mt-2 block text-[0.84375rem]">
-                    <Standing margin={margin} comparable={comparable} priced={close !== null} />
+                    <Standing margin={margin} comparable={comparable} priced={close !== null} expects={comparable ? returns.get(v.securityId)?.expectedReturn : null} asks={policy.requiredReturnPercent} suggested={policy.versionNumber === 0} />
                   </span>
                 </Link>
               </li>
@@ -236,11 +243,24 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
   );
 }
 
-/** "Price is 30.7% below its value." */
-function Standing({ margin, comparable, priced }: { margin: Decimal | null; comparable: boolean; priced: boolean }) {
+/**
+ * "Price is 30.7% below its value. The valuation expects about 18.0% a year over 3 years." A price just under the value still
+ * earns less than ollie asks for, so green needs both.
+ */
+function Standing({ margin, comparable, priced, expects, asks = null, suggested = false }: { margin: Decimal | null; comparable: boolean; priced: boolean; expects?: Decimal | null; asks?: Decimal | null; suggested?: boolean }) {
   if (!margin) return <span className="text-muted">{priced && !comparable ? "The price and the value are in different currencies." : priced ? "Nothing to compare: the most likely value is not above zero." : "Compares once a price arrives."}</span>;
-  if (margin.isNegative()) return <span className="text-negative">Price is {percent(margin.abs())} above its value</span>;
-  return <span className="text-positive">Price is {percent(margin)} below its value</span>;
+  const short = expects ? earnsTooLittle(expects, asks) : false;
+  const standing = `Price is ${percent(margin.abs())} ${margin.isNegative() ? "above" : "below"} its value`;
+  return (
+    <>
+      <span className={margin.isNegative() ? "text-negative" : short ? "" : "text-positive"}>{standing}</span>
+      {expects && (
+        <span className="block text-muted">
+          {expectsText(expects, asks, suggested)}
+        </span>
+      )}
+    </>
+  );
 }
 
 function StartForm() {
