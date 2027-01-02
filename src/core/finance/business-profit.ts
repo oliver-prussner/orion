@@ -1,6 +1,11 @@
 import { toDecimal, type Decimal } from "./decimal";
 import type { StandardLineCode } from "./statement-lines";
 
+/** A printed line for the profit or loss after tax of businesses sold or being sold: "Profit from discontinued operations". */
+export function isDiscontinued(label: string): boolean {
+  return /discontinued operations?/i.test(label) && !/per share|before|\btax (expense|benefit)|revenue|\bcontinuing/i.test(label);
+}
+
 /** A tax rate outside this range says more about one-off tax items than about tax on a gain. */
 const HIGHEST_USABLE_RATE = toDecimal("0.5");
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessProfit } from "./business-profit";
+import { businessProfit, isDiscontinued } from "./business-profit";
 import { toDecimal } from "./decimal";
 
 const lines = (l: Record<string, number>) => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, toDecimal(v)]));
@@ -33,5 +33,12 @@ describe("businessProfit", () => {
     expect(of({ net_income: 140, investment_gains: 0 })).toBe("140");
     expect(of({ net_income: 140 })).toBe("140");
     expect(of({ investment_gains: 10 })).toBeNull();
+  });
+});
+
+describe("isDiscontinued", () => {
+  it("reads the profit line of businesses sold, and not the lines around it", () => {
+    for (const label of ["Profit after tax from discontinued operations", "Profit from discontinued operations", "(Loss) from discontinued operation"]) expect(isDiscontinued(label)).toBe(true);
+    for (const label of ["Profit from continuing operations", "Earnings per share from discontinued operations", "Profit before tax from discontinued operations", "Profit from continuing and discontinued operations", "Revenue from discontinued operations"]) expect(isDiscontinued(label)).toBe(false);
   });
 });

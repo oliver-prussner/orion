@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- Accounts already stored count their printed "profit from discontinued operations" as a business sold, so nothing has to be imported again (`isDiscontinued`, D-212).
 - Profit used for price, growth and cash conversion leaves out businesses a company sold or is selling (D-212, new line `discontinued_operations`). US companies are read again once for it; the statements instructions ask for it, and the check that profit before tax less tax gives net income counts it.
 - The stress test counts what a company says in its own reports it is exposed to before ollie accepts the proposed link, and says so (D-211, `reportedExposures`). Until now a scenario said "nothing you own is linked to it" while the link waited.
 - "Which sources have been right" counts a company's checked forecasts and promises for that company, and no longer counts plain news, such as a closing price, as a forecast still open (`looksAhead`). "Did it come true?" shows only under claims that look ahead. `get_source_track_record` lists only publishers with something settled or checked.
