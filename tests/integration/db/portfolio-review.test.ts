@@ -1,7 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
-import { loadPortfolioReview, reasonForTrade } from "@/core/briefing/portfolio-review";
+import { loadPortfolioReview, withoutReasons, reasonForTrade } from "@/core/briefing/portfolio-review";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { addDays, plainDate, type PlainDate } from "@/core/finance";
@@ -85,6 +85,13 @@ describe("portfolio review", () => {
     expect(back?.add).toContain("about $4,275 of new money");
     expect(back?.gain).toMatch(/capital (gain|loss) of about/);
     expect(review.toDecide.some((t) => t.includes("over the") && t.includes("RV1"))).toBe(true);
+  });
+
+  it("puts more than three trades without a reason on one line", () => {
+    const trade = (code: string, date: string) => ({ code, side: "buy" as const, date: plainDate(date), reason: null });
+    const four = [trade("AA", "2026-10-02"), trade("AA", "2026-10-02"), trade("BB", "2026-09-01"), trade("AA", "2026-08-01"), trade("AA", "2026-07-01")];
+    expect(withoutReasons(four)).toEqual(["No reason recorded for 4 trades: AA 3, BB 1. The newest is the buy of AA on 2026-10-02."]);
+    expect(withoutReasons(four.slice(0, 4))).toHaveLength(3);
   });
 
   it("says when drafted reasons already wait for a yes", async () => {

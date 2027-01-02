@@ -31,8 +31,8 @@ const OWN_SPELLING: Readonly<Record<string, string>> = {
   Ishares: "iShares", Vaneck: "VanEck", Jpmorgan: "JPMorgan", Wisetech: "WiseTech", Resmed: "ResMed", Iperionx: "IperionX", Nzme: "NZME", Pexa: "PEXA", Naos: "NAOS", Ebos: "EBOS", Pmet: "PMET", Seek: "SEEK", KFW: "KfW",
   RIO: "Rio", ZIP: "Zip", ROX: "Rox", HOT: "Hot", PAN: "Pan", WAY: "Way", PO: "Po", FAT: "Fat", CUE: "Cue", ELK: "Elk", ORA: "Ora",
 };
-/** SEC marks where some companies are incorporated: "WOLVERINE WORLD WIDE INC /DE/". */
-const STATE_MARK = /\s*\/[A-Z]{2,3}\/$/;
+/** SEC marks where some companies are incorporated: "WOLVERINE WORLD WIDE INC /DE/", "AMARIN CORP PLC\\UK", "Idexx Laboratories Inc /de". */
+const STATE_MARK = /(\s*\/[A-Z]{2,3}\/|\s+\/[A-Za-z]{2,3}|\s*\\[A-Za-z]{2,3}\\?)$/;
 /** Legal endings, which the lists sometimes write differently from the rest of the name: "BOSTON OMAHA Corp". */
 const LEGAL_ENDING = /[\s,]+(Inc|Corp|Corporation|Ltd|Limited|Co|plc|Holdings)\.?$/;
 const ROMAN = /^(X{0,3})(IX|IV|V?I{0,3})$/;

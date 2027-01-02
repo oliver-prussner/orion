@@ -69,6 +69,16 @@ function performanceView(report: PerformanceReport, codeOf: (id: string) => stri
   };
 }
 
+/** Trades with no written reason: one line each for up to three, one line for all of them beyond that, so old trades do not bury the rest. */
+export function withoutReasons(trades: readonly ReviewTrade[]): string[] {
+  const days = [...new Map(trades.filter((t) => t.reason === null).map((t) => [`${t.code}|${t.side}|${t.date}`, t])).values()];
+  if (days.length <= 3) return days.map((t) => `${t.code}: no reason recorded for the ${t.side} on ${t.date}.`);
+  const counts = new Map<string, number>();
+  for (const t of days) counts.set(t.code, (counts.get(t.code) ?? 0) + 1);
+  const newest = days[0]!;
+  return [`No reason recorded for ${days.length} trades: ${[...counts].map(([code, n]) => `${code} ${n}`).join(", ")}. The newest is the ${newest.side} of ${newest.code} on ${newest.date}.`];
+}
+
 /**
  * The periodic portfolio review (issue #116, PRODUCT_SPEC automations): how the
  * portfolio did against the index, the trades made and whether a reason was
@@ -141,7 +151,7 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
     ...holdings.filter((h) => !h.isFund && !h.thesis).map((h) => `${h.security}: held with no written reasons, so nothing says when to sell.${h.thesisDraftWaiting ? " Claude has drafted some: accept or change them under Waiting for you." : ""}`),
     ...holdings.filter((h) => h.research === "none").map((h) => `${h.security}: Orion has no research on it, so it has no value or score to judge the holding by.`),
     // One order often fills as several trades on a day; one written reason covers them all.
-    ...new Set(trades.filter((t) => t.reason === null).map((t) => `${t.code}: no reason recorded for the ${t.side} on ${t.date}.`)),
+    ...withoutReasons(trades),
     ...holdings.flatMap((h) => (h.outOfDate ? [`${h.security}: ${h.outOfDate}`] : [])),
   ];
 

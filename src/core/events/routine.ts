@@ -21,11 +21,14 @@ const PAPERWORK = /\b(cleansing (notice|statement)|application for quotation of 
 /** The standard director form: what it says is read separately (D-058), and most report no trade on market. */
 const DIRECTOR_FORM = /^((initial |final |change (of|in) )director('|’)?s'? interest notices?|appendix 3[xyz])\b|\bappendix 3[xyz]$/i;
 
+/** An insider's US form that an ASX company copied to the ASX under the form's number alone: "FORM 4". */
+const BARE_INSIDER_FORM = /^form ([345])(\/a)?$/i;
+
 /** The materiality to use for a stored event: ASX paperwork is routine, and a standard director form is notable at most. */
 export function readMateriality(source: string, title: string, stored: Materiality): Materiality {
   if (source !== ASX_ANNOUNCEMENTS) return stored;
   if (PAPERWORK.test(title)) return "info";
-  if (DIRECTOR_FORM.test(title.trim()) && stored === "material") return "notable";
+  if ((DIRECTOR_FORM.test(title.trim()) || BARE_INSIDER_FORM.test(title.trim())) && stored === "material") return "notable";
   return stored;
 }
 
@@ -138,6 +141,8 @@ function readableShorts(title: string): string {
 /** The headline as people read it: "4: SMITH ANNA J sold..." is "Smith Anna J sold...", and the company's own name is left off, since every list names the company beside it. */
 export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial<Pick<OrionEvent, "securities">>): string {
   if (BARE_US_FORM.test(e.title)) return "Copy of its news filed in the US (form 6-K)";
+  const insiderForm = BARE_INSIDER_FORM.exec(e.title.trim());
+  if (insiderForm) return `${insiderForm[1] === "3" ? "A new insider's shares" : "Change in an insider's shares"}, filed in the US (form ${insiderForm[1]})`;
   if (e.title.startsWith("Short position ")) return readableShorts(e.title);
   if (e.details.record === "filing_mention") return decodeEntities(e.title);
   if (unread(e.title)) return e.title.replace(/ notice not read:.*$/i, " notice, which Orion could not read");
@@ -165,13 +170,26 @@ function namesSomeoneElse(e: Repeatable): boolean {
   return !e.securities.some((s) => mentionIn(quote, spokenName(s.name) ?? s.name));
 }
 
+/** Words two headlines must share before one extra word still makes them the same news. */
+const SAME_NEWS_WORDS = 6;
+/** An extra word, or any number, that makes it different news. */
+const NEW_MEANING = /\p{N}|^(not|no|revised|updated?|corrected|correction|amended|supplementary|second|third|further|final)$/u;
+const wordsOf = (text: string) => new Set(text.match(/[\p{L}\p{N}]+/gu) ?? []);
+
+/** The announcement and its copy a few minutes later: "Board rejects control without a premium" and "Board unanimously rejects control without a premium".*/
+function sameNews(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  const [short, long] = a.size <= b.size ? [a, b] : [b, a];
+  if (short.size < SAME_NEWS_WORDS || long.size - short.size > 1) return false;
+  return [...short].every((w) => long.has(w)) && ![...long].some((w) => !short.has(w) && NEW_MEANING.test(w));
+}
+
 const unread = (title: string) => /notice not read:/i.test(title);
 
 /**
  * The events without second copies, for lists and counts: an ASX notice Orion
  * has read replaces the bare form it came from (or the form stays when the
- * notice could not be read), and one company's identical ASX headlines on one
- * day count once. A US filing that turns out to name someone else is left out
+ * notice could not be read), and one company's ASX headlines on one day count
+ * once when they are identical or one only adds a word. A US filing that turns out to name someone else is left out
  * too, and so is news Claude found (D-164) once the announcement itself has
  * been read: same company, day and kind. Keeps the given order.
  */
@@ -180,15 +198,21 @@ export function withoutRepeats<T extends Repeatable>(events: readonly T[]): T[] 
   const forms = new Set(events.flatMap((e) => (e.source === ASX_ANNOUNCEMENTS && e.url ? [e.url] : [])));
   const kindOfNews = (e: T) => e.securities.map((s) => [e.occurredOn, s.id, e.category].join("|"));
   const announced = new Set(events.flatMap((e) => (e.source === ASX_ANNOUNCEMENTS ? kindOfNews(e) : [])));
-  const seen = new Set<string>();
+  const titles = new Set<string>();
+  const seen = new Map<string, Set<string>[]>();
   return events.filter((e) => {
     if (e.details?.via === "claude" && kindOfNews(e).some((k) => announced.has(k))) return false;
     if (e.source === ASX_NOTICES) return !(unread(e.title) && e.url && forms.has(e.url));
     if (e.source !== ASX_ANNOUNCEMENTS) return !namesSomeoneElse(e);
     if (e.url && read.has(e.url)) return false;
-    const key = [e.occurredOn, ...e.securities.map((s) => s.id).sort(), headline(e)].join("|");
-    if (seen.has(key)) return false;
-    seen.add(key);
+    const key = [e.occurredOn, ...e.securities.map((s) => s.id).sort()].join("|");
+    const title = headline(e);
+    if (titles.has(`${key}|${title}`)) return false;
+    titles.add(`${key}|${title}`);
+    const words = wordsOf(title);
+    const before = seen.get(key) ?? [];
+    if (before.some((w) => sameNews(w, words))) return false;
+    seen.set(key, [...before, words]);
     return true;
   });
 }

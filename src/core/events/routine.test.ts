@@ -15,6 +15,7 @@ describe("readMateriality", () => {
   it("caps a standard director form at notable but leaves a headline about a sale alone", () => {
     expect(readMateriality(FF, "Change of Director's Interest Notice x 6", "material")).toBe("notable");
     expect(readMateriality(FF, "Appendix 3Y - Made-up Name", "material")).toBe("notable");
+    expect(readMateriality(FF, "FORM 4", "material")).toBe("notable");
     expect(readMateriality(FF, "Sale of shares by founders", "material")).toBe("material");
     expect(readMateriality(FF, "Sale of 755,000 shares each by founders", "material")).toBe("material");
   });
@@ -129,6 +130,19 @@ describe("withoutRepeats", () => {
     expect(say(same)).toBe("Quarterly report (10-Q) worded much like a year earlier (88% of words in both)");
     const event = { source: "sec-edgar-text", kind: "filing", materiality: "info" } as const;
     expect([isPaperwork({ ...event, title: same }), isPaperwork({ ...event, title: `${same}; new this year: "going concern"` })]).toEqual([true, false]);
+  });
+
+  it("counts a headline and its copy with one more word once, unless the word changes the news", () => {
+    const first = "Example Proposal - Board Rejects Control Without a Premium";
+    expect(ids([event("a", first), event("b", "Example Proposal - Board Unanimously Rejects Control without a Premium")])).toEqual(["a"]);
+    expect(ids([event("a", first), event("b", `Revised ${first}`), event("c", `${first} 2`)])).toEqual(["a", "b", "c"]);
+    // Short headlines are too alike to judge.
+    expect(ids([event("a", "Half Year Results"), event("b", "Half Year Results Presentation")])).toEqual(["a", "b"]);
+  });
+
+  it("says what a bare insider form is", () => {
+    expect(readableTitle({ title: "FORM 4", details: {} })).toBe("Change in an insider's shares, filed in the US (form 4)");
+    expect(readableTitle({ title: "Form 3", details: {} })).toBe("A new insider's shares, filed in the US (form 3)");
   });
 
   it("counts one headline once, with or without the company's name in front", () => {
