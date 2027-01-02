@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "./currency";
 import { daysBetween, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
+import { isDiscontinued } from "./business-profit";
 import { ebitda as ebitdaOf, isImpairment } from "./ebitda";
 import { isShortTermInvestment, liquidFunds } from "./liquid-funds";
 import { capitalSpending as capitalSpendingOf, isOtherCapitalSpending } from "./cash-flow";
@@ -67,11 +68,13 @@ export function workedOutOperatingIncome(lines: ReportedPeriod["lines"]): Decima
  * for software, mines and other lasting assets that were stored only as printed
  * are added up into other_capital_expenditure (D-095), unless a line carries
  * that code: then whoever copied the report has decided. Term deposits and
- * short-term investments are read the same way (D-098), and so are write-downs of assets (D-101).
+ * short-term investments are read the same way (D-098), and so are write-downs of assets (D-101)
+ * and the profit of businesses sold (D-212).
  */
 export function mergeStatements(statements: readonly StatementInput[]): ReportedPeriod[] {
   const byKey = new Map<string, { fiscalPeriod: string; periodEnd: PlainDate; periodLength: PeriodLength; currency: CurrencyCode; lines: Partial<Record<StandardLineCode, Decimal>> }>();
   const deposits = new Map<string, Decimal>();
+  const sold = new Map<string, Decimal>();
   const writeDowns = new Map<string, { income?: Decimal; cash_flow?: Decimal }>();
   for (const s of statements) {
     const key = `${s.periodLength}:${s.periodEnd}`;
@@ -87,6 +90,7 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
           const seen = writeDowns.get(key) ?? {};
           writeDowns.set(key, { ...seen, [s.type]: (seen[s.type] ?? toDecimal(0)).plus(li.value.abs().times(s.unit)) });
         }
+        if (s.type === "income" && li.label && isDiscontinued(li.label)) sold.set(key, (sold.get(key) ?? toDecimal(0)).plus(li.value.times(s.unit)));
         if (readsLabels && li.label && isOtherCapitalSpending(li.label)) {
           period.lines.other_capital_expenditure = (period.lines.other_capital_expenditure ?? toDecimal(0)).plus(li.value.abs().times(s.unit));
         }
@@ -106,6 +110,14 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
     // Both statements can print the same write-down; the cash flow statement adds back all of it.
     const { lines } = byKey.get(key)!;
     lines.impairment ??= seen.cash_flow ?? seen.income;
+  }
+  for (const [key, amount] of sold) {
+    // Counted only when it explains what lies between profit before tax less tax and net income: a label alone could be a line from a note.
+    const { lines } = byKey.get(key)!;
+    const { net_income: net, pretax_income: pretax, income_tax: tax } = lines;
+    if (lines.discontinued_operations || !net || !pretax || !tax) continue;
+    const gap = net.minus(pretax.minus(tax));
+    if (gap.minus(amount).abs().lessThan(gap.abs())) lines.discontinued_operations = amount;
   }
   return [...byKey.values()].map((p): ReportedPeriod => {
     const ebit = p.lines.operating_income ? null : workedOutOperatingIncome(p.lines);

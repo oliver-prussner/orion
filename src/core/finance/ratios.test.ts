@@ -176,3 +176,22 @@ describe("operating income worked out where the report prints none (D-065)", () 
     expect(p.operatingIncomeWorkedOut).toBeUndefined();
   });
 });
+
+describe("businesses sold, read from the printed line (D-212)", () => {
+  const sold = (amount: string, extra: Record<string, string> = {}) => {
+    const income = statement("income", "FY2026", "2026-06-30", { pretax_income: "100", income_tax: "30", net_income: "110", ...extra });
+    return mergeStatements([{ ...income, lineItems: [...income.lineItems, { code: null, label: "Profit from discontinued operations", value: toDecimal(amount) }] }])[0]!.lines.discontinued_operations?.toFixed();
+  };
+
+  it("counts the line when it explains the gap to net income, also beside other owners' share", () => {
+    // 100 - 30 = 70; 110 - 70 = 40.
+    expect(sold("40")).toBe("40000000");
+    expect(sold("45")).toBe("45000000");
+  });
+
+  it("leaves out an amount that explains nothing, and a line that carries the code decides", () => {
+    expect(sold("-40")).toBeUndefined();
+    expect(sold("90")).toBeUndefined();
+    expect(sold("40", { discontinued_operations: "38" })).toBe("38000000");
+  });
+});
