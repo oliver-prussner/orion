@@ -1332,3 +1332,12 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A draft for ollie to accept, as annual accounts have (another press for figures that are copied by program and checked by their own sums). The company's website (often shows its announcements only through the ASX, whose terms forbid programs).
 - **Trade-offs:** A corrected report does not replace the first one: delete the quarter on the company page and type it in. Software and biotech companies are read from their next report on, not looked up backwards.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; adds to D-042 and D-058).
+
+## D-192 Claude records management's promises, Orion checks the quotes and judges the numbers
+- **Decision:** Two connector tools fill the management credibility ledger. `save_management_promises` records guidance and dated milestones, and what came of them, at once and without a press from ollie. Orion opens the cited page itself and refuses a record whose quote is not there or does not hold the number. A guided number is judged by a fixed rule (`judgeGuidance`): kept when it reached the near end of the guided range or did better, partly within 5% of that end, missed otherwise. A milestone's result is Claude's reading, with its quote. `list_management_promises` names promises past their date and followed companies with no record.
+- **Taking back:** An outcome Claude recorded can be taken back whole on the company page (audited), which opens the promise again. It can't be altered, and one ollie recorded stays permanent as before.
+- **On time:** A guided number counts as on time once it is met, because a company can only report it after the period has ended. Before, no annual guidance could ever be on time.
+- **Why:** The ledger has worked since December and holds nothing, because each promise had to be typed in by hand. The track record of management is one of the questions every report has to answer.
+- **Alternatives:** Drafts for ollie to accept (ten small presses a company for facts that are checked already). Reading guidance by program alone (D-173 quotes it for US companies, but which number is a commitment takes judgement).
+- **Trade-offs:** Choosing only kept or only broken promises would mislead, and a program can't see that: the tool tells Claude to record everything one document commits to before looking at the results. A quote in a picture can't be checked, so it is refused.
+- **Date:** 2027-01-02. **Status:** Decided (adds to PRODUCT_SPEC §18).

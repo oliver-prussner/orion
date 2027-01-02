@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, pgEnum, pgPolicy, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, numeric, pgEnum, pgPolicy, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { id, timestamps } from "./columns";
 import { users } from "./core";
@@ -10,6 +10,8 @@ import { securities } from "./market";
 // company's management guided or promised, by when, and what was delivered.
 // A promise is entered once; its outcome is recorded once and then the row is
 // fixed (database trigger), so the hit rate cannot be rewritten after the fact.
+// Claude records both too, each with a quote Orion found on the page (D-192);
+// an outcome Claude recorded can be taken back by ollie, never altered.
 
 export const promiseKindEnum = pgEnum("promise_kind", ["guidance", "milestone"]);
 export const promiseOutcomeEnum = pgEnum("promise_outcome", ["delivered", "partly", "missed"]);
@@ -43,6 +45,16 @@ export const managementPromises = pgTable(
     resolvedOn: date("resolved_on"),
     resolutionNote: text("resolution_note"),
     resolutionSource: text("resolution_source"),
+    /** The number guided, in `target_unit`, so a program can judge the result (D-192); null for a milestone or one typed in without. */
+    targetLow: numeric("target_low"),
+    targetHigh: numeric("target_high"),
+    targetUnit: text("target_unit"),
+    /** Whether a higher or a lower number than guided is the better one. */
+    targetBetter: text("target_better", { enum: ["higher", "lower"] }),
+    /** What was reported against the target, in the same unit. */
+    actual: numeric("actual"),
+    recordedBy: text("recorded_by", { enum: ["user", "claude"] }).notNull().default("user"),
+    outcomeBy: text("outcome_by", { enum: ["user", "claude"] }),
     ...timestamps(),
   },
   (t) => [
@@ -54,6 +66,8 @@ export const managementPromises = pgTable(
     check("management_promises_resolved", sql`(outcome is null) = (resolved_on is null) and (outcome is null) = (resolution_source is null)`),
     check("management_promises_resolution_source", sql`resolution_source is null or char_length(btrim(resolution_source)) between 1 and 500`),
     check("management_promises_note_length", sql`resolution_note is null or char_length(resolution_note) <= 1000`),
+    check("management_promises_target", sql`(target_better is null and target_low is null and target_high is null and target_unit is null) or (target_unit is not null and ((target_better = 'higher' and target_low is not null) or (target_better = 'lower' and target_high is not null)) and (target_low is null or target_high is null or target_low <= target_high))`),
+    check("management_promises_recorded_by", sql`recorded_by in ('user', 'claude') and (outcome_by is null or outcome_by in ('user', 'claude')) and (outcome is not null or (outcome_by is null and actual is null))`),
     pgPolicy("management_promises_select_own", { for: "select", to: authenticatedRole, using: own(t.userId) }),
     pgPolicy("management_promises_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
     pgPolicy("management_promises_update_own", { for: "update", to: authenticatedRole, using: own(t.userId), withCheck: own(t.userId) }),

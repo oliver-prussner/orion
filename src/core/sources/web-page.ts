@@ -123,3 +123,9 @@ export async function readWebPage(url: string, options: WebPageOptions = {}) {
   if (!lines) throw new ReportReadError(`The page has ${page.parts.length} ${page.parts.length === 1 ? "part" : "parts"}.`);
   return { ...base, part, text: lines.join("\n"), ...links };
 }
+
+/** The quotes that are not on the page, compared without case, kinds of quote mark and dash, spacing or table columns (D-192). */
+export async function quotesMissingFromPage(url: string, quotes: readonly string[], options: WebPageOptions = {}): Promise<string[]> {
+  const text = plain((await openPage(url, options)).lines.join(" "));
+  return quotes.filter((q) => plain(q) === "" || !text.includes(plain(q)));
+}

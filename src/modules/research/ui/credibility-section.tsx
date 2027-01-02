@@ -4,7 +4,7 @@ import { PhoneTable } from "@/lib/ui/phone-table";
 import { credibilityRepository, type ManagementPromise } from "@/core/db/repositories/credibility";
 import type { getDb } from "@/core/db/server";
 import { compareDates, credibility, type PlainDate } from "@/core/finance";
-import { deletePromiseAction } from "./credibility-actions";
+import { deletePromiseAction, undoOutcomeAction } from "./credibility-actions";
 import { AddPromiseForm, ResolvePromiseForm } from "./credibility-forms";
 
 type Db = ReturnType<typeof getDb>;
@@ -34,7 +34,8 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
       }
     >
       <p className="text-sm text-muted">
-        Record what management guided or promised and, when the date comes, what it delivered. The share of promises kept can be a check on your reasons
+        What management guided or promised and, when the date came, what it delivered. Claude records these with the company&apos;s own words, which Orion finds on the page
+        itself, and Orion judges the numbers. You can add your own. The share of promises kept can be a check on your reasons
         (&ldquo;Management promises kept&rdquo;).
       </p>
       {c.resolved > 0 ? (
@@ -55,6 +56,7 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
               </p>
               <p className="text-muted">
                 Source: {p.sourceUrl ? <a className="underline" href={p.sourceUrl} rel="noreferrer" target="_blank">{p.sourceDescription}</a> : p.sourceDescription}
+                {p.recordedBy === "claude" ? " (recorded by Claude)" : ""}
               </p>
               <div className="mt-2 flex flex-col gap-2">
                 <ResolvePromiseForm id={p.id} statement={p.statement} />
@@ -83,7 +85,17 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
                 {OUTCOME_TEXT[p.outcome!]} on {fullDate(p.resolvedOn!)}
                 {p.resolutionNote ? ` (${p.resolutionNote})` : ""}
               </span>,
-              <span key="source" className="block min-w-44 text-left font-sans whitespace-normal">{p.resolutionSource}</span>,
+              <div key="source" className="min-w-44 text-left font-sans whitespace-normal">
+                {p.resolutionSource}
+                {p.outcomeBy === "claude" && (
+                  <form action={undoOutcomeAction}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <button type="submit" className="tap text-xs text-muted underline">
+                      Recorded by Claude. Take it back
+                    </button>
+                  </form>
+                )}
+              </div>,
             ],
           }))}
         />
