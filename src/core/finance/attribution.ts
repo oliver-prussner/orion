@@ -23,9 +23,12 @@ import type { DailyValue } from "./valuation";
  * contribution is its gain over the whole portfolio's average capital, and the
  * contributions sum to the portfolio's return (close to the time-weighted
  * return when flows are small). Against a benchmark, a holding's selection
- * effect is its contribution less what the same money would have made in the
- * benchmark (its weight x the benchmark's return); selections sum to the
- * portfolio's return less the benchmark's. Pure; amounts in the base currency.
+ * effect is its gain less what the same money would have made in the benchmark,
+ * put in and taken out on the same days at that day's close (D-188), over the
+ * portfolio's average capital; selections sum to the excess. Comparing with the
+ * benchmark's return over the whole period instead would credit or blame a
+ * portfolio for months when most of its money was not invested yet. Pure;
+ * amounts in the base currency.
  */
 
 export interface HoldingAttribution {
@@ -52,7 +55,9 @@ export interface BenchmarkComparison {
   readonly benchmarkReturn: Decimal | null;
   /** False when its dividends are not known, so the return is its price only. */
   readonly withDividends: boolean;
-  /** Portfolio return less the benchmark's. */
+  /** What the benchmark would have gained with the same money on the same days; null when it cannot be compared. */
+  readonly sameMoneyGain: Decimal | null;
+  /** Portfolio gain less `sameMoneyGain`, over the portfolio's average capital. */
   readonly excess: Decimal | null;
   /** Selection effect per holding (same order as `holdings`) and per sector. */
   readonly selectionByHolding: ReadonlyMap<string, Decimal>;
@@ -164,13 +169,13 @@ export function attributePerformance(input: AttributionInput): Attribution {
     const fees = input.fees.get(id) ?? ZERO;
     const price = gain.minus(currency).minus(dividends).plus(fees);
     const averageCapital = start.plus(weightedFlows);
-    return { securityId: id, sector: input.sectors.get(id) ?? NO_SECTOR, gain, price, currency, dividends, fees, averageCapital };
+    return { securityId: id, sector: input.sectors.get(id) ?? NO_SECTOR, start, gain, price, currency, dividends, fees, averageCapital };
   });
 
   const sum = (pick: (r: (typeof rows)[number]) => Decimal) => rows.reduce((s, r) => s.plus(pick(r)), ZERO);
   const capital = sum((r) => r.averageCapital);
   const share = (x: Decimal) => (capital.greaterThan(0) ? x.dividedBy(capital) : ZERO);
-  const holdings: HoldingAttribution[] = rows.map((r) => ({
+  const holdings: HoldingAttribution[] = rows.map(({ start: _start, ...r }) => ({
     ...r,
     weight: share(r.averageCapital),
     contribution: share(r.gain),
@@ -188,15 +193,33 @@ export function attributePerformance(input: AttributionInput): Attribution {
   const from = days[0]!.date;
   const to = days.at(-1)!.date;
   const benchmarks: BenchmarkComparison[] = input.benchmarks.map((b) => {
+    const none = (note: string): BenchmarkComparison => ({ label: b.label, withDividends: b.withDividends ?? false, benchmarkReturn: null, sameMoneyGain: null, excess: null, selectionByHolding: new Map(), selectionBySector: new Map(), note });
     const a = valueOn(b.closes, from);
     const z = valueOn(b.closes, to);
-    if (!a || !z || a.isZero() || portfolioReturn === null) {
-      return { label: b.label, withDividends: b.withDividends ?? false, benchmarkReturn: null, excess: null, selectionByHolding: new Map(), selectionBySector: new Map(), note: !a || !z ? `No ${b.label} price within a week of ${!a ? from : to}.` : "Nothing was invested on average, so there is no return to compare." };
+    if (!a || !z || a.isZero()) return none(`No ${b.label} price within a week of ${!a ? from : to}.`);
+    if (portfolioReturn === null) return none("Nothing was invested on average, so there is no return to compare.");
+    /** What one dollar put into the benchmark at the close of each day with a flow has gained by the end. */
+    const growth = new Map<PlainDate, Decimal>();
+    for (const day of days.slice(1)) {
+      if (!day.securityFlows || ![...day.securityFlows].some(([id, flow]) => !exclude.has(id) && !flow.isZero())) continue;
+      const v = valueOn(b.closes, day.date);
+      if (!v || v.isZero()) return none(`No ${b.label} price within a week of ${day.date}.`);
+      growth.set(day.date, z.dividedBy(v).minus(1));
     }
     const r = z.dividedBy(a).minus(1);
-    const byHolding = new Map(holdings.map((h) => [h.securityId, h.contribution.minus(h.weight.times(r))]));
-    const bySector = new Map(sectors.map((s) => [s.sector, s.contribution.minus(s.weight.times(r))]));
-    return { label: b.label, withDividends: b.withDividends ?? false, benchmarkReturn: r, excess: portfolioReturn.minus(r), selectionByHolding: byHolding, selectionBySector: bySector, note: null };
+    const gains = new Map(rows.map((h) => [h.securityId, days.slice(1).reduce((s, day) => s.plus((day.securityFlows?.get(h.securityId) ?? ZERO).times(growth.get(day.date) ?? ZERO)), h.start.times(r))]));
+    const selection = (h: HoldingAttribution) => share(h.gain.minus(gains.get(h.securityId)!));
+    const sameMoneyGain = [...gains.values()].reduce((s, g) => s.plus(g), ZERO);
+    return {
+      label: b.label,
+      withDividends: b.withDividends ?? false,
+      benchmarkReturn: r,
+      sameMoneyGain,
+      excess: share(sum((x) => x.gain).minus(sameMoneyGain)),
+      selectionByHolding: new Map(holdings.map((h) => [h.securityId, selection(h)])),
+      selectionBySector: new Map(sectors.map((s) => [s.sector, holdings.filter((h) => h.sector === s.sector).reduce((acc, h) => acc.plus(selection(h)), ZERO)])),
+      note: null,
+    };
   });
 
   return {

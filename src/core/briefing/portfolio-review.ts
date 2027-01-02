@@ -61,7 +61,7 @@ function performanceView(report: PerformanceReport, codeOf: (id: string) => stri
     leftOut: p.result.excluded.map((e) => ({ security: codeOf(e.securityId), why: e.detail })),
     split: a && { price: text(a.price, 2), currency: text(a.currency, 2), dividends: text(a.dividends, 2), brokerage: text(a.fees, 2), return: text(a.return) },
     splitMissing: report.attributionNote,
-    against: (a?.benchmarks ?? []).map((b) => ({ index: b.label, indexReturn: text(b.benchmarkReturn), indexDividendsIncluded: b.withDividends, difference: text(b.excess), note: b.note })),
+    against: (a?.benchmarks ?? []).map((b) => ({ index: b.label, indexReturn: text(b.benchmarkReturn), indexDividendsIncluded: b.withDividends, sameMoneyGain: text(b.sameMoneyGain, 2), difference: text(b.excess), note: b.note })),
     /** Best first. */
     holdings: [...(a?.holdings ?? [])]
       .sort((x, y) => y.gain.comparedTo(x.gain))

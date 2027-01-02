@@ -52,7 +52,7 @@ export function AttributionSection({
         <Parts unit={currency} parts={a} against={[]} />
       </div>
 
-      <ul className="flex flex-col gap-1 text-sm">
+      <ul className="flex flex-col gap-3 text-sm">
         {a.benchmarks.map((b) => (
           <li key={b.label}>
             {b.benchmarkReturn === null ? (
@@ -61,11 +61,12 @@ export function AttributionSection({
               </span>
             ) : (
               <>
-                {b.label}: {percent(b.benchmarkReturn)} {b.withDividends ? "with dividends" : "before dividends"}. Your holdings{" "}
+                {b.label}: the same money, put in on the days you bought, would have {b.sameMoneyGain!.isNegative() ? "lost" : "made"} {priceText(b.sameMoneyGain!.abs(), currency)}{" "}
+                {b.withDividends ? "with dividends" : "before dividends"}. Your holdings{" "}
                 <span className={signed(b.excess!)}>
-                  {b.excess!.isNegative() ? "trailed" : "beat"} it by {percent(b.excess!.abs())}
+                  {b.excess!.isNegative() ? "trailed" : "beat"} it by {priceText(a.gain.minus(b.sameMoneyGain!).abs(), currency)}
                 </span>
-                .
+                . <span className="text-muted">Over the whole period it returned {percent(b.benchmarkReturn)}.</span>
               </>
             )}
           </li>
@@ -95,8 +96,8 @@ export function AttributionSection({
 
       <SmallPrint>
         Tap a row to see what its gain is made of. Contribution is a holding&apos;s gain over the average money invested in all holdings, so contributions add up to the return above.
-        Selection is the contribution less what the same money would have made in the benchmark; selections add up to the difference from the
-        benchmark. Currency is what exchange-rate moves added to foreign holdings. A benchmark&apos;s dividends are put back into it once Orion has
+        Selection is the contribution less what the same money would have made in the benchmark, put in and taken out on the same days; selections
+        add up to the difference from the benchmark. Currency is what exchange-rate moves added to foreign holdings. A benchmark&apos;s dividends are put back into it once Orion has
         read them; &ldquo;before dividends&rdquo; understates the market by roughly its dividend yield. Set any missing sector under Where your money sits.
       </SmallPrint>
     </div>

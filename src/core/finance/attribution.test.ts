@@ -45,7 +45,7 @@ describe("performance attribution", () => {
     dividends: new Map([["U", D(2)]]),
     fees: new Map([["A", D(1)]]),
     sectors: new Map([["A", "Materials"]]),
-    benchmarks: [{ label: "ASX 200 fund", closes: [{ date: d("2026-01-01"), value: D(100) }, { date: d("2026-01-03"), value: D(105) }] }],
+    benchmarks: [{ label: "ASX 200 fund", closes: [{ date: d("2026-01-01"), value: D(100) }, { date: d("2026-01-02"), value: D(102) }, { date: d("2026-01-03"), value: D(105) }] }],
   });
   const a = result.holdings.find((h) => h.securityId === "A")!;
   const u = result.holdings.find((h) => h.securityId === "U")!;
@@ -74,15 +74,25 @@ describe("performance attribution", () => {
     ]);
   });
 
-  it("compares with a benchmark: selection effects sum to the excess return", () => {
+  it("compares with the same money in the benchmark on the same days: selection effects sum to the excess", () => {
     const b = result.benchmarks[0]!;
     expect(b.benchmarkReturn!.toString()).toBe("0.05");
-    expect(b.excess!.toFixed(6)).toBe("0.136579");
+    // A: 100 x 5% + 111 x (105 / 102 - 1) = 8.264706. U: 150 x 5% = 7.5, and the dividend left on the last day.
+    expect(b.sameMoneyGain!.toFixed(6)).toBe("15.764706");
+    expect(b.excess!.toFixed(6)).toBe("0.134976"); // (57 - 15.764706) / 305.5
     const sumSelection = [...b.selectionByHolding.values()].reduce((s, v) => s.plus(v), D(0));
     expect(sumSelection.toFixed(12)).toBe(b.excess!.toFixed(12));
-    // A: 29/305.5 - (155.5/305.5) x 5%.
-    expect(b.selectionByHolding.get("A")!.toFixed(6)).toBe("0.069476");
+    // A: (29 - 8.264706) / 305.5.
+    expect(b.selectionByHolding.get("A")!.toFixed(6)).toBe("0.067873");
     expect([...b.selectionBySector.values()].reduce((s, v) => s.plus(v), D(0)).toFixed(12)).toBe(b.excess!.toFixed(12));
+  });
+
+  it("does not credit money for a rise before it was invested", () => {
+    // The fund goes 100, 150, 150. Money put in on day 1 missed the rise, so the same money in the fund made nothing.
+    const days = [day("2026-01-01", []), day("2026-01-02", [holding("A", 10, 10, "AUD", 1, "2026-01-02")], { A: 100 }), day("2026-01-03", [holding("A", 10, 11, "AUD", 1, "2026-01-03")])];
+    const closes = [["2026-01-01", 100], ["2026-01-02", 150], ["2026-01-03", 150]].map(([date, value]) => ({ date: d(String(date)), value: D(value!) }));
+    const [b] = attributePerformance({ days, dividends: new Map(), fees: new Map(), sectors: new Map(), benchmarks: [{ label: "fund", closes }] }).benchmarks;
+    expect([b!.benchmarkReturn!.toString(), b!.sameMoneyGain!.toString(), b!.excess!.toString()]).toEqual(["0.5", "0", "0.2"]); // 10 gained on 50 average
   });
 
   it("says why a benchmark cannot be compared", () => {
