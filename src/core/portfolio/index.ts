@@ -9,6 +9,7 @@ export * from "./change";
 export * from "./expected-returns";
 export * from "./policy-rules";
 export * from "./correlations";
+export * from "./purchase-fit";
 export * from "./stress";
 export * from "./income";
 export * from "./missing-dividends";

@@ -33,6 +33,8 @@ const PRICE_DAYS = 14;
 const NEWS_SHOWN = 4;
 /** A longer name is set smaller on a phone, where the price beside it leaves room for about 14 letters a line. */
 const LONG_NAME = 20;
+/** Exchanges the "What if I buy this?" page takes. */
+const BUYABLE: readonly string[] = ["ASX", "NASDAQ", "NYSE"];
 const NEWS_KINDS: ReadonlySet<TimelineKind> = new Set(["event", "price", "insider_trade", "promise"]);
 
 async function recentCloses(db: Db, securityId: string, today: PlainDate) {
@@ -74,6 +76,11 @@ export async function CompanyHeader({
           {sector && ` · ${sector}`}
           {!units.isZero() && <span className="block">You own {groupDigits(units, units.decimalPlaces())} shares</span>}
         </p>
+        {BUYABLE.includes(security.exchangeCode) && (
+          <Link href={`/portfolio/fit?code=${encodeURIComponent(security.ticker)}&exchange=${security.exchangeCode}`} className="tap text-[0.9375rem] font-semibold text-accent">
+            What if I buy this?
+          </Link>
+        )}
       </div>
       {last && (
         <p className="shrink-0 text-right tabular-nums">

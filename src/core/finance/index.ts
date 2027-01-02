@@ -42,6 +42,7 @@ export * from "./price-scale";
 export * from "./policy";
 export * from "./limit-routes";
 export * from "./portfolio-fit";
+export * from "./buying-room";
 export * from "./opportunity";
 export * from "./runway";
 export * from "./thesis-health";

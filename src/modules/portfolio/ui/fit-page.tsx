@@ -2,15 +2,13 @@ import { codeKeys } from "@/lib/ui/code-keys";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
-import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { dateInTimeZone, portfolioFit, priceText, type Decimal, type Exposure, type FitResult, type PolicyRuleResult } from "@/core/finance";
-import { expectedReturnsNow, portfolioSnapshot } from "@/core/portfolio";
-import { fitPositions, parseFitAmount } from "../services/fit";
+import { dateInTimeZone, priceText, type Decimal, type Exposure, type FitResult, type PlainDate, type PolicyRuleResult } from "@/core/finance";
+import { loadPurchaseFit, roomText, type PurchaseFit } from "@/core/portfolio";
+import { parseFitAmount } from "../services/fit";
 import { RULE_LABELS } from "../services/policy";
-import { countryOfExchange } from "../services/stress-test";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
+import { shortDate } from "@/lib/ui/dates";
 import { ShareBar } from "@/lib/ui/share-bar";
 import { grouped, marketName, Notice } from "./exposure-table";
 import { Verdict } from "./verdict";
@@ -27,7 +25,7 @@ export function FitPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <section className="page">
       <PageTitle title="What if I buy this?" back={{ href: "/portfolio", label: "Portfolio" }}>
-        Try an amount and see what it does to your mix and your rules. A great company can still be a poor addition if you already own plenty like it.
+        See the most you can add within your own limits, or try an amount to see what it does to your mix. A great company can still be a poor addition if you already own plenty like it.
       </PageTitle>
       <Suspense fallback={<LoadingScreen parts={["form"]} />}>
         <FitContent searchParams={searchParams} />
@@ -62,57 +60,57 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
       </label>
       <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm sm:col-span-1">
         Amount to add
-        <input name="amount" required inputMode="decimal" defaultValue={first(params.amount) ?? ""} placeholder="e.g. 2000" className={`${input} figure`} />
+        <input name="amount" inputMode="decimal" defaultValue={first(params.amount) ?? ""} placeholder="Empty for the most" className={`${input} figure`} />
       </label>
       <button type="submit" className="btn-primary col-span-2 sm:col-span-1">
         Check
       </button>
     </form>
   );
-  if (!code || !parsedAmount) return <div className="mt-6">{form}</div>;
-  if ("error" in parsedAmount) return <Result form={form}><Notice>{parsedAmount.error}</Notice></Result>;
+  if (!code) return <div className="mt-6">{form}</div>;
+  if (parsedAmount && "error" in parsedAmount) return <Result form={form}><Notice>{parsedAmount.error}</Notice></Result>;
 
   const master = securityMasterRepository(db);
   const security = (await master.findActive(exchange, [code])).get(code);
   if (!security) return <Result form={form}><Notice>{code} on {exchange} is not in Orion yet. Add it to a watchlist or enter a trade first.</Notice></Result>;
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const snapshot = await portfolioSnapshot(db, user.id, today);
-  const healthy = snapshot.accounts.filter((a) => !a.problem);
-  const bases = [...new Set(healthy.map((a) => a.account.baseCurrency))];
-  if (bases.length > 1) return <Result form={form}><Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice></Result>;
-  const base = bases[0] ?? "AUD";
-  const ids = [...new Set([...healthy.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)), security.id])];
-  const [securities, sectors, policy, expected] = await Promise.all([
-    master.findByIdsWithExchange(ids),
-    sectorsRepository(db, user.id).forSecurities(ids),
-    investmentPolicyRepository(db, user.id).effective(),
-    expectedReturnsNow(db, user.id, ids, today),
-  ]);
-  const { positions, unpriced } = fitPositions(healthy, securities, sectors, expected);
-  const candidateExpected = expected.get(security.id);
-  const fit = portfolioFit(
-    positions,
-    {
-      securityId: security.id,
-      label: security.ticker,
-      amount: parsedAmount.amount,
-      sector: sectors.get(security.id) ?? null,
-      speculative: candidateExpected?.riskTier ? candidateExpected.riskTier === "speculative" : null,
-      fund: security.type === "etf",
-      country: countryOfExchange(exchange),
-      currency: security.currency,
-      expectedReturn: candidateExpected?.expectedReturn ?? null,
-    },
-    policy,
-    policy.requiredReturnPercent,
-  );
+  const checked = await loadPurchaseFit(db, user.id, { ...security, exchangeCode: exchange }, parsedAmount?.amount ?? null, today);
+  if (checked.status === "mixed-currencies") return <Result form={form}><Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice></Result>;
 
   return (
     <Result form={form}>
-      <FitTables fit={fit} code={security.ticker} amount={priceText(parsedAmount.amount, base)} suggestedPolicy={policy.versionNumber === 0} />
-      {unpriced.length > 0 && <p className="text-sm text-muted">Left out because they have no recent price: {unpriced.join(", ")}.</p>}
+      <Room code={security.ticker} checked={checked} today={today} />
+      {checked.fit && parsedAmount && <FitTables fit={checked.fit} code={security.ticker} amount={priceText(parsedAmount.amount, checked.currency)} suggestedPolicy={checked.suggestedPolicy} />}
+      {checked.unpriced.length > 0 && <p className="text-sm text-muted">Left out because they have no recent price: {checked.unpriced.join(", ")}.</p>}
+      {checked.skipped.length > 0 && <p className="text-sm text-muted">Left out until their trades add up: {checked.skipped.join(", ")}.</p>}
     </Result>
+  );
+}
+
+/** The most that fits within ollie's own limits (D-200). */
+function Room({ code, checked, today }: { code: string; checked: Extract<PurchaseFit, { status: "checked" }>; today: PlainDate }) {
+  const { headline, lines } = roomText(code, checked);
+  const { units } = checked;
+  return (
+    <Section title="How much fits">
+      <div className="card p-4">
+        <p className="text-xl leading-snug font-semibold">{headline}</p>
+        {units && units.count.greaterThan(0) && (
+          <p className="mt-1 text-sm text-muted">
+            That is {grouped(units.count, 0)} {units.count.equals(1) ? "share" : "shares"} at {priceText(units.price, checked.currency)}, the close on {shortDate(units.priceDate, today)}.
+          </p>
+        )}
+        {lines.length > 0 && (
+          <ul aria-label="What each limit leaves" className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-[0.9375rem]">
+            {lines.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-sm text-muted">Worked out from {checked.suggestedPolicy ? "the limits Orion suggests" : "your own limits"}, with new money. It is the most that fits, not an amount to aim for.</p>
+      </div>
+    </Section>
   );
 }
 
