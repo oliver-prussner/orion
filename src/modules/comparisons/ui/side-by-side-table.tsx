@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { RANKING_YEARS } from "@/core/portfolio";
 import { shownScore } from "@/core/research/opportunity-ranking";
+import { verdictTitle } from "@/core/research/opportunity-words";
 import { priceText, type Decimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 import { PhoneTable } from "@/lib/ui/phone-table";
@@ -19,7 +21,7 @@ function score(run: SideBySideColumn["quality"], today: string): Answer {
   if (!run) return none("Not scored.");
   if (run.total === null) return none(`Not enough evidence, grade ${run.grade}.`);
   const shown = shownScore(run)!.toFixed(0);
-  return { short: shown, why: `${shown} out of 100, evidence grade ${run.grade}, ${shortDate(run.asOf, today)}.` };
+  return { short: shown, why: `${shown} out of 100, evidence grade ${run.grade}, ${shortDate(run.asOf, today)}.${run.verdict ? ` ${verdictTitle(run.verdict)}.` : ""}` };
 }
 
 const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: string) => Answer }[] = [
@@ -39,6 +41,25 @@ const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: s
         short: <span className={over ? "text-negative" : "text-positive"}>{over ? `${percent(c.valuationGap.negated())} over` : `${percent(c.valuationGap)} under`}</span>,
         why: `Most likely worth ${priceText(valuePerShare, currency)}, from ${priceText(low, currency)} to ${priceText(high, currency)}. Valued ${shortDate(asOf, today)}.`,
       };
+    },
+  },
+  {
+    label: "Expected a year",
+    answer: (c, today) => {
+      const e = c.expected;
+      if (!e?.expectedReturn) return none(e?.reason ?? "No valuation yet.");
+      return {
+        short: <span className={e.expectedReturn.isNegative() ? "text-negative" : undefined}>{percent(e.expectedReturn).replace("-", "\u2212")}</span>,
+        why: `What the valuation of ${shortDate(e.valuedOn, today)} expects over ${RANKING_YEARS} years${e.priceDate ? `, from the price on ${shortDate(e.priceDate, today)}` : ""}. An estimate.`,
+      };
+    },
+  },
+  {
+    label: "Fall in the bad case",
+    answer: (c) => {
+      const fall = c.expected?.downside;
+      if (!fall) return none("No bad case in a valuation yet.");
+      return fall.isPositive() && !fall.isZero() ? { short: percent(fall, 0), why: "How far the price would fall to reach the bad case's value." } : { short: "0%", why: "The price is already at or below the bad case's value." };
     },
   },
   {
