@@ -72,7 +72,7 @@ function Digest({ d }: { d: DailyDigest }) {
           </Section>
         )}
         <p className="max-w-prose text-sm text-muted">
-          Unread alerts from the last {DIGEST_DAYS} days. Each is a reason to look, never an instruction to trade.
+          Unread alerts from the last {DIGEST_DAYS} days. Each is a reason to look, never an instruction to trade. Either answer clears it, and tells Orion which alerts are worth sending.
           {d.forTheRecord > 0 && ` ${d.forTheRecord} routine ${d.forTheRecord === 1 ? "one is" : "ones are"} kept with the rest.`}{" "}
           <Link className="tap font-semibold text-accent" href="/automations">
             See all alerts
@@ -92,7 +92,8 @@ function Group({ title, items }: { title: string; items: readonly DigestItem[] }
             <Approval
               tag={title}
               title={i.title}
-              label="Done"
+              label="Useful"
+              answer={{ name: "rating", value: "worth_reading", second: { label: "Not useful", value: "not_useful" } }}
               doneLabel="Done"
               doneText={i.title}
               action={alertDoneAction}

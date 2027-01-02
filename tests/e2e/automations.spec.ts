@@ -56,14 +56,14 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   const alert = page.getByRole("list", { name: "New alerts" }).getByRole("listitem").filter({ hasText: `${code} closed above $10.00` });
   await expect(alert).toContainText(/Closed at \$10\.50 on 6 Jan( 2026)?, above your level of \$10\.00 \(5\.0% above\)\./);
   await expect(alert).toContainText("Review today");
-  await alert.getByRole("button", { name: "Done", exact: true }).click();
+  await alert.getByRole("button", { name: "Not useful" }).click();
   await expect(alert.getByRole("button", { name: "Undo" })).toBeVisible();
   await page.reload();
   await expect(alert).toHaveCount(0);
 
-  // Rating an alert feeds the proof-of-value check (D-033).
+  // The answer can be changed later. Rating an alert feeds the proof-of-value check (D-033).
   const done = page.getByRole("list", { name: "Done alerts", exact: true }).getByRole("listitem").filter({ hasText: `${code} closed above $10.00` });
-  await done.getByText("Why Orion says this, and was it useful?").click();
+  await done.getByText("Why Orion says this").click();
   await done.getByRole("button", { name: "Useful", exact: true }).click();
   await expect(done.getByRole("button", { name: "Useful", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(done.getByRole("button", { name: "Not useful" })).toHaveAttribute("aria-pressed", "false");
@@ -74,7 +74,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   await expect(row).toContainText("1 met the rule, 0 new alerts.");
 
   await page.goto("/automations");
-  await done.getByText("Why Orion says this, and was it useful?").click();
+  await done.getByText("Why Orion says this").click();
   await done.getByRole("button", { name: "Remove" }).click();
   await expect(done).toHaveCount(0);
 

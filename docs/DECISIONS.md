@@ -1425,3 +1425,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Assume a rate (a made-up figure about ollie). Keep the rate outside the rules (two places for one setting).
 - **Trade-offs:** A gain can push income into the next band; the calculation uses one rate throughout.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-201 and D-202).
+
+## D-205 Finishing an alert says whether it was useful
+- **Decision:** The "Done" button on a new alert becomes two: "Useful" and "Not useful". Either one finishes the alert and records the rating. Undo takes both back. "Mark all done" still clears alerts without rating them, and a rating can be changed later under "Done".
+- **Why:** The proof scorecard (D-033, D-037) needs rated alerts, but rating was a separate step folded away on another screen, and the digest had none. One press now does both.
+- **Alternatives:** Ask for ratings in a reminder (one more chore). Count alerts nobody rated as useful (flatters Orion).
+- **Trade-offs:** Someone in a hurry may press without thinking; the rating can be changed.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).

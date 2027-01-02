@@ -118,7 +118,8 @@ function AlertCard({ alert: a, ticker }: { alert: AlertRow; ticker?: string }) {
         <Approval
           tag={ALERT_LEVEL_LABELS[a.level]}
           title={a.title}
-          label="Done"
+          label="Useful"
+          answer={{ name: "rating", value: "worth_reading", second: { label: "Not useful", value: "not_useful" } }}
           doneLabel="Done"
           doneText={a.title}
           action={alertDoneAction}
@@ -148,12 +149,12 @@ function More({ alert: a, ticker }: { alert: AlertRow; ticker?: string }) {
   return (
     <details className="group w-full">
       <summary className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm text-muted">
-        <Turning /> Why Orion says this, and was it useful?
+        <Turning /> Why Orion says this
       </summary>
       <div className="flex flex-col gap-3 pb-1">
         <Evidence evidence={a.evidence} ticker={ticker} />
         <div className="flex flex-wrap gap-2">
-          <RateAlert id={a.id} rating={a.rating} />
+          {a.readAt && <RateAlert id={a.id} rating={a.rating} />}
           <form action={dismissAlertAction}>
             <input type="hidden" name="id" value={a.id} />
             <button type="submit" className={quiet}>
