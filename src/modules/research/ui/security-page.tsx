@@ -82,7 +82,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
   const query = await searchParams;
   const part = parseCompanyPart(query.show);
   // From "Why did you buy…?" on Today: a trade already made, to write the reasons for (D-203).
-  const trade = z.object({ decided: z.enum(["buy", "sell"]), on: z.iso.date() }).safeParse(query);
+  const trade = z.object({ decided: z.enum(["buy", "sell", "hold"]), on: z.iso.date() }).safeParse(query);
   if (!databaseConfigured() || !z.uuid().safeParse(securityId).success) notFound();
   const ctx = await requireUserDb();
   if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;

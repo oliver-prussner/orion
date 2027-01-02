@@ -73,7 +73,7 @@ export function sellHref(exchange: string, ticker: string, units?: string): stri
   return `/portfolio/sell?holding=${encodeURIComponent(`${exchange}:${ticker}`)}${units ? `&units=${encodeURIComponent(units)}` : ""}`;
 }
 
-/** The company's decision form, opened and filled in for a trade already made. */
-export function explainTradeHref(securityId: string, action: "buy" | "sell", tradeDate: string): string {
+/** The company's decision form, opened and filled in for a trade already made, or for keeping the shares. */
+export function explainTradeHref(securityId: string, action: "buy" | "sell" | "hold", tradeDate: string): string {
   return `${companyPartHref(securityId, "notes")}&decided=${action}&on=${tradeDate}#record-decision`;
 }

@@ -4,7 +4,7 @@ import type { UnexplainedTrade } from "@/core/db/repositories/journal";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, plainDate, type Decimal, type PlainDate, type ReportedAction } from "@/core/finance";
 import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
-import { ruleText, type PortfolioRule, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
+import { belowRequiredText, ruleText, type PortfolioRule, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 import { sentence } from "@/core/research/waiting";
 import { fullDate, shortDate } from "@/lib/ui/dates";
 
@@ -15,7 +15,7 @@ const marketOf = (security: SecurityRow | undefined) => (security?.currency === 
 export type AttentionTag = "Decide" | "Fix" | "Read" | "Update" | "Check";
 
 export interface AttentionItem {
-  kind: "ledger" | "act-now" | "thesis-broken" | "policy" | "drafts" | "missing-entry" | "alerts" | "review-due" | "no-price" | "stale-price" | "data-quality" | "job-health" | "found" | "new-pick" | "trade-reasons";
+  kind: "ledger" | "act-now" | "thesis-broken" | "policy" | "drafts" | "missing-entry" | "alerts" | "review-due" | "no-price" | "stale-price" | "data-quality" | "job-health" | "found" | "new-pick" | "trade-reasons" | "below-required";
   tag: AttentionTag;
   /** The thing itself, in a few plain words. */
   title: string;
@@ -219,6 +219,18 @@ export function tradeItems(waiting: number): AttentionItem[] {
       href: "/portfolio/trades",
     },
   ];
+}
+
+/** Companies held that are expected to return less than required (D-207): a question with an answer to write down, not an instruction to sell. */
+export function belowRequiredItems(rules: PortfolioRules, today: PlainDate): AttentionItem[] {
+  if (rules.status !== "checked") return [];
+  return rules.belowRequired.map((b) => ({
+    kind: "below-required" as const,
+    tag: "Decide" as const,
+    title: `Is ${b.label} still worth keeping?`,
+    detail: `${belowRequiredText(b, rules.suggested)} Write down why you keep it, or what you will do.`,
+    href: explainTradeHref(b.securityId, "hold", today),
+  }));
 }
 
 /** How long after a trade Today still asks for its reasons. */

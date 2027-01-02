@@ -33,6 +33,7 @@ ${EVIDENCE_RULES_INSTRUCTIONS}
 - Look in particular for: how investors could lose money permanently; balance sheet, funding and dilution risks; customer, product or regulatory concentration; competitors and substitutes; management incentives, related-party dealings and past broken promises; accounting choices that flatter results; what the market price already assumes; and why the market might already be right.
 - For each argument, say what evidence would prove it wrong. Rate its severity: \`thesis_breaking\` (if true, owning the stock is a mistake), \`major\` or \`minor\`.
 - Do not use information dated after the bear case date.
+- Write only about the company. The case is read on its own by the person deciding, so leave out how you worked, which tools you used and what you had already seen: say that in your reply, outside the file.
 
 ## Structure
 

@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
 import { rankRules } from "@/core/portfolio";
-import { alertItems, approvalItems, attentionItems, brokenThesisItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems, tradeReasonItems } from "./attention";
+import { alertItems, approvalItems, attentionItems, belowRequiredItems, brokenThesisItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems, tradeReasonItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -75,12 +75,22 @@ describe("brokenThesisItems", () => {
       { rule: "max_position", status: "breaks", limitPercent: d(20), actualPercent: d(30), offenders: ["ZZA"] },
       { rule: "max_sector", status: "holds", limitPercent: d(35), actualPercent: d(34), offenders: [] },
     ]);
-    const checked = { status: "checked" as const, policy: {} as never, suggested: true, rules, routes: [], currency: "AUD", unpriced: [], skipped: [] };
+    const checked = { status: "checked" as const, policy: {} as never, suggested: true, rules, routes: [], currency: "AUD", belowRequired: [], unpriced: [], skipped: [] };
     expect(policyItems(checked)).toEqual([
       { kind: "policy", tag: "Decide", title: "One holding is over your size limit", detail: "Largest position: 30%, over the 20% limit (ZZA) (Orion's suggested policy).", href: "/portfolio/policy" },
     ]);
     expect(policyItems({ ...checked, suggested: false })[0]!.detail).toBe("Largest position: 30%, over the 20% limit (ZZA).");
     expect(policyItems({ status: "no-accounts" })).toEqual([]);
+    const low = { securityId: "s1", label: "ZZA", expectedReturn: d("0.05"), required: d("0.1"), downside: null, sharePercent: d(30) };
+    expect(belowRequiredItems({ ...checked, belowRequired: [low] }, plainDate("2027-01-03"))).toEqual([
+      {
+        kind: "below-required",
+        tag: "Decide",
+        title: "Is ZZA still worth keeping?",
+        detail: "Your valuation expects it to return about 5% a year over 3 years, below the 10% Orion suggests asking for. It is 30% of what you own. Write down why you keep it, or what you will do.",
+        href: "/research/security/s1?show=notes&decided=hold&on=2027-01-03#record-decision",
+      },
+    ]);
   });
 });
 

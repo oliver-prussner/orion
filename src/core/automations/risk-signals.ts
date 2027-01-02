@@ -300,8 +300,8 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
           key,
           securityId,
           materiality: "material",
-          title: `${t(securityId)}: ${FILING_FLAG_LABELS[f.flag]}`,
-          reason: `${f.title}. Announced ${f.occurredOn}${f.timing ? `, ${TIMING_LABELS[f.timing]}` : ""}. ${FLAG_ADVICE[f.flag]} Source: ${source}.`,
+          title: `${t(securityId)}: ${f.arrivedOn ? "report came late" : FILING_FLAG_LABELS[f.flag]}`,
+          reason: `${f.title}. Announced ${f.occurredOn}${f.timing ? `, ${TIMING_LABELS[f.timing]}` : ""}. ${f.arrivedOn ? `The report itself was filed on ${f.arrivedOn}. Read why it was late, and what it says about the company's controls.` : FLAG_ADVICE[f.flag]} Source: ${source}.`,
           figures: { signal: "filing_red_flag", flag: f.flag, timing: f.timing, eventId: f.eventId },
           evidence: [{ source, url: f.url }],
         });

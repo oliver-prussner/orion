@@ -52,7 +52,7 @@ const NOT_INSIDER_SALE = /\b(facility|unmarketable|small parcels?|recommend\w*|o
 
 /** Which red flag a stored event is, if any: SEC form and 8-K items, or an ASX announcement title. */
 export function filingRedFlag(e: Pick<OrionEvent, "kind" | "title" | "details" | "source">): FilingFlag | null {
-  const form = typeof e.details.form === "string" ? e.details.form.toUpperCase().replace(/\/A$/, "") : "";
+  const form = secForm(e);
   const items = Array.isArray(e.details.items) ? e.details.items.filter((i): i is string => typeof i === "string") : [];
   if (form.startsWith("NT ")) return "late_report";
   if (form === "8-K" && items.includes("4.02")) return "restatement";
@@ -107,19 +107,37 @@ export interface FlaggedFiling {
   readonly securityIds: readonly string[];
   readonly flag: FilingFlag | null;
   readonly timing: FilingTiming | null;
+  /** For a notice that a report will be late: the day the report itself came, when it has. */
+  readonly arrivedOn?: string;
   readonly title: string;
   readonly occurredOn: string;
   readonly source: string;
   readonly url: string | null;
 }
 
+type FlaggableEvent = Pick<OrionEvent, "id" | "kind" | "category" | "title" | "details" | "source" | "publishedAt" | "materiality" | "occurredOn" | "url" | "securities" | "status">;
+
+const secForm = (e: Pick<OrionEvent, "details">) => (typeof e.details.form === "string" ? e.details.form.toUpperCase().replace(/\/A$/, "") : "");
+
+/** The day the report a US late notice is about was filed, or undefined while it is still out. */
+function lateReportArrived(notice: FlaggableEvent, known: readonly FlaggableEvent[]): string | undefined {
+  const report = secForm(notice).replace(/^NT /, "");
+  if (report === secForm(notice)) return undefined;
+  const ids = new Set(notice.securities.map((s) => s.id));
+  return known
+    .filter((e) => e.status === "active" && e.source === notice.source && secForm(e) === report && e.occurredOn >= notice.occurredOn && e.securities.some((s) => ids.has(s.id)))
+    .map((e) => e.occurredOn)
+    .sort()[0];
+}
+
 /**
  * The stored events that carry a red flag, or a notable or material release at
  * a quiet time. Routine items released at a quiet time are left out, and so is
  * a second copy of the same flag for the same companies on the same day (the
- * source sometimes lists one announcement twice).
+ * source sometimes lists one announcement twice). `known` is everything
+ * stored, to see whether a late report has come since.
  */
-export function flaggedFilings(events: readonly Pick<OrionEvent, "id" | "kind" | "category" | "title" | "details" | "source" | "publishedAt" | "materiality" | "occurredOn" | "url" | "securities" | "status">[]): FlaggedFiling[] {
+export function flaggedFilings(events: readonly FlaggableEvent[], known: readonly FlaggableEvent[] = events): FlaggedFiling[] {
   const out: FlaggedFiling[] = [];
   const seen = new Set<string>();
   for (const e of events) {
@@ -132,7 +150,8 @@ export function flaggedFilings(events: readonly Pick<OrionEvent, "id" | "kind" |
       if (seen.has(key)) continue;
       seen.add(key);
     }
-    out.push({ eventId: e.id, securityIds: e.securities.map((s) => s.id), flag, timing: quiet, title: readableTitle(e), occurredOn: e.occurredOn, source: e.source, url: e.url });
+    const arrivedOn = flag === "late_report" ? lateReportArrived(e, known) : undefined;
+    out.push({ eventId: e.id, securityIds: e.securities.map((s) => s.id), flag, timing: quiet, ...(arrivedOn && { arrivedOn }), title: readableTitle(e), occurredOn: e.occurredOn, source: e.source, url: e.url });
   }
   return out;
 }

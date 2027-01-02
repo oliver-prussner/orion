@@ -556,7 +556,7 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const late = recentEvents.filter((e) => !events.includes(e) && isNewToOrion(e, runDate, SHORTS_LOOKBACK_DAYS));
   const bigNews = await bigNewsAtFollowed(deps, [...events, ...late.filter((e) => compareDates(e.occurredOn, addDays(runDate, -BIG_NEWS_CATCH_UP_DAYS)) >= 0)], runDate, scoped);
   const told = new Set(bigNews.map((n) => n.eventId));
-  const filings = [...flaggedFilings(events).filter((f) => f.flag !== null || !told.has(f.eventId)), ...flaggedFilings(late).filter((f) => f.flag !== null)]
+  const filings = [...flaggedFilings(events, recentEvents).filter((f) => f.flag !== null || !told.has(f.eventId)), ...flaggedFilings(late, recentEvents).filter((f) => f.flag !== null)]
     .map((f) => ({ ...f, securityIds: f.securityIds.filter(scoped) }))
     .filter((f) => f.securityIds.length > 0);
   const linked = await linkedEvents(deps, runDate, scoped);
