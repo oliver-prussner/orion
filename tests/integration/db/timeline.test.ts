@@ -46,6 +46,20 @@ beforeAll(async () => {
 });
 
 describe("What changed timeline", () => {
+  it("shows a score capped by a hard rule as the cap", async () => {
+    const scored = (await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "CAP", name: "CAPPED EXAMPLE LTD", type: "stock", currency: "AUD" }, ALICE, "test")).id;
+    const run = (total: string, verdict: string, at: string) =>
+      client.query(
+        `insert into score_runs (user_id, security_id, kind, template_id, template_version, as_of, total, raw_total, low, high, grade, coverage, strongest, weakest, inputs, pillars, missing, verdict, trigger, created_at)
+         values ($1, $2, 'opportunity', 'opportunity', 2, '2026-12-01', $3, $3, '40', '60', 'B', 1, 'fit', 'downside', '{}', '[]', '[]', $4::jsonb, 'user', $5)`,
+        [ALICE, scored, total, verdict, at],
+      );
+    await run("51.1", '{"score":"51.1","capped":false,"action":"not_now","reasons":[]}', "2026-12-01T00:00:00Z");
+    await run("58.1", '{"score":"50","capped":true,"action":"wait_for_price","reasons":[]}', "2026-12-02T00:00:00Z");
+    const { scores } = await timelineRepository(db, ALICE).rows([scored], new Date("2026-01-01T00:00:00Z"));
+    expect(scores.map((r) => [r.previousTotal, r.total])).toEqual([[null, "51.1"], ["51.1", "50"]]);
+  });
+
   it("joins thesis versions, indicator changes, claim verdicts and promises with labels and sources", async () => {
     const rows = await timelineRepository(db, ALICE).rows([securityId], new Date("2026-01-01T00:00:00Z"));
     // Three checks, but only two changes: the first result and pass -> fail.

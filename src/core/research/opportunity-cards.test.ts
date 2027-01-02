@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { LatestExpectedReturn } from "@/core/db/repositories/valuations";
-import { buyBelowFromExpected, fitWarnings, pickSince, pickSummaries, weeklyPicks, type OpportunityCard } from "./opportunity-cards";
+import { buyBelowFromExpected, fitWarnings, pickSince, pickSummaries, weeklyPicks, whyPicked, type OpportunityCard } from "./opportunity-cards";
 
 const D = toDecimal;
 const card = (ticker: string, score: number, action: OpportunityCard["action"], over: Partial<OpportunityCard> = {}): OpportunityCard => ({
@@ -45,6 +45,20 @@ describe("weekly picks", () => {
 
   it("says nothing clears the bar with an empty list", () => {
     expect(weeklyPicks([card("B", 70, "not_now")]).picks).toEqual([]);
+  });
+});
+
+describe("why a company is a pick", () => {
+  const buyBelow = { price: D(20), currency: "USD" as const, targetReturn: D("0.13"), years: 3 as const };
+  const at = (close: number, currency: "USD" | "AUD" = "USD") => whyPicked({ ...card("A", 80, "buy_candidate"), buyBelow, price: { close: D(close), currency, date: plainDate("2026-12-19") } });
+
+  it("says how far the price is below the buy price, when it is and both are in one currency", () => {
+    const line = "Strongest: Expected return; weakest: Catalysts.";
+    // 1 - 12 / 20 = 40%.
+    expect(at(12)).toBe(`The price is 40% below the most Orion would pay. ${line}`);
+    expect(at(21)).toBe(line);
+    expect(at(12, "AUD")).toBe(line);
+    expect(whyPicked(card("A", 80, "buy_candidate"))).toBe(line);
   });
 });
 

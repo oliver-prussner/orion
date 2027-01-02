@@ -124,9 +124,13 @@ export function timelineRepository(db: Database, userId: string) {
       const [scores, valuations, theses, checks, reviews, promises, research] = await Promise.all([
         db.execute(sql`
           select * from (
-            select id, security_id, kind::text as kind, as_of::text as as_of, total::text as total, grade, created_at,
-              lag(total::text) over (partition by security_id, kind order by created_at) as previous_total
-            from score_runs where user_id = ${userId} and security_id in (${ids})
+            select id, security_id, kind, as_of, total, grade, created_at, lag(total) over (partition by security_id, kind order by created_at) as previous_total
+            from (
+              -- A score capped by a hard rule is the cap, as every screen shows it (shownScore).
+              select id, security_id, kind::text as kind, as_of::text as as_of, grade, created_at,
+                case when verdict->>'capped' = 'true' and verdict->>'score' is not null then verdict->>'score' else total::text end as total
+              from score_runs where user_id = ${userId} and security_id in (${ids})
+            ) shown
           ) s where created_at >= ${at}::timestamptz order by created_at`),
         db.execute(sql`
           select * from (

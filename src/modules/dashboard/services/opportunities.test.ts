@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ScoreRun } from "@/core/db/repositories/score-runs";
 import { toDecimal } from "@/core/finance";
 import { rankOpportunities } from "@/core/research/opportunity-ranking";
-import { opportunityCards, riskWords } from "./opportunities";
+import { mainRiskOf, opportunityCards, riskWords } from "./opportunities";
 
 const run = (over: Partial<ScoreRun> & Pick<ScoreRun, "kind">): ScoreRun => ({
   id: "r",
@@ -64,6 +64,17 @@ describe("opportunityCards", () => {
     expect(cards[1]!.provenWrong).toEqual([]);
     expect(more).toBe(0);
     expect(notEnoughEvidence).toEqual([{ securityId: "c", ticker: "CCC", asOf: "2026-12-19" }]);
+  });
+
+  it("names the main risk in the case against while nothing says when to give up", () => {
+    const against = (mainRisk: string | null) => new Map([["a", { summary: "Summary.", verdict: "moderate" as const, versionNumber: 1, mainRisk }]]);
+    const wrongIf = (over: object) => opportunityCards({ ...empty, ranking, securities, ...over }).cards[0]!.provenWrong;
+    expect(wrongIf({ bearCases: against("The supply deal ends.") })).toEqual(["The main risk in the case against comes true: The supply deal ends."]);
+    expect(wrongIf({ bearCases: against("The supply deal ends."), killCriteria: new Map([["a", ["Sales fall."]]]) })).toEqual(["Sales fall."]);
+    expect(wrongIf({ bearCases: against(null) })).toEqual([]);
+    expect(mainRiskOf([{ title: "First", severity: "major" }, { title: "Breaks it", severity: "thesis_breaking" }])).toBe("Breaks it");
+    expect(mainRiskOf([{ title: "First", severity: "major" }])).toBe("First");
+    expect([mainRiskOf([]), mainRiskOf("old")]).toEqual([null, null]);
   });
 
   it("keeps to the limit and counts the rest", () => {

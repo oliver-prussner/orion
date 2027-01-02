@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -37,6 +38,17 @@ export interface BearCaseSummary {
   readonly summary: string;
   readonly verdict: "strong" | "moderate" | "weak" | "insufficient_evidence";
   readonly versionNumber: number;
+  /** The title of its strongest argument: one that would break the idea, or else its first. */
+  readonly mainRisk?: string | null;
+}
+
+const RankedArguments = z.array(z.object({ title: z.string(), severity: z.string() }));
+
+/** The main risk in a stored case against. Null when it has no arguments or an old shape. */
+export function mainRiskOf(stored: unknown): string | null {
+  const parsed = RankedArguments.safeParse(stored);
+  if (!parsed.success) return null;
+  return (parsed.data.find((a) => a.severity === "thesis_breaking") ?? parsed.data[0])?.title ?? null;
 }
 
 export interface BearValue {
@@ -91,7 +103,7 @@ export interface OpportunityCard {
   reasons: string[];
   bearCase: BearCaseSummary | null;
   bearValue: BearValue | null;
-  /** What would prove the idea wrong: the idea card's answer, then thesis kill criteria. */
+  /** What would prove the idea wrong: the idea card's answer, then thesis kill criteria. With neither, the main risk in the case against. */
   provenWrong: string[];
   followed: "held" | "watched" | "found";
   buyBelow: BuyBelow | null;
@@ -118,6 +130,8 @@ export function opportunityCards(inputs: OpportunityCardInputs, limit = OPPORTUN
     if (!r.rulesApplied) reasons.push("Scored before the hard rules existed: no caps were checked.");
     reasons.push(pillarLine(r.opportunity));
     const invalidation = inputs.invalidation.get(r.securityId);
+    const written = [...(invalidation ? [invalidation] : []), ...(inputs.killCriteria.get(r.securityId) ?? [])];
+    const mainRisk = inputs.bearCases.get(r.securityId)?.mainRisk;
     return {
       securityId: r.securityId,
       ticker,
@@ -133,7 +147,7 @@ export function opportunityCards(inputs: OpportunityCardInputs, limit = OPPORTUN
       reasons,
       bearCase: inputs.bearCases.get(r.securityId) ?? null,
       bearValue: inputs.bearValues.get(r.securityId) ?? null,
-      provenWrong: [...(invalidation ? [invalidation] : []), ...(inputs.killCriteria.get(r.securityId) ?? [])],
+      provenWrong: written.length > 0 || !mainRisk ? written : [`The main risk in the case against comes true: ${mainRisk.replace(/\.$/, "")}.`],
       followed: inputs.followed?.get(r.securityId) ?? "found",
       buyBelow: inputs.buyBelow?.get(r.securityId) ?? null,
       price: inputs.prices?.get(r.securityId) ?? null,
@@ -235,6 +249,12 @@ export interface PickSummary {
   readonly fitWarnings: readonly string[];
 }
 
+/** Why a company is a pick, in a sentence or two: how far its price is below the buy price, then what its score is strongest and weakest on. */
+export function whyPicked(c: Pick<OpportunityCard, "price" | "buyBelow" | "reasons">): string {
+  const gap = c.price && c.buyBelow && c.buyBelow.currency === c.price.currency && c.price.close.lessThan(c.buyBelow.price) ? toDecimal(1).minus(c.price.close.dividedBy(c.buyBelow.price)).times(100) : null;
+  return [gap?.greaterThanOrEqualTo(1) ? `The price is ${gap.toFixed(0)}% below the most Orion would pay.` : null, c.reasons[0] && `${c.reasons[0].replace(/\.$/, "")}.`].filter(Boolean).join(" ");
+}
+
 export function pickSummaries(picks: readonly OpportunityCard[]): PickSummary[] {
   return picks.map((c) => ({
     securityId: c.securityId,
@@ -249,7 +269,7 @@ export function pickSummaries(picks: readonly OpportunityCard[]): PickSummary[] 
     price: c.price ? `${c.price.close.toFixed(2)} ${c.price.currency} (${c.price.date})` : null,
     atOrBelowBuyBelow: c.buyBelow && c.price && c.buyBelow.currency === c.price.currency ? c.price.close.lessThanOrEqualTo(c.buyBelow.price) : null,
     riskRating: c.risk?.rating.rating ?? null,
-    topReason: c.reasons[0] ?? "",
+    topReason: whyPicked(c),
     bearCase: c.bearCase?.summary ?? null,
     provenWrongIf: c.provenWrong[0] ?? null,
     fitWarnings: c.fitWarnings,
@@ -335,7 +355,7 @@ export async function loadOpportunityCards(
     risk.set(id, currencies.size === 1 ? priceRisk(own) : null);
   }
   const bearCases = new Map<string, BearCaseSummary>();
-  for (const [id, row] of published) bearCases.set(id, { summary: row.summary, verdict: row.verdict, versionNumber: row.versionNumber });
+  for (const [id, row] of published) bearCases.set(id, { summary: row.summary, verdict: row.verdict, versionNumber: row.versionNumber, mainRisk: mainRiskOf(row.arguments) });
   const bearValues = new Map<string, BearValue>();
   for (const [id, v] of values) bearValues.set(id, { bearValue: v.bearValue, currency: v.currency, versionNumber: v.versionNumber });
 
