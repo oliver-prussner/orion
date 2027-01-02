@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, max } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { PillarsSchema, readPillars, type ThesisIndicator, type ThesisPillar } from "@/core/theses/structure";
 import * as schema from "../schema";
-import { auditLog, theses, thesisDrafts } from "../schema";
+import { auditLog, researchReports, researchVersions, theses, thesisDrafts, valuationVersions } from "../schema";
 import { journalRepository } from "./journal";
 import { researchRepository } from "./research";
 
@@ -37,6 +37,12 @@ export interface ThesisDraft {
   readonly createdAt: Date;
 }
 
+/** What ollie accepted after a proposal was written, so its figures and facts may be old (D-190). */
+export type Overtaken = "research" | "valuation";
+export interface WaitingThesisDraft extends ThesisDraft {
+  readonly overtakenBy: readonly Overtaken[];
+}
+
 /** A proposed thesis that cannot be stored; the message says what to fix. */
 export class ThesisDraftError extends Error {
   constructor(message: string) {
@@ -68,6 +74,26 @@ const toDraft = (r: typeof thesisDrafts.$inferSelect): ThesisDraft => ({
  */
 export function thesisDraftsRepository(db: Database, userId: string) {
   const mine = (id: string) => and(eq(thesisDrafts.userId, userId), eq(thesisDrafts.id, id), eq(thesisDrafts.status, "pending"));
+
+  /** When the newest accepted research and valuation of each company came, by security. */
+  async function acceptedAt(securityIds: readonly string[]) {
+    const ids = [...new Set(securityIds)];
+    const [research, valuations] = await Promise.all([
+      db
+        .select({ securityId: researchReports.securityId, at: max(researchVersions.publishedAt) })
+        .from(researchVersions)
+        .innerJoin(researchReports, eq(researchReports.id, researchVersions.reportId))
+        .where(and(eq(researchReports.userId, userId), eq(researchVersions.status, "published"), inArray(researchReports.securityId, ids)))
+        .groupBy(researchReports.securityId),
+      db
+        .select({ securityId: valuationVersions.securityId, at: max(valuationVersions.createdAt) })
+        .from(valuationVersions)
+        .where(and(eq(valuationVersions.userId, userId), inArray(valuationVersions.securityId, ids)))
+        .groupBy(valuationVersions.securityId),
+    ]);
+    const byId = (rows: typeof research) => new Map(rows.map((r) => [r.securityId, r.at]));
+    return { research: byId(research), valuation: byId(valuations) };
+  }
 
   return {
     /** Stores a proposal resting on the company's published research, replacing one still waiting for the same company. */
@@ -105,14 +131,16 @@ export function thesisDraftsRepository(db: Database, userId: string) {
       });
     },
 
-    /** Proposals waiting for ollie, oldest first; for one company when given. */
-    async pending(securityId?: string): Promise<ThesisDraft[]> {
+    /** Proposals waiting for ollie, oldest first, each with what it has been overtaken by; for one company when given. */
+    async pending(securityId?: string): Promise<WaitingThesisDraft[]> {
       const rows = await db
         .select()
         .from(thesisDrafts)
         .where(and(eq(thesisDrafts.userId, userId), eq(thesisDrafts.status, "pending"), securityId ? eq(thesisDrafts.securityId, securityId) : undefined))
         .orderBy(thesisDrafts.createdAt);
-      return rows.map(toDraft);
+      if (rows.length === 0) return [];
+      const accepted = await acceptedAt(rows.map((r) => r.securityId));
+      return rows.map((r) => ({ ...toDraft(r), overtakenBy: (["research", "valuation"] as const).filter((kind) => (accepted[kind].get(r.securityId) ?? r.createdAt) > r.createdAt) }));
     },
 
     /** Proposals saved as theses since a time, newest first (so the page can show what the button did). */

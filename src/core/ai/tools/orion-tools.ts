@@ -1204,14 +1204,20 @@ const listResearchToRefresh = defineTool({
   name: "list_research_to_refresh",
   title: "Research that needs redoing",
   description:
-    "The \"Needs re-research\" queue: companies (held, watched, or only researched or scored, since picks rest on that work too) whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more, or whose valuation is over 30 days old on an exchange whose news Orion does not follow (trigger no_feed: look up the price and any results yourself). Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
+    "The \"Needs re-research\" queue: companies (held, watched, or only researched or scored, since picks rest on that work too) whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more, or whose valuation is over 30 days old on an exchange whose news Orion does not follow (trigger no_feed: look up the price and any results yourself). Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. thesesToRewrite names the proposed theses still waiting that were written before research or a valuation ollie has since accepted: read get_journal, get_research and get_valuations, then propose each again with save_thesis_draft, changing only what the newer work changed. Nothing is changed until ollie publishes.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
-    const items = await loadStaleResearch(ctx.db, ctx.userId, today(ctx));
+    const [items, theses] = await Promise.all([loadStaleResearch(ctx.db, ctx.userId, today(ctx)), thesisDraftsRepository(ctx.db, ctx.userId).pending()]);
+    const overtaken = theses.filter((t) => t.overtakenBy.length > 0);
+    const named = await securityMasterRepository(ctx.db).findByIdsWithExchange(overtaken.map((t) => t.securityId));
     return {
       count: items.length,
       items: items.map((i) => ({ ...i, link: `${ctx.origin}/research/security/${i.securityId}` })),
+      thesesToRewrite: overtaken.flatMap((t) => {
+        const s = named.get(t.securityId);
+        return s ? [{ security: `${s.exchangeCode}:${s.ticker}`, draftedOn: dateInTimeZone(t.createdAt, "Australia/Sydney"), newerAccepted: t.overtakenBy }] : [];
+      }),
       link: `${ctx.origin}/research#needs-re-research`,
     };
   },

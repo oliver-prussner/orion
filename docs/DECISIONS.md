@@ -1318,3 +1318,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Creating an "events" automation for ollie (a second automation to manage, and it alerts on every public event, followed or not). Leaving it to the weekly briefing (up to a week late).
 - **Trade-offs:** An "events" automation set up later would tell the same story twice. News up to 14 days old counts when Orion only just received it, so a newly followed company can bring a few alerts at once.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; carries out D-041).
+
+## D-190 A proposed thesis goes out of date when newer work is accepted
+- **Decision:** A proposed thesis written before research or a valuation that ollie has since accepted is marked out of date. It is left out of the button that saves them all, though it can still be saved on the company page, and `list_research_to_refresh` lists it for rewriting. Worked out on read from the dates; nothing is stored.
+- **Why:** On 2 January ten proposals waited with values and facts that the work accepted that day had replaced, and one press would have saved them all as ollie's own reasons.
+- **Alternatives:** Discarding them by program (loses pillars that are mostly still right). Swapping the figures in the text by program (the argument may no longer follow from them).
+- **Trade-offs:** A new version that changes nothing that matters also marks the proposal out of date.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; adds to D-064).

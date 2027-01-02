@@ -1,7 +1,7 @@
 import { fullDate, savedDay } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
-import type { ThesisDraft } from "@/core/db/repositories/thesis-drafts";
+import type { ThesisDraft, WaitingThesisDraft } from "@/core/db/repositories/thesis-drafts";
 import { Topic } from "@/lib/ui/kit";
 import { Approval } from "@/lib/ui/approval";
 import { saveAllThesisDraftsAction } from "./thesis-draft-actions";
@@ -57,26 +57,36 @@ function DraftDetail({ draft }: { draft: ThesisDraft }) {
   );
 }
 
+/** Says so when ollie accepted newer work after the proposal was written, so old figures are not saved unread. */
+function Overtaken({ draft }: { draft: WaitingThesisDraft }) {
+  if (draft.overtakenBy.length === 0) return null;
+  const what = draft.overtakenBy.map((kind) => (kind === "research" ? "newer research" : "a newer valuation")).join(" and ");
+  return <p className="text-sm font-medium">Out of date: you accepted {what} after this was written. It needs writing again from that before you save it.</p>;
+}
+
 /** On the company page: the thesis proposed for it, with Save and Discard. */
-export function ProposedThesis({ draft }: { draft: ThesisDraft }) {
+export function ProposedThesis({ draft }: { draft: WaitingThesisDraft }) {
   return (
     <div role="group" aria-label="Proposed reasons" className="flex flex-col gap-3 card p-4">
       <p className="text-xs text-muted">
         Proposed by {draft.proposer} on {fullDate(savedDay(draft.createdAt))} from research you accepted. They are not yours until you save them.
       </p>
+      <Overtaken draft={draft} />
       <DraftText draft={draft} />
       <ThesisDraftDecision draftId={draft.id} />
     </div>
   );
 }
 
-/** On Companies: every proposed thesis in full, with one button to save them all. */
-export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly ThesisDraft[]; labels: ReadonlyMap<string, string> }) {
+/** Every proposed thesis in full, with one button to save them all. One that newer accepted work has overtaken is named, and is not in the button. */
+export function ThesisDraftsWaiting({ drafts: all, labels }: { drafts: readonly WaitingThesisDraft[]; labels: ReadonlyMap<string, string> }) {
+  const drafts = all.filter((d) => d.overtakenBy.length === 0);
+  const old = all.filter((d) => d.overtakenBy.length > 0);
   const n = drafts.length;
   const name = (d: ThesisDraft) => labels.get(d.securityId) ?? "Unknown security";
   return (
-    <div id="thesis-drafts" className="scroll-mt-4">
-      <Approval
+    <div id="thesis-drafts" className="flex scroll-mt-4 flex-col gap-3">
+      {n > 0 && <Approval
         tag="Decide"
         title={n === 1 ? `Your reasons for owning ${name(drafts[0]!)}` : `Your reasons for owning ${n} companies`}
         label={n === 1 ? "Save as my reasons" : `Save all ${n} as my reasons`}
@@ -96,7 +106,21 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
             <DraftText draft={d} folded={n > 1} />
           </article>
         ))}
-      </Approval>
+      </Approval>}
+      {old.length > 0 && (
+        <p className="text-sm text-muted">
+          Out of date, and not saved by the button: you accepted newer research or a newer valuation after {old.length === 1 ? "this was" : "these were"} drafted. Claude needs to write {old.length === 1 ? "it" : "them"} again:{" "}
+          {old.map((d, i) => (
+            <span key={d.id}>
+              {i > 0 && ", "}
+              <Link href={companyHref(d.securityId, "thesis")} className="underline">
+                {name(d)}
+              </Link>
+            </span>
+          ))}
+          .
+        </p>
+      )}
     </div>
   );
 }

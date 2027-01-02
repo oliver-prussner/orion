@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 D-190: a proposed thesis written before research or a valuation ollie has since accepted is marked out of date, left out of "Save all", and listed for rewriting (`overtakenBy`, `thesesToRewrite` in `list_research_to_refresh`).
 - 2027-01-02 The early warning about results coming up reads the whole catalyst calendar, not only dates typed in by hand: a week ahead, or three weeks when only the last day allowed is known. It names what the report tests in ollie's reasons for owning.
 - 2027-01-02 The catalyst calendar expects every ASX mining company's quarterly activities report (Listing Rules 5.1 to 5.5), not only those whose cash flow report Orion has seen. Mining companies are told by name and sector (`isMiner`).
 - 2027-01-02 `get_research_instructions` says when ollie owns the company (`owned`), so its conclusion is written for an owner and not as a choice to start watching.
