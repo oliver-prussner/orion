@@ -2,6 +2,7 @@ import { Listing, listingNames, today } from "./listings";
 import { listManagementPromises, saveManagementPromises } from "./promise-tools";
 import { getResearchPipeline, saveLeads, saveResearchRun } from "./research-pipeline-tools";
 import { shownScore } from "@/core/research/opportunity-ranking";
+import { verdictWords } from "@/core/research/opportunity-words";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
@@ -472,7 +473,7 @@ const listWatchlists = defineTool({
   name: "list_watchlists",
   title: "Watchlists",
   description:
-    "ollie's watchlists with each item: date added, note, entry and target price, the last stored close, the latest quality and opportunity scores, and the buy-below price (the latest valuation's 3-year expected value at the policy's required return plus 3%) with whether the last close is at or below it.",
+    "ollie's watchlists with each item: date added, note, entry and target price, the last stored close, the latest quality and opportunity scores (the opportunity score after any hard rule, with its verdict in words), and the buy-below price (the latest valuation's 3-year expected value at the policy's required return plus 3%) with whether the last close is at or below it.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -488,6 +489,8 @@ const listWatchlists = defineTool({
     ]);
     const scoreOf = (r: { total: { toFixed(n: number): string } | null; grade: string; asOf: string } | undefined) =>
       r ? { total: r.total ? r.total.toFixed(1) : null, grade: r.grade, asOf: r.asOf } : null;
+    // The score after the hard rules, as every screen shows it, with the verdict in words.
+    const opportunityOf = (r: ScoreRun | undefined) => (r ? { ...scoreOf({ ...r, total: shownScore(r) })!, verdict: r.verdict ? verdictWords(r.verdict) : null } : null);
     const buyBelowOf = (id: string) => {
       const e = expected.get(id);
       const b = e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null;
@@ -512,7 +515,7 @@ const listWatchlists = defineTool({
         priceCurrency: i.item.priceCurrency,
         lastClose: closes.get(i.security.id) ?? null,
         qualityScore: scoreOf(scores.get(i.security.id)?.quality),
-        opportunityScore: scoreOf(scores.get(i.security.id)?.opportunity),
+        opportunityScore: opportunityOf(scores.get(i.security.id)?.opportunity),
         buyBelow: buyBelowOf(i.security.id),
       })),
     }));

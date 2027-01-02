@@ -172,6 +172,8 @@ export interface WatchlistRowView {
   ticker: string;
   name: string;
   exchangeCode: string;
+  /** An index fund or similar: it has no business to value, so no buy price. */
+  isFund: boolean;
   addedOn: string;
   note: string | null;
   entryPrice: string | null;
@@ -220,6 +222,7 @@ export function buildRows(
       ticker: v.security.ticker,
       name: v.security.name,
       exchangeCode: v.exchangeCode,
+      isFund: v.security.type === "etf",
       addedOn: v.item.addedOn,
       note: v.item.note,
       entryPrice: v.item.entryPrice,
@@ -368,13 +371,14 @@ export function orderRows(
     .map((x) => x.r);
 }
 
-/** The three groups of a list ordered by buy price: at it, waiting for it, and without one. Keeps the order given. */
-export function groupByBuyPrice(rows: readonly WatchlistRowView[], buyBelow: ReadonlyMap<string, BuyBelowView>): { ready: WatchlistRowView[]; waiting: WatchlistRowView[]; none: WatchlistRowView[] } {
+/** The groups of a list ordered by buy price: at it, waiting for it, without one, and funds, which never have one. Keeps the order given. */
+export function groupByBuyPrice(rows: readonly WatchlistRowView[], buyBelow: ReadonlyMap<string, BuyBelowView>): { ready: WatchlistRowView[]; waiting: WatchlistRowView[]; none: WatchlistRowView[]; funds: WatchlistRowView[] } {
   const status = (r: WatchlistRowView) => buyBelow.get(r.securityId)?.status ?? null;
   return {
     ready: rows.filter((r) => status(r) === "at_or_below"),
     waiting: rows.filter((r) => status(r) === "above" || status(r) === "no_price"),
-    none: rows.filter((r) => status(r) === null),
+    none: rows.filter((r) => status(r) === null && !r.isFund),
+    funds: rows.filter((r) => status(r) === null && r.isFund),
   };
 }
 

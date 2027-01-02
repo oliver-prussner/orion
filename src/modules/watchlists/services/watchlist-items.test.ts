@@ -288,6 +288,9 @@ describe("orderRows", () => {
   it("groups by buy price and reads the sort from the address", () => {
     const g = groupByBuyPrice(orderRows(rows, "buy-below", opportunity, buyBelow), buyBelow);
     expect([g.ready, g.waiting, g.none].map((list) => list.map((r) => r.ticker))).toEqual([["BBB"], ["DDD", "AAA"], ["CCC"]]);
+    // A fund has no business to value, so it is not "waiting" for a buy price.
+    const withFund = groupByBuyPrice([...rows, ...buildRows([{ ...view("FND"), security: { ...security("FND"), type: "etf" } }], new Map(), new Map(), null)], buyBelow);
+    expect([withFund.none, withFund.funds].map((list) => list.map((r) => r.ticker))).toEqual([["CCC"], ["FND"]]);
     expect([parseWatchlistSort("opportunity"), parseWatchlistSort("nope"), parseWatchlistSort(undefined)]).toEqual(["opportunity", "buy-below", "buy-below"]);
   });
 });
