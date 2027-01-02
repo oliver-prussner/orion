@@ -1383,3 +1383,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read every report's own data file for custom tags (slow, and each company names them differently). Leave it to the warning (nobody can act on it).
 - **Trade-offs:** If a company tags its total liabilities wrongly, the error now appears as a claim instead of a warning. The label shows how the figure was reached. Book value can differ from what redeeming the shares would cost.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-150 and D-171).
+
+## D-199 Claude's comparison with peers is kept beside the valuation
+- **Decision:** `save_us_peer_comparison` stores what `compare_us_peers` works out (D-193) as a comparables version: every figure, price and reason, so it can be worked out again. It is marked as made by Claude, in the snapshot and the audit log, and is saved at once without a press from ollie. The Peers tab shows it unless ollie has chosen peers, and the value page names it in one line as what the market pays. `get_valuations` returns it with the newest version.
+- **Why:** The comparison was lost when the session ended, and the Peers tab has been empty since the MVP. A forecast is easier to doubt with the market's price for similar companies beside it.
+- **Alternatives:** A draft for ollie to accept (one more press for something that decides nothing by itself). Filling ollie's peer set (the live comparison needs those companies followed and priced every day).
+- **Trade-offs:** It ages: the date is shown, and a newer one is a new version. Peers are Claude's judgement; the reasons are one press away.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-193).

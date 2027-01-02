@@ -1,10 +1,12 @@
-import { COMPARABLE_MULTIPLES, companyMultiples, MULTIPLE_LABELS, toDecimal, valueByComparables, type ComparablePeer, type Decimal, type PeerExclusionReason, type PlainDate } from "@/core/finance";
+import { COMPARABLE_MULTIPLES, companyMultiples, MULTIPLE_LABELS, toDecimal, valueByComparables, type ComparablePeer, type Decimal, type DecimalInput, type PeerExclusionReason, type PlainDate } from "@/core/finance";
+import type { ComparablesCompanyInput, ComparablesInputs } from "@/core/valuation/comparables-inputs";
 import { debtMayBeMissing, debtOf, freeCashOf, type FactSheet, type FactSheetResult } from "./fact-sheet";
 
 /**
  * What a US company would be worth on its peers' multiples (D-193): the
  * comparables method Orion already has (`valueByComparables`), fed with SEC
- * figures and closes read when asked, and not stored. A cross-check on a value,
+ * figures and closes read when asked. Stored only when Claude saves the
+ * comparison with a reason for each peer (D-199). A cross-check on a value,
  * never the value: it says what the market pays for similar companies, and the
  * market can be wrong about all of them at once.
  */
@@ -79,8 +81,7 @@ function whyNot({ facts, cover, newest, old }: FactSheet, close: DatedClose | un
 const excluded = (r: PeerExclusionReason) =>
   r.kind === "fiscal-year-end-gap" ? `Its figures end ${r.months} months from the company's.` : r.kind === "not-12-months" ? "Its figures do not cover twelve months." : `It is priced in ${r.priceCurrency} and reports in ${r.reportingCurrency}.`;
 
-/** The comparison as Claude reads it: money a share in US dollars, multiples to one decimal. */
-export function peerCheck(target: string, peers: readonly string[], sheets: readonly FactSheetResult[], closes: ReadonlyMap<string, DatedClose>) {
+function gather(target: string, peers: readonly string[], sheets: readonly FactSheetResult[], closes: ReadonlyMap<string, DatedClose>) {
   const read = new Map(sheets.map((s) => [s.security, usable(s, closes.get(s.security))]));
   const own = read.get(target);
   if (!own || "problem" in own) return { problem: `${target} can't be compared: ${own?.problem ?? "it was not read."}` };
@@ -91,6 +92,39 @@ export function peerCheck(target: string, peers: readonly string[], sheets: read
     if (r && !("problem" in r)) used.push(r);
     else left.push({ security: p, why: r?.problem ?? "It was not read." });
   }
+  return { own, used, left };
+}
+
+const text = (v: DecimalInput | null | undefined) => (v === null || v === undefined ? null : toDecimal(v).toString());
+
+/** The same comparison as the "Peers" screen stores one: every figure, price and reason, so it can be worked out again. */
+export function peerSnapshot(target: { readonly security: string; readonly id: string }, peers: readonly { readonly security: string; readonly reason: string }[], sheets: readonly FactSheetResult[], closes: ReadonlyMap<string, DatedClose>): { readonly inputs: ComparablesInputs } | { readonly problem: string } {
+  const read = gather(target.security, peers.map((p) => p.security), sheets, closes);
+  if ("problem" in read) return { problem: read.problem! };
+  const figures = ({ company: c }: Usable, id: string): ComparablesCompanyInput => ({
+    companyId: id, label: c.companyId, fiscalPeriod: `to ${c.periodEnd}`, periodEnd: c.periodEnd, months: c.months, currency: c.currency, unit: text(c.unit)!,
+    sharesOutstanding: text(c.sharesOutstanding)!, debt: text(c.debt)!, cash: text(c.cash)!, otherClaims: text(c.otherClaims) ?? "0",
+    revenue: text(c.revenue), ebitda: text(c.ebitda), ebit: text(c.ebit), netIncome: text(c.netIncome), bookEquity: text(c.bookEquity), freeCashFlow: text(c.freeCashFlow),
+    source: "SEC, twelve months",
+  });
+  const price = (u: Usable) => ({ price: text(u.company.price)!, priceCurrency: u.company.priceCurrency, priceDate: u.on });
+  const reasons = new Map(peers.map((p) => [p.security, p.reason]));
+  return {
+    inputs: {
+      format: 1,
+      madeBy: "claude",
+      target: { ...figures(read.own, target.id), ...price(read.own) },
+      peers: read.used.map((u) => ({ ...figures(u, u.company.companyId), ...price(u), reason: reasons.get(u.company.companyId)! })),
+      unavailable: read.left.map((l) => ({ label: l.security, reason: l.why.slice(0, 300) })),
+    },
+  };
+}
+
+/** The comparison as Claude reads it: money a share in US dollars, multiples to one decimal. */
+export function peerCheck(target: string, peers: readonly string[], sheets: readonly FactSheetResult[], closes: ReadonlyMap<string, DatedClose>) {
+  const read = gather(target, peers, sheets, closes);
+  if ("problem" in read) return { problem: read.problem! };
+  const { own, used, left } = read;
   const result = valueByComparables(own.company, used.map((u) => u.company));
   for (const e of result.excludedPeers) left.push({ security: e.companyId, why: excluded(e.reason) });
   const row = (u: Usable) => {

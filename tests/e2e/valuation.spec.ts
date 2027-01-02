@@ -220,6 +220,39 @@ test("value a company against its peers' multiples and save the version", async 
   await expect(page.getByText(/Last saved \(version 1/)).toContainText("$18.00 a share, from 13.00 to 23.00, using 1 measure and 3 peers");
 });
 
+test("a comparison Claude made shows its value, its companies and why each was chosen", async ({ page }) => {
+  const code = securityCode("PC");
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [security] = await sql`insert into securities (exchange_id, ticker, name, type, currency) select id, ${code}, 'E2E Compared By Claude', 'stock', 'USD' from exchanges where code = 'NYSE' returning id`;
+    const company = (id: string, label: string, revenue: string, price: string) => ({
+      companyId: id, label, fiscalPeriod: "to 2026-09-30", periodEnd: "2026-09-30", months: 12, currency: "USD", unit: "1", sharesOutstanding: "10", debt: "0", cash: "0", otherClaims: "0",
+      revenue, ebitda: null, ebit: null, netIncome: null, bookEquity: null, freeCashFlow: null, source: "SEC, twelve months", price, priceCurrency: "USD", priceDate: "2026-12-31",
+    });
+    const inputs = {
+      format: 1,
+      madeBy: "claude",
+      target: company(security!.id as string, `NYSE:${code}`, "100", "8"),
+      peers: [["A", "10"], ["B", "20"], ["C", "30"]].map(([l, p]) => ({ ...company(`p${l}`, `NYSE:PEER${l}`, "100", p!), reason: `Made-up reason ${l}.` })),
+      unavailable: [{ label: "NYSE:PEERD", reason: "A made-up bank." }],
+    };
+    await sql`insert into comparables_versions (user_id, security_id, version_number, as_of, currency, low_value_per_share, mid_value_per_share, high_value_per_share, multiples_used, inputs, outputs, notes)
+              values (${process.env.ORION_E2E_USER_ID!}, ${security!.id}, 1, '2027-01-02', 'USD', 15, 20, 25, 1, ${sql.json(inputs)}, '{}', 'Made-up note on growth.')`;
+    await page.goto(`/valuation?security=${security!.id}&show=peers`);
+  } finally {
+    await sql.end();
+  }
+  const section = page.getByRole("region", { name: "Comparable companies" });
+  await expect(section).toContainText("Claude compared it with 3 companies on 2 Jan 2027");
+  await expect(section).toContainText("US$20.00");
+  await expect(section).toContainText("Made-up note on growth.");
+  await expect(section).toContainText("NYSE:PEERD not used: A made-up bank.");
+  await section.getByText("Why these companies").click();
+  await expect(section.getByText("Made-up reason B.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your own peers" })).toBeVisible();
+  await expect((await axeBuilder(page)).include("#comparables").analyze().then((r) => r.violations)).resolves.toEqual([]);
+});
+
 test("open a valuation proposed through the connector, then save it as a version", async ({ page }) => {
   const code = securityCode("VD");
   // The hand-worked example (base 17.31 per share), saved as a draft the way the connector does.

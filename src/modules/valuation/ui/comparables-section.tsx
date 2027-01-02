@@ -42,6 +42,8 @@ export async function ComparablesSection({ db, userId, securityId, asOf, error }
     }
   }
   const latest = versions[0] ?? null;
+  // Claude's comparisons use companies Orion does not follow, so there is no live one to show in their place (D-199).
+  const shown = preview ? null : latest;
 
   return (
     <div id="comparables" className="scroll-mt-4">
@@ -52,9 +54,20 @@ export async function ComparablesSection({ db, userId, securityId, asOf, error }
               {error}
             </p>
           )}
-          {previewProblem && <p className="text-muted">{previewProblem}</p>}
+          {previewProblem && !shown && <p className="text-muted">{previewProblem}</p>}
+          {shown && (
+            <>
+              <p>
+                {shown.inputs.madeBy === "claude" ? "Claude compared it" : "Compared"} with {shown.inputs.peers.length} companies on {fullDate(shown.asOf)}. It shows what the market paid for similar companies that day, not what this one is
+                worth.
+              </p>
+              {shown.notes && <p>{shown.notes}</p>}
+              <Preview inputs={shown.inputs} result={runComparables(shown.inputs)} />
+              <PeerReasons inputs={shown.inputs} />
+            </>
+          )}
           {preview && <Preview inputs={preview.inputs} result={preview.result} />}
-          {latest && <SavedSummary version={latest} />}
+          {latest && preview && <SavedSummary version={latest} />}
           {versions.length > 1 && (
             <ul aria-label="Comparables versions" className="card divide-y divide-border px-4">
               {versions.map((v) => (
@@ -144,7 +157,7 @@ function Preview({ inputs, result }: { inputs: ComparablesInputs; result: Compar
       </div>
       <PhoneTable
         label="Implied value by multiple"
-        columns={["Measure", inputs.target.label, "Peers", "Worth"]}
+        columns={["Measure", inputs.target.label.split(":").at(-1)!, "Peers", "Worth"]}
         rows={rows.map(({ m, stats, implied }) => ({
           id: m,
           cells: [
@@ -175,9 +188,28 @@ function Preview({ inputs, result }: { inputs: ComparablesInputs; result: Compar
         </ul>
       )}
       <p className="text-sm text-muted">
-        From the latest annual statements ({inputs.target.fiscalPeriod} for {inputs.target.label}) and last stored prices. It assumes the peers are fairly priced.
+        {inputs.madeBy === "claude"
+          ? `From SEC filings, twelve months to ${fullDate(inputs.target.periodEnd)} for ${inputs.target.label}, and prices of ${fullDate(inputs.target.priceDate ?? inputs.target.periodEnd)}.`
+          : `From the latest annual statements (${inputs.target.fiscalPeriod} for ${inputs.target.label}) and last stored prices.`}{" "}
+        It assumes the peers are fairly priced.
       </p>
     </>
+  );
+}
+
+function PeerReasons({ inputs }: { inputs: ComparablesInputs }) {
+  return (
+    <details className="card px-4">
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Why these companies</summary>
+      <dl className="flex flex-col gap-3 pb-4">
+        {inputs.peers.map((p) => (
+          <div key={p.companyId}>
+            <dt className="font-semibold">{p.label}</dt>
+            <dd className="text-muted">{p.reason}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 

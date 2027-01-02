@@ -238,6 +238,24 @@ describe("the tools", () => {
     expect(await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] })).toMatchObject({ result: { companies: [{ shares: { maybeSplit: true } }] } });
   });
 
+  it("keeps a comparison with peers as a version made by Claude, and shows it beside the valuations (D-199)", async () => {
+    const names = ["SHEX", "PEA", "PEB", "PEC"];
+    await universeRepository(db).saveCompanies(names.map((ticker, i) => ({ cik: String(21 + i), name: `${ticker} Example Inc`, ticker, exchange: "NYSE" as const })), new Date("2026-12-02T00:00:00Z"));
+    for (const [i, ticker] of names.entries()) {
+      const s = await client.query<{ id: string }>("insert into securities (exchange_id, ticker, name, type, currency) select id, $1, $1 || ' Example Inc', 'stock', 'USD' from exchanges where code = 'NYSE' returning id", [ticker]);
+      await client.query("insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, '2027-01-19', $2, 'USD', 'test', 'personal', now())", [s.rows[0]!.id, 10 + i * 2]);
+    }
+    const peers = names.slice(1).map((t) => ({ security: `NYSE:${t}`, reason: "Made up: sells the same things to the same buyers." }));
+    const save = (more: object = {}) => call("save_us_peer_comparison", { security: "NYSE:SHEX", peers, ...more });
+    expect(await save({ peers: [...peers, peers[0]] })).toMatchObject({ ok: false });
+    // The same figures for all four, so it is worth what the middle one costs.
+    expect(await save({ notes: "Made-up note." })).toMatchObject({ ok: true, result: { versionNumber: 1, peersUsed: ["NYSE:PEA", "NYSE:PEB", "NYSE:PEC"], leftOut: [], range: { middle: "14.00" } } });
+    expect(await save()).toMatchObject({ ok: false, message: expect.stringContaining("whatChanged") });
+    expect(await save({ whatChanged: "Newer prices" })).toMatchObject({ ok: true, result: { versionNumber: 2 } });
+    const audit = await client.query("select actor from audit_log where entity_type = 'comparables_versions'");
+    expect(audit.rows).toEqual([{ actor: "automation" }, { actor: "automation" }]);
+  });
+
   it("finds a look saved under a ticker the company has given up", async () => {
     const look = { security: "NYSE:OLDX", name: "Old Example", lookedOn: "2027-01-09", price: "10", priceDate: "2027-01-08", bear: "4", base: "9", bull: "15", verdict: "set_aside", reason: "Made-up: sales are flat.", lookAgainBelow: "6.5" };
     expect(await call("save_first_looks", { looks: [look, { ...look, security: "NYSE:ELSE", name: "Older Example" }] })).toMatchObject({ ok: true });

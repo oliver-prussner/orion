@@ -4,7 +4,7 @@ import { peerLinesText } from "../services/peer-lines";
 import { savePeersAction } from "./actions";
 import { INPUT } from "./styles";
 
-export function PeersSection({ securityId, exchangeCode, peerSet, error }: { securityId: string; exchangeCode: string; peerSet: PeerSetView | null; error?: string }) {
+export function PeersSection({ securityId, exchangeCode, peerSet, error, compared = false }: { securityId: string; exchangeCode: string; peerSet: PeerSetView | null; error?: string; /** A saved comparison is shown above, with its own companies. */ compared?: boolean }) {
   const peers = peerSet?.peers ?? [];
   const text = peerLinesText(
     peers.map((p) => ({ exchange: p.exchangeCode, code: p.security.ticker, reason: p.member.reason })),
@@ -12,7 +12,7 @@ export function PeersSection({ securityId, exchangeCode, peerSet, error }: { sec
   );
   return (
     <div id="peers" className="scroll-mt-4">
-      <Section title="Peers">
+      <Section title={compared ? "Your own peers" : "Peers"}>
         {peers.length > 0 ? (
           <ul className="card divide-y divide-border px-4 text-[0.9375rem]">
             {peers.map((p) => (
@@ -23,7 +23,7 @@ export function PeersSection({ securityId, exchangeCode, peerSet, error }: { sec
             ))}
           </ul>
         ) : (
-          <p className="text-[0.9375rem] text-muted">No peers chosen yet. The comparison below values the company against these companies.</p>
+          <p className="text-[0.9375rem] text-muted">{compared ? "Choose companies yourself to compare with those instead." : "No peers chosen yet. The comparison below values the company against these companies."}</p>
         )}
         {peerSet?.set.notes && <p className="mt-2.5 text-[0.9375rem]">{peerSet.set.notes}</p>}
         {error && (
@@ -31,7 +31,7 @@ export function PeersSection({ securityId, exchangeCode, peerSet, error }: { sec
             {error}
           </p>
         )}
-        <details open={peers.length === 0 || Boolean(error)} className="card mt-3 px-4 text-[0.9375rem]">
+        <details open={(peers.length === 0 && !compared) || Boolean(error)} className="card mt-3 px-4 text-[0.9375rem]">
           <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Edit peers</summary>
           <form action={savePeersAction} className="flex max-w-2xl flex-col gap-4 pt-1 pb-4">
             <input type="hidden" name="securityId" value={securityId} />
