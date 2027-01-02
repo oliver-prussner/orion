@@ -94,6 +94,20 @@ function debtDoubt(facts: SecTrailing): "notFound" | "partly" | "interest" | "in
   return facts.international ? "international" : null;
 }
 
+/** Whether debt is probably missing from the figures: it pays more interest than the debt found explains, or interest on none. */
+export function debtMayBeMissing(facts: SecTrailing): boolean {
+  const doubt = debtDoubt(facts);
+  const pays = facts.from !== null && facts.interestIs !== "allFinanceCosts" && facts.lines.get("interest_expense")?.value.abs().greaterThan(0);
+  return doubt === "interest" || (doubt === "notFound" && Boolean(pays));
+}
+
+/** What buying and building cost over the period, and the cash left after it; null when a part is not given. */
+export function freeCashOf(lines: SecYear["lines"]): Decimal | null {
+  const cash = lines.get("operating_cash_flow")?.value;
+  const spent = sum(lines.get("capital_expenditure")?.value, lines.get("other_capital_expenditure")?.value);
+  return cash && spent ? cash.minus(spent) : null;
+}
+
 const INTEREST_IS = { paid: "paid in cash, not the expense", net: "after interest earned", allFinanceCosts: "all finance costs, which can hold losses on currencies and on its own notes" } as const;
 const millions = (v: Decimal | null | undefined, places = 1) => (v ? v.dividedBy(1_000_000).toFixed(places) : null);
 const sum = (...values: (Decimal | undefined)[]) => values.reduce<Decimal | undefined>((a, v) => (a && v ? a.plus(v) : (a ?? v)), undefined);
@@ -121,7 +135,7 @@ export function factSheetView(sheet: FactSheet) {
   const year = facts.deposits || debt || !facts.years[0] || !debtOf(facts.years[0].lines) ? null : facts.years[0];
   const cash = at("operating_cash_flow");
   const spent = sum(at("capital_expenditure"), at("other_capital_expenditure"));
-  const free = cash && spent ? millions(cash.minus(spent)) : null;
+  const free = millions(freeCashOf(facts.lines));
   const interest = at("interest_expense")?.abs();
   const beyond = sheet.figuresBehind ? null : sharesBeyondCover(cover, facts.averageBasic);
   // A company that gives its count by class has only old counts there, from before it did.
@@ -160,7 +174,7 @@ export function factSheetView(sheet: FactSheet) {
       ...(debt?.partly ? { debtPartlyFound: true } : {}),
       ...(year ? { debtAtYearEnd: `${millions(debtOf(year.lines)!.debt)} on ${year.end}` } : {}),
       ...(facts.debtHoldsLeases ? { debtHoldsFinanceLeases: true } : {}),
-      ...(doubt === "interest" || (doubt === "notFound" && facts.from && facts.interestIs !== "allFinanceCosts" && interest?.greaterThan(0)) ? { debtMayBeMissing: true } : {}),
+      ...(debtMayBeMissing(facts) ? { debtMayBeMissing: true } : {}),
       ...(sheet.loans.length > 0 ? { loansInTheReport: sheet.loans.slice(0, MOST_LOANS).map((l) => `${l.what}${l.of ? ` (${l.of})` : ""}: ${millions(l.value)}${l.unit === facts.currency ? "" : ` ${l.unit}`}`) } : {}),
       ...(facts.international ? {} : { financeLeases: millions(at("finance_leases")) }),
       ...(facts.international ? { leases: millions(facts.operatingLeases) } : { operatingLeases: millions(facts.operatingLeases) }),

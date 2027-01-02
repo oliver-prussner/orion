@@ -78,6 +78,7 @@ import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/c
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { loadGuidance } from "@/core/research/guidance-load";
 import { loadRecentFilings, NEWS_OPENED } from "@/core/research/recent-filings";
+import { peerCheck } from "@/core/research/peer-check";
 import { factSheetView, loadFactSheets } from "@/core/research/fact-sheet";
 import { capitalSheetBrief, capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { ISHARES_CREDIT, readFundLists } from "@/core/marketdata/adapters/ishares-holdings";
@@ -2423,6 +2424,28 @@ const getAsxCloses = defineTool({
 const MAX_US_CLOSES = 20;
 const US_LISTING = /^(NYSE|NASDAQ|OTC):/;
 
+/** Newest closes of US companies: Orion's own, or asked from Tiingo now. */
+async function usCloses(ctx: ToolContext, securities: readonly string[]) {
+  const wanted = [...new Set(securities)];
+  const stored = new Map<string, KnownClose>();
+  const prices = pricesRepository(ctx.db);
+  for (const [exchange, listings] of Map.groupBy(wanted, (l) => l.split(":")[0]!)) {
+    const known = await securityMasterRepository(ctx.db).findActive(exchange, listings.map((l) => l.slice(l.indexOf(":") + 1)));
+    const closes = await prices.latestCloses([...known.values()].map((s) => s.id), today(ctx));
+    for (const [ticker, s] of known) if (closes.has(s.id)) stored.set(`${exchange}:${ticker}`, { name: s.name, ...closes.get(s.id)! });
+  }
+  const key = process.env.TIINGO_API_KEY;
+  const month = new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1));
+  const asked = key ? await requestKeysSince(ctx.db, TIINGO_PROVIDER_ID, month) : [];
+  return loadUsCloses({
+    securities: wanted,
+    stored,
+    newest: lastTradingDayBefore(today(ctx), "NYSE"),
+    provider: key ? new TiingoProvider({ apiKey: key, store: providerResponsesRepository(ctx.db), now: () => ctx.now }) : null,
+    askedThisMonth: new Set(asked.flatMap((k) => tiingoShareOf(k) ?? [])),
+  });
+}
+
 const getUsCloses = defineTool({
   name: "get_us_closes",
   title: "Dated closing prices of US companies",
@@ -2430,25 +2453,31 @@ const getUsCloses = defineTool({
     `The newest close known for up to ${MAX_US_CLOSES} US companies, small ones included, each with its day and source: Orion's own stored price when it is of the last trading day, or else Tiingo's end-of-day price, asked for now. Prices are in US dollars, as traded and not adjusted for later splits. Always give the day with the price. old marks a close that is not of the last trading day, which can mean trading stopped. notFound gives the reason for each company without one. The free plan allows 50 questions an hour and a limited number of different companies a month, shared with the morning prices, so ask only for companies you are about to value, not for a whole screen. The prices are for ollie's own use: do not copy lists of them elsewhere. For ASX companies use get_asx_closes.`,
   input: z.object({ securities: z.array(Listing.refine((l) => US_LISTING.test(l), "US companies only: NYSE, NASDAQ or OTC.")).min(1).max(MAX_US_CLOSES) }),
   readOnly: true,
-  async run(ctx, { securities }) {
-    const wanted = [...new Set(securities)];
-    const stored = new Map<string, KnownClose>();
-    const prices = pricesRepository(ctx.db);
-    for (const [exchange, listings] of Map.groupBy(wanted, (l) => l.split(":")[0]!)) {
-      const known = await securityMasterRepository(ctx.db).findActive(exchange, listings.map((l) => l.slice(l.indexOf(":") + 1)));
-      const closes = await prices.latestCloses([...known.values()].map((s) => s.id), today(ctx));
-      for (const [ticker, s] of known) if (closes.has(s.id)) stored.set(`${exchange}:${ticker}`, { name: s.name, ...closes.get(s.id)! });
-    }
-    const key = process.env.TIINGO_API_KEY;
-    const month = new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1));
-    const asked = key ? await requestKeysSince(ctx.db, TIINGO_PROVIDER_ID, month) : [];
-    return loadUsCloses({
-      securities: wanted,
-      stored,
-      newest: lastTradingDayBefore(today(ctx), "NYSE"),
-      provider: key ? new TiingoProvider({ apiKey: key, store: providerResponsesRepository(ctx.db), now: () => ctx.now }) : null,
-      askedThisMonth: new Set(asked.flatMap((k) => tiingoShareOf(k) ?? [])),
-    });
+  run: (ctx, { securities }) => usCloses(ctx, securities),
+});
+
+const MIN_PEERS = 3;
+const MAX_COMPARED = 10;
+
+const compareUsPeers = defineTool({
+  name: "compare_us_peers",
+  title: "Compare a US company's price with its peers",
+  description:
+    `A cross-check on a rough value or a valuation: what one US company would be worth a share if it were priced like ${MIN_PEERS} to ${MAX_COMPARED} similar US companies, on sales, profit before interest, profit, book value and free cash flow over the last twelve months. Orion reads the figures from SEC and the closes, and does all the sums; nothing is stored. Choose the peers by what they sell, to whom and how they make money, before looking at their prices, and say in the research why each one fits; never choose them for the answer. A multiple needs ${MIN_PEERS} peers with a figure above zero; companies far outside the rest are left out and named. Compare salesGrowthLastYear and operatingMargin before reading anything into a gap: a company that grows slower or earns less deserves a lower multiple. It is what the market pays today, not what a company is worth, so never use it alone, and explain a large gap between it and your own value. Banks, foreign companies and companies with no report for over four months can't be compared here; warnings say what to check. Each new company counts towards the month's price allowance.`,
+  input: z.object({
+    security: Listing.refine((l) => US_LISTING.test(l), "US companies only: NYSE, NASDAQ or OTC."),
+    peers: z.array(Listing.refine((l) => US_LISTING.test(l), "US companies only: NYSE, NASDAQ or OTC.")).min(MIN_PEERS).max(MAX_COMPARED),
+  }),
+  readOnly: true,
+  async run(ctx, { security, peers }) {
+    const others = [...new Set(peers)].filter((p) => p !== security);
+    if (others.length < MIN_PEERS) throw new ToolInputError(`Give at least ${MIN_PEERS} different peers.`);
+    const all = [security, ...others];
+    const [sheets, prices] = await Promise.all([loadFactSheets(await universeRepository(ctx.db).companies(), all, today(ctx), { secUserAgent: process.env.SEC_USER_AGENT }), usCloses(ctx, all)]);
+    const closes = new Map(prices.closes.filter((c) => !c.old).map((c) => [c.security, { close: toDecimal(c.close), on: c.on }]));
+    const result = peerCheck(security, others, sheets, closes);
+    if ("problem" in result) throw new ToolInputError(result.problem!);
+    return { units: "US dollars a share; multiples in times", ...result };
   },
 });
 
@@ -2862,6 +2891,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listRecentFilings,
   getAsxCloses,
   getUsCloses,
+  compareUsPeers,
   checkRoughValue,
   listCheapCompanies,
   listSpecialSituations,

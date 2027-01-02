@@ -1341,3 +1341,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Drafts for ollie to accept (ten small presses a company for facts that are checked already). Reading guidance by program alone (D-173 quotes it for US companies, but which number is a commitment takes judgement).
 - **Trade-offs:** Choosing only kept or only broken promises would mislead, and a program can't see that: the tool tells Claude to record everything one document commits to before looking at the results. A quote in a picture can't be checked, so it is refused.
 - **Date:** 2027-01-02. **Status:** Decided (adds to PRODUCT_SPEC §18).
+
+## D-193 A cross-check against what the market pays for similar US companies
+- **Decision:** The connector tool `compare_us_peers` works out what one US company would be worth a share on the multiples of 3 to 10 peers Claude names. Figures come from SEC and closes from Orion's stored prices or Tiingo, all read when asked and not stored. The sums are those of the comparables screen (`valueByComparables`). Where some of a company's debt was probably not found, everything that rests on debt is left out for it. Banks, foreign filers and companies with no recent report are refused by name.
+- **Why:** The comparables screen has been there since the MVP and holds nothing, because it needs peers, accounts and prices stored for companies nobody follows. Every value Orion holds rests on forecasts alone.
+- **Alternatives:** Follow the peers so that the screen fills (takes price calls every morning for companies ollie has no interest in). A data site's ready-made multiples (terms, and no way to see the figures behind them).
+- **Trade-offs:** US companies only: there is no free source of accounts for the rest of the ASX. It says what the market pays today, so it can't find a whole industry that is dear or cheap; the tool says never to use it alone.
+- **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §5).

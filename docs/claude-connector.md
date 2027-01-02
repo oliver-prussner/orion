@@ -60,6 +60,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `list_recent_filings` | A US company's newest reports and announcements with the addresses of their press releases and slides, newest first; up to 3 companies, read from SEC's own list when asked (D-176) | No |
 | `get_asx_closes` | The newest dated close of up to 60 ASX companies, from Orion's prices or iShares' daily fund lists, whichever is newer (D-175), or for two small companies a day from EODHD when asked (`askNow`), with listed share counts now and a year ago from ASIC's daily file (D-180) | No |
 | `get_us_closes` | The newest close of up to 20 US companies, each with its day and source; needs the free Tiingo key for companies Orion does not price already (D-177) | No |
+| `compare_us_peers` | What a US company would be worth a share on the multiples of 3 to 10 named peers, from SEC figures and closes read when asked; a cross-check, nothing stored (D-193) | Read only |
 | `check_rough_value` | Stress tests a rough value: Claude gives figures, formulas and tests, Orion does the sums; saves nothing (D-172) | No |
 | `list_coming_dates` | When companies on hold, or any given ones, report next, soonest first, and which have reported since the look (D-168) | No |
 | `list_first_looks` | Companies already looked at, or whether given ones were (D-155), and which have come down to the price worth another look (D-156) or whose awaited date has gone by (D-162) | No |
