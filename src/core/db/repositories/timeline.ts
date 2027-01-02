@@ -84,6 +84,7 @@ export interface PromiseRow {
   outcome: "delivered" | "partly" | "missed" | null;
   resolvedOn: string | null;
   resolutionSource: string | null;
+  resolutionNote: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -155,7 +156,7 @@ export function timelineRepository(db: Database, userId: string) {
           where r.user_id = ${userId} and c.security_id in (${ids}) and r.reviewed_at >= ${at}::timestamptz order by r.reviewed_at`),
         db.execute(sql`
           select id, security_id, kind::text as kind, statement, made_on::text as made_on, due_by::text as due_by, source_description, source_url,
-            outcome::text as outcome, resolved_on::text as resolved_on, resolution_source, created_at, updated_at
+            outcome::text as outcome, resolved_on::text as resolved_on, resolution_source, resolution_note, created_at, updated_at
           from management_promises where user_id = ${userId} and security_id in (${ids}) and (created_at >= ${at}::timestamptz or updated_at >= ${at}::timestamptz)
           order by created_at`),
         db.execute(sql`
@@ -231,6 +232,7 @@ export function timelineRepository(db: Database, userId: string) {
           outcome: (r.outcome as PromiseRow["outcome"]) ?? null,
           resolvedOn: (r.resolved_on as string | null) ?? null,
           resolutionSource: (r.resolution_source as string | null) ?? null,
+          resolutionNote: (r.resolution_note as string | null) ?? null,
           createdAt: asDate(r.created_at),
           updatedAt: asDate(r.updated_at),
         })),

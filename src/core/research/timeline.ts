@@ -290,7 +290,7 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
         date: r.resolvedOn,
         recordedAt: r.updatedAt,
         title: `Promise ${OUTCOME_WORDS[r.outcome]}: ${short(r.statement, 120)}`,
-        detail: null,
+        detail: r.resolutionNote,
         label: "fact",
         source: r.resolutionSource ?? r.sourceDescription,
         url: null,
@@ -321,9 +321,15 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.recordedAt.getTime() - a.recordedAt.getTime() || a.id.localeCompare(b.id)));
 }
 
-/** Items Orion recorded after `seenAt`; every item when the timeline was never marked as read. */
+/** A promise or its outcome recorded more than this many days after it was published fills in the record; it is not news. */
+export const PROMISE_NEWS_DAYS = 45;
+const DAY_MS = 86_400_000;
+
+const isHistory = (i: TimelineItem) => i.kind === "promise" && i.recordedAt.getTime() - Date.parse(`${i.date}T00:00:00Z`) > PROMISE_NEWS_DAYS * DAY_MS;
+
+/** Items Orion recorded after `seenAt`, without old promises it only now wrote down; every item when `seenAt` is null. */
 export function newSince(items: readonly TimelineItem[], seenAt: Date | null): TimelineItem[] {
-  return seenAt ? items.filter((i) => i.recordedAt.getTime() > seenAt.getTime()) : [...items];
+  return seenAt ? items.filter((i) => i.recordedAt.getTime() > seenAt.getTime() && !isHistory(i)) : [...items];
 }
 
 export interface SinceSummary {

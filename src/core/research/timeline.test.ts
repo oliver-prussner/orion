@@ -84,6 +84,10 @@ describe("buildTimeline", () => {
     const fresh = newSince(items, new Date("2026-11-01T12:00:00Z"));
     expect(fresh.map((i) => i.id)).toEqual(["score:q1", "event:e1"]);
     expect(newSince(items, null)).toHaveLength(items.length);
+    // A promise kept last week is news; one from last year that Orion only now wrote down is not.
+    const recordedAt = new Date("2026-11-02T00:00:00Z");
+    const promise = (date: string) => ({ ...items[0]!, id: date, kind: "promise" as const, date, recordedAt });
+    expect(newSince([promise("2026-10-28"), promise("2025-10-28")], new Date("2026-11-01T00:00:00Z")).map((i) => i.id)).toEqual(["2026-10-28"]);
     const s = sinceSummary(fresh, 1);
     expect([s.total, s.happened, s.highlights.map((h) => h.id), labelCounts(s.byLabel)]).toEqual([2, 1, ["event:e1"], "1 fact, 1 estimate"]);
     // What happened comes before Orion's own, newer score even when it is not marked important.

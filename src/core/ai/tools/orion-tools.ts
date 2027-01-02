@@ -2,7 +2,7 @@ import { Listing, listingNames, today } from "./listings";
 import { listManagementPromises, saveManagementPromises } from "./promise-tools";
 import { getResearchPipeline, saveLeads, saveResearchRun } from "./research-pipeline-tools";
 import { shownScore } from "@/core/research/opportunity-ranking";
-import { verdictWords } from "@/core/research/opportunity-words";
+import { verdictTitle, verdictWords } from "@/core/research/opportunity-words";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
@@ -1122,13 +1122,13 @@ const explainScore = defineTool({
 const ACTION_ORDER = ["buy_candidate", "special_situation", "wait_for_price", "not_now", "insufficient_evidence"] as const;
 
 /** Each pick price scores the company at up to 16 prices, so only the best-placed companies get one. */
-const PICK_PRICES_SHOWN = 10;
+const PICK_PRICES_SHOWN = 20;
 
 const listOpportunities = defineTool({
   name: "list_opportunities",
   title: "Opportunities ranked",
   description:
-    "Every scored company's current opportunity score with its verdict (buy candidate, special situation, wait for price, not now, insufficient evidence) and the reasons, grouped by verdict and then by score, highest first. Shows the quality score beside it and, for the first ten, the share price at which each would become one of Orion's picks. Optionally only one verdict.",
+    "Every scored company's current opportunity score with its verdict (buy candidate, special situation, wait for price, not now, insufficient evidence) and the reasons, grouped by verdict and then by score, highest first. Shows the quality score beside it and, for the first twenty, the share price at which each would become one of Orion's picks. Optionally only one verdict.",
   input: z.object({ action: z.enum(ACTION_ORDER).optional() }),
   readOnly: true,
   async run(ctx, { action }) {
@@ -1144,6 +1144,7 @@ const listOpportunities = defineTool({
       opportunities: rows.map(([id, r]) => ({
         ...name(id),
         verdict: r.opportunity!.verdict?.action ?? "insufficient_evidence",
+        inWords: verdictTitle(r.opportunity!.verdict ?? { action: "insufficient_evidence" }),
         reasons: r.opportunity!.verdict?.reasons ?? [],
         opportunity: scoreSummary(r.opportunity!),
         ...(pickPrices.has(id) ? { pickPrice: pickPrices.get(id) } : {}),
