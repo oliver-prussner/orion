@@ -8,7 +8,7 @@ import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
 import type { StoredClose } from "@/core/db/repositories/prices";
 import { isPaperwork, readableTitle, withoutRepeats } from "@/core/events/routine";
-import { addDays, priceChange, signedPercent, toDecimal, type PlainDate } from "@/core/finance";
+import { addDays, daysBetween, priceChange, priceText, signedPercent, toDecimal, type Attribution, type Decimal, type PlainDate } from "@/core/finance";
 import { IDEA_STAGE_LABELS, type IdeaStage } from "@/core/research/ideas";
 import type { PortfolioStressSummary } from "@/core/portfolio/stress";
 import { KNOWLEDGE_LABELS, labelCounts } from "@/core/research/timeline";
@@ -215,6 +215,23 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
 
   const risk = stress ? { currency: stress.baseCurrency, worst: stress.worst, movesTogether: stress.movesTogether } : null;
   return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, sinceLastLooked, ownedUnresearched, headlines };
+}
+
+/** Shorter stretches say little about beating a market. */
+const MARKET_LINE_MIN_DAYS = 90;
+
+/**
+ * How one account did against the same money in an index fund (D-188), for the
+ * first fund that can be compared. Null without one, or under 90 days.
+ */
+export function marketHeadline(a: Pick<Attribution, "from" | "to" | "gain" | "benchmarks"> | null, currency: string, today: PlainDate, account: string | null = null): string | null {
+  const b = a?.benchmarks.find((x) => x.sameMoneyGain !== null);
+  if (!a || !b || daysBetween(a.from, a.to) < MARKET_LINE_MIN_DAYS) return null;
+  const made = (x: Decimal) => `${x.isNegative() ? "lost" : "made"} ${priceText(x.abs(), currency, 0)}`;
+  const ahead = a.gain.minus(b.sameMoneyGain!);
+  const when = daysBetween(a.from, a.to) >= 360 ? "Over the past year" : `Since ${shortDate(a.from, today)}`;
+  const same = `the same money in the ${b.label} would have ${made(b.sameMoneyGain!)}${b.withDividends ? "" : " before dividends"}`;
+  return `${when}${account ? `, ${account}` : " your holdings"} ${made(a.gain)}; ${same}. You are ${priceText(ahead.abs(), currency, 0)} ${ahead.isNegative() ? "behind" : "ahead"}.`;
 }
 
 /** Names the five with the most new; a longer list is no headline. */

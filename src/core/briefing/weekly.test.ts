@@ -3,7 +3,7 @@ import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
 import { plainDate, toDecimal, type CurrencyCode } from "@/core/finance";
 import type { CurrentThesis } from "@/core/theses/current";
-import { lookAgainHeadline, weeklyBriefing, type BriefingSecurity } from "./weekly";
+import { lookAgainHeadline, marketHeadline, weeklyBriefing, type BriefingSecurity } from "./weekly";
 
 // Made-up securities, prices and events; hand-checked expectations.
 const today = plainDate("2027-03-12"); // Friday; window is 2027-03-05 to 2027-03-12.
@@ -41,6 +41,28 @@ const thesis = (health: "broken" | "watch" | "intact"): CurrentThesis =>
       ],
     },
   }) as unknown as CurrentThesis;
+
+describe("marketHeadline", () => {
+  const D = toDecimal;
+  const fund = (label: string, sameMoneyGain: number | null, withDividends = false) => ({ label, withDividends, benchmarkReturn: null, sameMoneyGain: sameMoneyGain === null ? null : D(sameMoneyGain), excess: null, selectionByHolding: new Map(), selectionBySector: new Map(), note: null });
+  const year = { from: plainDate("2025-12-19"), to: plainDate("2026-12-19"), gain: D("1200.40") };
+
+  it("compares with the first fund that has prices", () => {
+    expect(marketHeadline({ ...year, benchmarks: [fund("ASX 200 (STW)", null), fund("S&P 500 in AUD (IVV)", 2000)] }, "AUD", plainDate("2026-12-19"))).toBe(
+      "Over the past year your holdings made $1,200; the same money in the S&P 500 in AUD (IVV) would have made $2,000 before dividends. You are $800 behind.",
+    );
+    expect(marketHeadline({ ...year, from: plainDate("2026-08-01"), gain: D(-100), benchmarks: [fund("ASX 200 (STW)", -300, true)] }, "AUD", plainDate("2026-12-19"), "Trading")).toBe(
+      "Since 1 Aug, Trading lost $100; the same money in the ASX 200 (STW) would have lost $300. You are $200 ahead.",
+    );
+  });
+
+  it("says nothing without a comparison or over a short stretch", () => {
+    const today = plainDate("2026-12-19");
+    expect(marketHeadline(null, "AUD", today)).toBeNull();
+    expect(marketHeadline({ ...year, benchmarks: [fund("ASX 200 (STW)", null)] }, "AUD", today)).toBeNull();
+    expect(marketHeadline({ ...year, from: plainDate("2026-11-01"), benchmarks: [fund("ASX 200 (STW)", 5)] }, "AUD", today)).toBeNull();
+  });
+});
 
 describe("weeklyBriefing", () => {
   const base = {
