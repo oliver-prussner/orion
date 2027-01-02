@@ -163,6 +163,13 @@ export function ruleText(rule: PortfolioRule): string {
   }
 }
 
+/** One line on every limit the portfolio is over, for the weekly briefing; null when it is over none. */
+export function overLimitsHeadline(rules: PortfolioRules): string | null {
+  if (rules.status !== "checked") return null;
+  const over = rules.rules.filter((r) => r.level === "over");
+  return over.length === 0 ? null : `Over ${rules.suggested ? "the limits Orion suggests" : "your limits"}. ${over.map(ruleText).join(". ")}.`;
+}
+
 const dollars = (v: Decimal, currency: string) => priceText(v.toDecimalPlaces(0, 2), currency, 0);
 const units = (v: Decimal) => groupDigits(v, v.decimalPlaces());
 const percent = (v: Decimal) => `${v.toDecimalPlaces(1).toString()}%`;

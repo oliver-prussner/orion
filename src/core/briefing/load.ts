@@ -15,7 +15,7 @@ import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
 import { addDays, plainDate, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, loadPortfolioStress, marketBenchmarks, portfolioSnapshot } from "@/core/portfolio";
+import { accountPerformanceReport, loadPortfolioRules, loadPortfolioStress, marketBenchmarks, overLimitsHeadline, portfolioSnapshot } from "@/core/portfolio";
 import { cameDown, listingKey, newestLooks } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
 import { lookAgainDue } from "@/core/research/look-again-date";
@@ -52,7 +52,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   const securities = new Map((await followedSecurities(db, userId, today)).map((s) => [s.id, s]));
   const ids = [...securities.keys()];
   const from = addDays(today, -BRIEFING_DAYS);
-  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record, unfollowed, { lookAgain, dateHasCome }, market] = await Promise.all([
+  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record, unfollowed, { lookAgain, dateHasCome }, market, rules] = await Promise.all([
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
@@ -67,11 +67,12 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
     loadUnfollowed(db, userId, today, researchRepository(db, userId).listReports()),
     loadLookAgain(db, userId, today),
     loadMarketLines(db, userId, today),
+    loadPortfolioRules(db, userId, today),
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
   const researched = new Set([...research].filter(([, s]) => s.status !== "none").map(([id]) => id));
-  const briefing = weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress, sinceLastLooked, researched });
+  const briefing = weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress, sinceLastLooked, researched, overLimits: overLimitsHeadline(rules) });
   const items = pickSummaries(picks);
   const waitFor = items.length === 0 && cards.length > 0 ? await loadWaitFor(db, userId, cards, today) : undefined;
   const trackRecord = picksTrackRecordSummary(record);

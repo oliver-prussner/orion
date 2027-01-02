@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal as d, type LimitRoute, type PolicyRuleResult } from "@/core/finance";
 import type { AccountSnapshot } from "./snapshot";
-import { portfolioPolicyCheck, rankRules, routeText, ruleText } from "./policy-rules";
+import { portfolioPolicyCheck, rankRules, overLimitsHeadline, routeText, ruleText } from "./policy-rules";
 
 // Made-up tickers and values.
 const result = (rule: PolicyRuleResult["rule"], status: PolicyRuleResult["status"], limit: string, actual: string | null, offenders: string[] = []): PolicyRuleResult => ({
@@ -35,6 +35,8 @@ describe("portfolio rules (#236)", () => {
       result("max_speculative", "holds", "25", "9"),
     ]);
     expect(ruleText(over!)).toBe("Largest position: 41.3%, over the 20% limit (ZZA)");
+    expect(overLimitsHeadline({ status: "checked", suggested: true, rules: [over!, near!] } as never)).toBe("Over the limits Orion suggests. Largest position: 41.3%, over the 20% limit (ZZA).");
+    expect(overLimitsHeadline({ status: "checked", suggested: false, rules: [near!] } as never)).toBeNull();
     expect(ruleText(near!)).toBe("Largest sector: 33%, close to the 35% limit");
     expect(ruleText(within!)).toBe("Speculative ideas combined: 9%, within the 25% limit");
     const [unknown] = rankRules([result("max_speculative", "unknown", "25", null, ["ZZA", "ZZB"])]);
