@@ -38,6 +38,8 @@ describe("management credibility ledger (#254)", () => {
     expect(score.onTimePercent!.toString()).toBe("50"); // a guided number is on time once met: it is reported after its period
     expect((await repo.forSecurity(sec)).map((p) => p.statement)).toEqual(["First ore by March 2026", "FY26 production 100 kt", "Costs below $50/t"]);
     expect(await credibilityRepository(db, BOB).forSecurity(sec)).toEqual([]);
+    expect((await repo.settled()).map((p) => [p.publisher, p.outcome]).sort()).toEqual([["Credible Ltd", "delivered"], ["Credible Ltd", "missed"]]);
+    expect(await credibilityRepository(db, BOB).settled()).toEqual([]);
     expect(await credibilityRepository(db, BOB).resolve(a.id, { outcome: "missed", resolvedOn: plainDate("2026-07-25"), resolutionSource: "x" })).toBeNull();
   });
 

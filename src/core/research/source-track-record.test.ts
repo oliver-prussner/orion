@@ -6,7 +6,7 @@ import { sourceTrackRecord } from "./source-track-record";
 let n = 0;
 const row = (publisher: string, category: string, outcome: TrackRecordRow["outcome"] = null, verdict: TrackRecordRow["verdict"] = null): TrackRecordRow => ({
   claimId: `c${n++}`,
-  text: `Claim ${n}`,
+  text: `Claim ${n} will come true`,
   securityId: null,
   category,
   publisher,
@@ -40,6 +40,19 @@ describe("sourceTrackRecord (hand-worked)", () => {
     expect(co!.reviews.reliability!.toFixed(4)).toBe("0.6667");
     // An outcome on a factual claim does not count as a forecast.
     expect(sourceTrackRecord([row("X", "company_reported", "right")])[0]!.forecasts).toMatchObject({ right: 0, open: 0 });
+  });
+
+  it("does not call plain news a forecast, and judges a company by its own checked promises", () => {
+    const news = { ...row("Example Wire", "external_opinion"), text: "The shares closed at $10 in May 2026." };
+    const ahead = { ...news, text: "Analysts say sales could double." };
+    const settled = { ...news, text: "Sales rose.", outcome: "right" as const };
+    expect(sourceTrackRecord([news, ahead, settled])[0]).toMatchObject({ claims: 3, forecasts: { open: 1, right: 1 } });
+    // Example Co: kept 2, missed 1, one nearly kept -> 2.5 / 4; a company nobody cited still shows.
+    const promises = (["delivered", "delivered", "missed", "partly"] as const).map((outcome) => ({ publisher: "EXAMPLE Co", outcome }));
+    const [co, other] = sourceTrackRecord([row("Example Co", "company_reported")], [...promises, { publisher: "Other Co", outcome: "delivered" }]);
+    expect(co).toMatchObject({ publisher: "Example Co", claims: 1, forecasts: { open: 0, right: 2, partly: 1, wrong: 1 } });
+    expect(co!.forecasts.hitRate!.toString()).toBe("0.625");
+    expect(other).toMatchObject({ publisher: "Other Co", claims: 0, forecasts: { right: 1, hitRate: null } });
   });
 
   it("treats copies of one publisher's documents as that publisher", () => {

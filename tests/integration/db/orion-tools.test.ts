@@ -489,9 +489,11 @@ describe("Orion connector tools", () => {
     expect(await call(BOB, "get_source_track_record")).toMatchObject({ ok: true, result: { publishers: [] } });
     const result = await call(ALICE, "get_source_track_record");
     expect(result).toMatchObject({ ok: true, result: { link: expect.stringContaining("/research/sources") } });
-    const publishers = (result as { result: { publishers: { claims: number; forecasts: { hitRate: string | null } }[] } }).result.publishers;
-    expect(publishers.length).toBeGreaterThan(0);
-    expect(publishers.every((p) => p.claims > 0 && p.forecasts.hitRate === null)).toBe(true);
+    // Nobody has a result or a check yet, so they are only counted.
+    const { publishers, notJudgedYet } = (result as { result: { publishers: unknown[]; notJudgedYet: { publishers: number; mostCited: string[] } } }).result;
+    expect(publishers).toEqual([]);
+    expect(notJudgedYet.publishers).toBeGreaterThan(0);
+    expect(notJudgedYet.mostCited.length).toBeGreaterThan(0);
   });
 
   it("lists watched companies whose valuation predates new results as needing re-research", async () => {

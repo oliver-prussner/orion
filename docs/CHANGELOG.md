@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- "Which sources have been right" counts a company's checked forecasts and promises for that company, and no longer counts plain news, such as a closing price, as a forecast still open (`looksAhead`). "Did it come true?" shows only under claims that look ahead. `get_source_track_record` lists only publishers with something settled or checked.
 - Stored source data is compressed after 30 days instead of a year, one response at a time, and never the filing list the calendar reads (D-210). Settings, Data shows how full the free database is, and Today warns at 80% (`storage-filling`).
 - "What changed" links the page a promise's result was read on, instead of printing its address after the note (`noteAndLink`).
 - A signal read from accounts says "from figures to 31 Dec" instead of "known since", because the accounts came out weeks later (`firstDateIs`). `list_signals`, the reviews list, the briefing, the digest and `list_new_companies` use the screens' plain words for a signal (`readableSignal`).
