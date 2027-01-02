@@ -51,4 +51,15 @@ describe("opportunityView", () => {
       ["DDD", 4, []],
     ]);
   });
+
+  it("says which alternatives still win once selling is taxed", () => {
+    // Keeping at 4% for 3 years is 1.124864. After 12.5% tax: 1.124864 / 0.875 = 1.28556, a cube root of 1.0873.
+    const view = opportunityView(
+      [row("AAA", true, valued("0.04", "0.3")), row("BBB", false, valued("0.15", "0.2")), row("CCC", false, valued("0.08", "0.2")), row("DDD", true, valued("0.03", "0.3"))],
+      null,
+      new Map([["AAA", d("0.125")], ["BBB", d("0.1")], ["DDD", d("-0.02")]]),
+    );
+    expect([...view.swaps.keys()]).toEqual(["AAA"]);
+    expect([view.swaps.get("AAA")!.needs.toFixed(4), view.swaps.get("AAA")!.clear]).toEqual(["0.0873", ["BBB"]]);
+  });
 });

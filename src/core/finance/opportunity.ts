@@ -37,6 +37,21 @@ export function rebaseDownside(downside: Decimal, oldPrice: Decimal, newPrice: D
   return bear.lessThan(newPrice) ? newPrice.minus(bear).dividedBy(newPrice) : ZERO;
 }
 
+/**
+ * The yearly return something else must earn to match keeping a holding, when
+ * selling the holding costs `costShare` of its value today (D-202):
+ * (1 + r) / (1 - cost)^(1 / years) - 1. It errs on the side of staying put: a
+ * sale also settles tax that would otherwise come due later, which is not
+ * counted.
+ */
+export function switchHurdle(expectedReturn: Decimal, costShare: Decimal, years: number): Decimal {
+  if (!Number.isInteger(years) || years < 1) throw new RangeError("Years must be a whole number of at least 1.");
+  if (costShare.greaterThanOrEqualTo(1)) throw new RangeError("A sale cannot cost all of its value.");
+  // A sale at a loss can lower tax; that is no reason to accept less from what comes next.
+  const kept = ONE.minus(costShare.isNegative() ? ZERO : costShare);
+  return ONE.plus(expectedReturn).dividedBy(kept.pow(ONE.dividedBy(years))).minus(ONE);
+}
+
 export interface OpportunityCandidate {
   readonly securityId: string;
   readonly label: string;

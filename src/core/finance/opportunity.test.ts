@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toDecimal as d } from "./decimal";
-import { rankOpportunities, rebaseDownside, rebaseYearlyReturn, type OpportunityCandidate } from "./opportunity";
+import { rankOpportunities, rebaseDownside, rebaseYearlyReturn, switchHurdle, type OpportunityCandidate } from "./opportunity";
 
 // Hand-checked figures; made-up securities.
 describe("rebaseYearlyReturn", () => {
@@ -67,5 +67,15 @@ describe("rankOpportunities", () => {
 
   it("leaves required-return checks out when the policy sets none", () => {
     expect(rankOpportunities([c("AAA", false, "0.01", null)]).ranked[0]!.meetsRequired).toBeNull();
+  });
+});
+
+describe("switchHurdle", () => {
+  it("is the return that makes up for the tax, and never below keeping the holding", () => {
+    // $100 kept at 10% for 2 years is 121. After 19% tax $81 is left: 121 / 81 = (1.1 / 0.9) squared, so 22.2%.
+    expect(switchHurdle(d("0.1"), d("0.19"), 2).toFixed(6)).toBe("0.222222");
+    expect(switchHurdle(d("0.1"), d(0), 3).toString()).toBe("0.1");
+    expect(switchHurdle(d("0.1"), d("-0.05"), 3).toString()).toBe("0.1");
+    expect(() => switchHurdle(d("0.1"), d(1), 3)).toThrow(RangeError);
   });
 });

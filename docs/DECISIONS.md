@@ -1404,3 +1404,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Build the new rules now (nobody can sell under them for six months, they need the closes of 30 June 2027 and an inflation index, and the tax office has said more guidance is coming). Say when to sell (advice).
 - **Trade-offs:** The saving from waiting assumes the price stays the same, which the page says. Medicare levy, other assets and brokerage on the sale are left out. The new rules must be built before July 2027: it is on the roadmap.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-184 and D-200).
+
+## D-202 A swap has to earn back its tax
+- **Decision:** Where "Best use of new money" says another company has more to gain than one ollie owns, it also says what the tax on selling takes, what the replacement must return a year over three years to match keeping the holding, and which ideas reach that: (1 + expected return) / (1 - tax share)^(1/3) - 1. "What if I sell this?" and `check_sale` give the same figure. It needs the tax rate saved under "Your rules"; without one nothing is added.
+- **Why:** The page said that holding costs the difference, which is only true before tax. On a holding with a large gain the tax can be more than the difference.
+- **Alternatives:** Compare after-tax values at the end of three years (that needs the 2027 rules, an inflation forecast and a guess at when each is sold). Leave tax to ollie (the page then argues for swaps that lose money).
+- **Trade-offs:** It leans towards keeping: selling now also settles tax that would come due later, which is not counted. Brokerage is not counted either.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-201 and the ranking of issue #194).

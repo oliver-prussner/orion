@@ -2,8 +2,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { dateInTimeZone, type PlainDate } from "@/core/finance";
-import { loadSaleCheck, saleText, sellableHoldings, type SaleCheck } from "@/core/portfolio";
+import { dateInTimeZone, type Decimal, type PlainDate } from "@/core/finance";
+import { loadSaleCheck, RANKING_YEARS, saleHurdle, saleText, sellableHoldings, type SaleCheck } from "@/core/portfolio";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { PageTitle, Section } from "@/lib/ui/kit";
@@ -14,6 +14,8 @@ import { grouped, Notice } from "./exposure-table";
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const input = "w-full min-w-0 rounded border border-border bg-transparent px-2 py-1.5 text-sm";
+
+const yearly = (v: Decimal) => `${grouped(v.times(100), 1).replace("-", "\u2212")}%`;
 
 /** What a sale would bring in, the tax on it, what waiting saves and what it does to the limits (D-201). */
 export function SellPage({ searchParams }: { searchParams: SearchParams }) {
@@ -78,6 +80,7 @@ function Answer({ ticker, securityId, check, today }: { ticker: string; security
   if (check.status === "no-price") return <Notice>There is no recent price for {ticker}, so Orion can&apos;t work this out yet.</Notice>;
   if (check.status === "too-many") return <Notice>{check.account} holds {grouped(check.held, check.held.decimalPlaces())} {ticker}. Enter that many or fewer.</Notice>;
   const text = saleText(ticker, check, (d) => shortDate(d, today));
+  const hurdle = saleHurdle(check);
   const { expectedReturn: expected, requiredReturnPercent: required } = check;
   return (
     <>
@@ -116,7 +119,8 @@ function Answer({ ticker, securityId, check, today }: { ticker: string; security
             lines={[
               expected === null
                 ? `Not known: ${ticker} has no valuation with bad, middle and good cases yet.`
-                : `The latest valuation expects about ${grouped(expected.times(100), 1).replace("-", "\u2212")}% a year from here.${required ? ` You require ${grouped(required, 1)}%.` : ""} An estimate, not a promise.`,
+                : `The latest valuation expects about ${yearly(expected)} a year from here.${required ? ` You require ${grouped(required, 1)}%.` : ""} An estimate, not a promise.`,
+              ...(hurdle ? [`After the tax, what you buy instead needs about ${yearly(hurdle)} a year over ${RANKING_YEARS} years to match keeping it.`] : []),
             ]}
           >
             <Link href={companyHref(securityId, "decisions")} className="tap self-start text-[0.9375rem] font-semibold text-accent">

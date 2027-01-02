@@ -1,9 +1,9 @@
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { capitalGainsSummary, checkPolicy, Decimal, groupDigits, priceText, saleEffect, toDecimal, type PlainDate, type PolicyRuleResult, type SaleEffect } from "@/core/finance";
+import { capitalGainsSummary, checkPolicy, Decimal, groupDigits, priceText, saleEffect, switchHurdle, toDecimal, type PlainDate, type PolicyRuleResult, type SaleEffect } from "@/core/finance";
 import { holdingCorrelations } from "./correlations";
-import { expectedReturnsNow } from "./expected-returns";
+import { expectedReturnsNow, RANKING_YEARS } from "./expected-returns";
 import { RULE_LABELS } from "./policy-rules";
 import { fitPositions } from "./purchase-fit";
 import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "./snapshot";
@@ -116,6 +116,27 @@ export async function loadSaleCheck(db: PortfolioDatabase, userId: string, secur
   };
 }
 
+/** Tax of selling everything held in each company today, as a share of its value, at ollie's own rate. Left out where it cannot be worked out. */
+export function fullSaleTaxShares(snapshot: PortfolioSnapshot, taxRatePercent: Decimal | null): Map<string, Decimal> {
+  const out = new Map<string, Decimal>();
+  if (taxRatePercent === null) return out;
+  const healthy = snapshot.accounts.filter((a) => !a.problem);
+  for (const currency of new Set(healthy.map((a) => a.account.baseCurrency))) {
+    const accounts = healthy.filter((a) => a.account.baseCurrency === currency);
+    const year = taxYearSoFar(snapshot, currency);
+    for (const id of new Set(accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))) {
+      const held = accounts.flatMap((a) => (a.valuation?.holdings ?? []).filter((h) => h.securityId === id));
+      const units = held.reduce((s, h) => s.plus(h.quantity), toDecimal(0));
+      const value = held.reduce<Decimal | null>((s, h) => (s === null || h.marketValue === null ? null : s.plus(h.marketValue)), toDecimal(0));
+      if (!units.greaterThan(0) || !value?.greaterThan(0)) continue;
+      // Everything goes, so it does not matter which account's shares count first.
+      const { tax } = saleEffect({ units, unitValue: value.dividedBy(units), parcels: accounts.flatMap((a) => a.ledger!.parcels.filter((p) => p.securityId === id)), asOf: snapshot.asOf, year });
+      if (tax) out.set(id, tax.addedToTaxableGains.times(taxRatePercent).dividedBy(100).dividedBy(value));
+    }
+  }
+  return out;
+}
+
 type Checked = Extract<SaleCheck, { status: "checked" }>;
 
 const percent = (v: Decimal) => `${v.toDecimalPlaces(1).toString()}%`;
@@ -127,6 +148,12 @@ const taxAt = (check: Checked, amount: Decimal) => (check.taxRatePercent === nul
 export function saleTax(check: Checked): { tax: Decimal | null; waitingSaves: Decimal | null } {
   const { tax, wait } = check.effect;
   return { tax: tax && taxAt(check, tax.addedToTaxableGains), waitingSaves: wait && taxAt(check, wait.lessTaxable) };
+}
+
+/** What the money must earn a year elsewhere to match keeping this, tax on the sale counted (D-202). Null without a valuation or a tax figure. */
+export function saleHurdle(check: Checked): Decimal | null {
+  const { tax } = saleTax(check);
+  return check.expectedReturn === null || tax === null ? null : switchHurdle(check.expectedReturn, tax.dividedBy(check.effect.proceeds), RANKING_YEARS);
 }
 
 /** The answer in sentences. Arithmetic on ollie's own trades and limits, never a suggestion to sell. */

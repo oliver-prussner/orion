@@ -8,9 +8,9 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { dateInTimeZone, toDecimal, type Decimal, type Health, type RankedOpportunity, type StoredVerdict } from "@/core/finance";
-import { expectedReturnsNow, portfolioSnapshot, RANKING_YEARS } from "@/core/portfolio";
+import { expectedReturnsNow, fullSaleTaxShares, portfolioSnapshot, RANKING_YEARS } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
-import { opportunityView, type OpportunityRow, type OpportunityView } from "../services/opportunities";
+import { opportunityView, type OpportunityRow, type OpportunityView, type Swap } from "../services/opportunities";
 import { companyHref } from "@/lib/company-links";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, LinkRow, PageTitle, Section } from "@/lib/ui/kit";
@@ -67,7 +67,7 @@ async function Content() {
     thesis: theses.has(id) ? theses.get(id)!.state.health : undefined,
     score: opportunityScore(scores.get(id)?.opportunity),
   }));
-  const view = opportunityView(rows, policy?.requiredReturnPercent ?? null);
+  const view = opportunityView(rows, policy?.requiredReturnPercent ?? null, fullSaleTaxShares(snapshot, policy.marginalTaxRatePercent));
   return <Tables view={view} required={policy?.requiredReturnPercent ?? null} />;
 }
 
@@ -93,7 +93,7 @@ function Tables({ view, required }: { view: OpportunityView; required: Decimal |
           <Key required={required} />
           <ol aria-label="Best first" className="card divide-y divide-border px-4">
             {ranked.map((r, i) => (
-              <Ranked key={r.securityId} r={r} row={view.rows.get(r.securityId)!} marks={marks[i]!} required={required} />
+              <Ranked key={r.securityId} r={r} row={view.rows.get(r.securityId)!} marks={marks[i]!} swap={view.swaps.get(r.securityId) ?? null} required={required} />
             ))}
           </ol>
           <p className="mt-2 text-sm text-muted">
@@ -139,7 +139,12 @@ function Key({ required }: { required: Decimal | null }) {
   );
 }
 
-function Ranked({ r, row, marks, required }: { r: RankedOpportunity; row: OpportunityRow; marks: ReturnMarks; required: Decimal | null }) {
+/** Whether a swap still pays once selling is taxed (D-202). */
+function swapText({ taxShare, needs, clear }: Swap): string {
+  return `Selling costs about ${pct(taxShare)} in tax, so a swap needs more than ${pct(needs)} a year over ${RANKING_YEARS} years. ${clear.length === 0 ? "None of these reaches that." : `${clear.join(", ")} ${clear.length === 1 ? "does" : "do"}.`}`;
+}
+
+function Ranked({ r, row, marks, swap, required }: { r: RankedOpportunity; row: OpportunityRow; marks: ReturnMarks; swap: Swap | null; required: Decimal | null }) {
   const e = row.expected!;
   const score = row.score;
   const facts = [
@@ -174,6 +179,7 @@ function Ranked({ r, row, marks, required }: { r: RankedOpportunity; row: Opport
           <span>{facts.join(". ")}.</span>
         </span>
         {r.held && r.betterAlternatives.length > 0 && <span className="mt-1.5 block text-sm text-negative">More to gain and no more to lose in {r.betterAlternatives.join(", ")}.</span>}
+        {swap && <span className="mt-1 block text-sm text-muted">{swapText(swap)}</span>}
       </Link>
     </li>
   );

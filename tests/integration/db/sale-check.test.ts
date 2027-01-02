@@ -4,7 +4,7 @@ import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { plainDate, toDecimal } from "@/core/finance";
-import { loadSaleCheck, saleText, sellableHoldings } from "@/core/portfolio";
+import { fullSaleTaxShares, loadSaleCheck, portfolioSnapshot, saleText, sellableHoldings } from "@/core/portfolio";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities, prices and holdings only.
@@ -80,6 +80,11 @@ describe("sale check (D-201)", () => {
     expect(await runTool(tool, ctx, { security: "SC1", units: "150" })).toMatchObject({ ok: true, result: { figures: { addedToTaxableGains: "893.00", taxAtOwnRate: null }, link: "https://orion.example/portfolio/sell?holding=ASX%3ASC1&units=150" } });
     await investmentPolicyRepository(db, ALICE).saveVersion({ goals: "Made-up goals", horizonYears: 10, maxPositionPercent: "20", maxSectorPercent: null, maxSpeculativePercent: null, requiredReturnPercent: null, marginalTaxRatePercent: "40", otherRules: null, changeSummary: "First version" });
     expect(await runTool(tool, ctx, { security: "SC1", units: "150" })).toMatchObject({ ok: true, result: { figures: { taxAtOwnRate: "357.20", waitUntil: { date: "2027-03-11", lessTaxable: "196.50", lessTax: "78.60" } } } });
+    // All 209 in both accounts: 1,000 past 12 months, 800 + 72 newer and 3 already made, less 10 of losses: 865 + 500 = 1,365. At 40%: 546 of 4,180.
+    const shares = fullSaleTaxShares(await portfolioSnapshot(db, ALICE, TODAY), toDecimal(40));
+    expect(shares.get(ids.SC1!)!.times(4180).toFixed(2)).toBe("546.00");
+    expect([shares.get(ids.SCF!)!.toString(), shares.has(ids.SC3!)]).toEqual(["0", false]);
+    expect(fullSaleTaxShares(await portfolioSnapshot(db, ALICE, TODAY), null).size).toBe(0);
     expect((await runTool(tool, ctx, { security: "SC1", units: "500" })).ok).toBe(false);
     expect((await runTool(tool, ctx, { security: "SC2" })).ok).toBe(false);
   });
