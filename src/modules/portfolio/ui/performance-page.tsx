@@ -292,7 +292,7 @@ function YearTable({ state, currency }: { state: AccountState; currency: string 
       />
       <SmallPrint>
         Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
-        carried forward or your other assets. Check with your tax adviser. <Link href="/portfolio/capital-gains" className="underline">Capital gains</Link> combines your accounts and carries losses forward.
+        carried forward or your other assets. Sales from 1 July 2027 fall under new rules it does not count yet. Check with your tax adviser. <Link href="/portfolio/capital-gains" className="underline">Capital gains</Link> combines your accounts and carries losses forward.
       </SmallPrint>
     </>
   );

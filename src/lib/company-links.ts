@@ -67,3 +67,8 @@ export function fitHref(exchange: string | null, ticker: string, amount?: string
   if (!FIT_EXCHANGES.some((e) => e === exchange)) return null;
   return `/portfolio/fit?code=${encodeURIComponent(ticker)}&exchange=${exchange}${amount ? `&amount=${encodeURIComponent(amount)}` : ""}`;
 }
+
+/** "What if I sell this?" with the holding filled in. Any exchange: only what is held can be picked there. */
+export function sellHref(exchange: string, ticker: string, units?: string): string {
+  return `/portfolio/sell?holding=${encodeURIComponent(`${exchange}:${ticker}`)}${units ? `&units=${encodeURIComponent(units)}` : ""}`;
+}

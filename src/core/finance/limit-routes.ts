@@ -3,6 +3,7 @@ import { isAfter, type PlainDate } from "./dates";
 import { Decimal, toDecimal } from "./decimal";
 import type { Parcel } from "./ledger";
 import { checkPolicy, type PolicyLimits, type PolicyPosition, type PolicyRuleResult } from "./policy";
+import { oldestParcelsSold } from "./sale-check";
 
 /**
  * What it takes to get back within a limit that is broken (D-184). Pure
@@ -82,19 +83,14 @@ export function estimateSale(amount: Decimal, unitValue: Decimal, parcels: reado
   const held = parcels.reduce((s, p) => s.plus(p.quantity), ZERO);
   if (!unitValue.greaterThan(0) || !held.greaterThan(0) || !amount.greaterThan(0)) return null;
   const units = Decimal.min(held, amount.dividedBy(unitValue).ceil());
-  let left = units;
   let gain = ZERO;
   let discountableGain = ZERO;
   let allDiscountableFrom: PlainDate | null = null;
-  for (const p of [...parcels].sort((a, b) => a.acquiredOn.localeCompare(b.acquiredOn))) {
-    if (!left.greaterThan(0)) break;
-    const sold = Decimal.min(left, p.quantity);
-    left = left.minus(sold);
-    const mine = sold.times(unitValue).minus(p.costBase.times(sold).dividedBy(p.quantity));
-    gain = gain.plus(mine);
-    if (!mine.greaterThan(0)) continue;
+  for (const p of oldestParcelsSold(units, unitValue, parcels)) {
+    gain = gain.plus(p.gain);
+    if (!p.gain.greaterThan(0)) continue;
     const from = discountEligibleFrom(p.acquiredOn);
-    if (!isAfter(from, asOf)) discountableGain = discountableGain.plus(mine);
+    if (!isAfter(from, asOf)) discountableGain = discountableGain.plus(p.gain);
     else if (allDiscountableFrom === null || isAfter(from, allDiscountableFrom)) allDiscountableFrom = from;
   }
   return { units, unitsHeld: held, gain, discountableGain, allDiscountableFrom };

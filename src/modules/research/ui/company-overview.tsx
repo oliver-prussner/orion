@@ -20,7 +20,7 @@ import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { HAPPENED } from "@/core/research/timeline";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { runValuation } from "@/core/valuation/inputs";
-import { companyHref, fitHref } from "@/lib/company-links";
+import { companyHref, fitHref, sellHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { BackLink, Empty, Halves, LinkRow, List, PriceScale, Row, Section } from "@/lib/ui/kit";
 import { opening, priceWords } from "../services/company-overview";
@@ -77,6 +77,11 @@ export async function CompanyHeader({
         {whatIf && (
           <Link href={whatIf} className="tap text-[0.9375rem] font-semibold text-accent">
             What if I buy this?
+          </Link>
+        )}
+        {units.greaterThan(0) && (
+          <Link href={sellHref(security.exchangeCode, security.ticker)} className="tap ml-4 text-[0.9375rem] font-semibold text-accent">
+            What if I sell this?
           </Link>
         )}
       </div>

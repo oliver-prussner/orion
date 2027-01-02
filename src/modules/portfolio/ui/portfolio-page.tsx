@@ -235,6 +235,7 @@ const TOOLS = [
   { href: "/portfolio/income", title: "Dividends", detail: "What you were paid and what is coming" },
   { href: "/portfolio/allocation", title: "Where your money sits", detail: "By company, sector, market and currency" },
   { href: "/portfolio/fit", title: "What if I buy this?", detail: "Try an amount before you commit" },
+  { href: "/portfolio/sell", title: "What if I sell this?", detail: "The gain, the tax and whether to wait" },
   { href: "/portfolio/opportunities", title: "Best use of new money", detail: "What you hold against what you could hold" },
   { href: "/portfolio/stress-test", title: "Stress test", detail: "What a crash, gold or the dollar would do" },
   { href: "/portfolio/capital-gains", title: "Capital gains", detail: "What you made on sales, by tax year" },

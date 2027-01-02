@@ -5,7 +5,7 @@ import { shownScore } from "@/core/research/opportunity-ranking";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
-import { companyHref, fitHref } from "@/lib/company-links";
+import { companyHref, fitHref, sellHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
 import { addDays, checkValue, countsForeignShares, FormulaError, MAX_FORMULA_LENGTH, daysBetween, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
@@ -58,7 +58,7 @@ import { investmentPolicyRepository } from "@/core/db/repositories/investment-po
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { cashRunway, dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type CaseValue, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
-import { loadPurchaseFit, portfolioSnapshot, roomText } from "@/core/portfolio";
+import { loadPurchaseFit, loadSaleCheck, portfolioSnapshot, roomText, saleTax, saleText } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
@@ -1248,6 +1248,52 @@ const checkPurchaseFit = defineTool({
       },
       leftOut: { noPrice: checked.unpriced, accountsWithProblems: checked.skipped },
       link: page && `${ctx.origin}${page}`,
+    };
+  },
+});
+
+const checkSale = defineTool({
+  name: "check_sale",
+  title: "What a sale would do",
+  description:
+    "What selling some or all of one holding would do: money in, capital gain (oldest shares first), what it adds to this tax year's taxable gains after the gains and losses already made, the tax at ollie's own saved rate, what waiting for the 12-month discount would save at the same price, and ollie's limits before and after. Use it when ollie asks what selling would cost, whether to wait, or how much tax a sale makes, and do none of these sums yourself. headline, tax, wait and limits say it in words; amounts are in currency. figures.taxAtOwnRate is null when no tax rate is saved (say so; it is set under Your rules). Brokerage on the sale is left out. Sales from 1 July 2027 fall under new capital gains rules that Orion does not work out yet: taxable amounts are then null. It is a calculation to check with an accountant, never tax advice or a suggestion to sell. expectedYearlyReturn is a fraction from the latest valuation, null without one. Nothing is saved or traded.",
+  input: z.object({ security: SecurityRef, units: z.string().trim().regex(/^\d{1,10}(\.\d{1,6})?$/, "A plain number of shares above zero, such as 50.").optional().describe("Shares to sell. Leave it out for all that the account holds.") }),
+  readOnly: true,
+  async run(ctx, { security, units }) {
+    const sec = await resolveSecurity(ctx, security);
+    const count = units === undefined ? null : toDecimal(units);
+    if (count && !count.greaterThan(0)) throw new ToolInputError("The number of shares must be above zero.");
+    const check = await loadSaleCheck(ctx.db, ctx.userId, sec.id, count, today(ctx));
+    if (check.status === "not-held") throw new ToolInputError(`ollie does not hold ${label(sec)}.`);
+    if (check.status === "no-price") throw new ToolInputError(`There is no recent price for ${label(sec)}, so a sale cannot be worked out.`);
+    if (check.status === "too-many") throw new ToolInputError(`${check.account} holds ${check.held.toString()} ${sec.ticker}; ask for that many or fewer.`);
+    const { effect } = check;
+    const own = saleTax(check);
+    const money = (v: Decimal | null | undefined) => v?.toFixed(2) ?? null;
+    return {
+      security: label(sec),
+      name: sec.name,
+      currency: check.currency,
+      account: check.account,
+      alsoHeldIn: check.otherAccounts,
+      priceDate: check.priceDate,
+      ...saleText(sec.ticker, check),
+      figures: {
+        units: effect.units.toString(),
+        unitsHeld: effect.unitsHeld.toString(),
+        proceeds: money(effect.proceeds),
+        costBase: money(effect.costBase),
+        gain: money(effect.gain),
+        gainPast12Months: money(effect.discountableGain),
+        gainUnder12Months: money(effect.undiscountedGain),
+        addedToTaxableGains: money(effect.tax?.addedToTaxableGains),
+        taxAtOwnRate: money(own.tax),
+        waitUntil: effect.wait && { date: effect.wait.until, days: effect.wait.days, lessTaxable: money(effect.wait.lessTaxable), lessTax: money(own.waitingSaves) },
+      },
+      suggestedPolicy: check.limits?.suggested ?? null,
+      expectedYearlyReturn: check.expectedReturn?.toFixed(4) ?? null,
+      leftOut: { noPrice: check.unpriced, accountsWithProblems: check.skipped },
+      link: `${ctx.origin}${sellHref(sec.exchangeCode, sec.ticker, units)}`,
     };
   },
 });
@@ -2939,6 +2985,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getWeeklyBriefing,
   getPortfolioReview,
   checkPurchaseFit,
+  checkSale,
   getWhatChanged,
   getSourceTrackRecord,
   listResearchToRefresh,
