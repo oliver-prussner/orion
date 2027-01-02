@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { credibility, plainDate, toDecimal, type Credibility, type Decimal, type GuidedNumber, type PlainDate, type PromiseOutcome } from "@/core/finance";
 import * as schema from "../schema";
-import { auditLog, managementPromises } from "../schema";
+import { auditLog, managementPromises, securities } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 type Row = typeof managementPromises.$inferSelect;
@@ -168,6 +168,16 @@ export function credibilityRepository(db: Database, userId: string) {
         .where(and(eq(managementPromises.userId, userId), eq(managementPromises.securityId, securityId)))
         .orderBy(asc(managementPromises.dueBy), asc(managementPromises.createdAt));
       return rows.map(toPromise);
+    },
+
+    /** Every forecast or promise with a known result, under the company's name: the company is the source that made it. */
+    async settled(): Promise<{ publisher: string; outcome: PromiseOutcome }[]> {
+      const rows = await db
+        .select({ publisher: securities.name, outcome: managementPromises.outcome })
+        .from(managementPromises)
+        .innerJoin(securities, eq(securities.id, managementPromises.securityId))
+        .where(and(eq(managementPromises.userId, userId), isNotNull(managementPromises.outcome)));
+      return rows.map((r) => ({ publisher: r.publisher, outcome: r.outcome! }));
     },
 
     /** Credibility per security, for the given securities (those with promises). */

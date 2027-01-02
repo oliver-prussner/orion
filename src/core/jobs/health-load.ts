@@ -29,7 +29,7 @@ export const EXTERNAL_DAILY_JOBS = ["database-backup"] as const;
 export async function loadJobHealth(db: Database, schedule: readonly DailyJob[], now: Date = new Date()): Promise<JobHealth> {
   const status = dataStatusRepository(db);
   const since = new Date(now.getTime() - HISTORY_DAYS * 24 * 3_600_000);
-  const [runs, outcomes, fx, prices, priceTargets, failing] = await Promise.all([
+  const [runs, outcomes, fx, prices, priceTargets, failing, databaseBytes] = await Promise.all([
     status.systemJobRuns(since),
     status.systemJobOutcomes(),
     status.fxRates(),
@@ -37,9 +37,10 @@ export async function loadJobHealth(db: Database, schedule: readonly DailyJob[],
     // Prices are synced only for held, watched and picked securities: with none, an empty store is expected.
     pricesRepository(db).syncTargets(EODHD_PROVIDER_ID),
     status.failingParts(since),
+    status.databaseBytes(),
   ]);
   const latest = { fx: new Map(fx.map((r) => [r.provider, r.latestDate])), prices: new Map(prices.map((r) => [r.provider, r.latestDate])) };
   const needed = { fx: true, prices: priceTargets.length > 0 };
   const sources: SourceFreshness[] = WATCHED_SOURCES.map((s) => ({ name: s.name, latestDate: latest[s.store].get(s.provider) ?? null, needed: needed[s.store] }));
-  return jobHealth({ scheduled: [...new Set([...schedule.map((j) => j.type), ...EXTERNAL_DAILY_JOBS])], runs, outcomes, sources, failing, now });
+  return jobHealth({ scheduled: [...new Set([...schedule.map((j) => j.type), ...EXTERNAL_DAILY_JOBS])], runs, outcomes, sources, failing, databaseBytes, now });
 }

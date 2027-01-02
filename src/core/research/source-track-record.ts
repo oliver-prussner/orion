@@ -1,6 +1,6 @@
 import type { TrackRecordRow } from "@/core/db/repositories/evidence-checks";
-import { isForwardLooking } from "@/core/db/repositories/evidence-checks";
-import { toDecimal, type Decimal } from "@/core/finance";
+import { isForwardLooking, looksAhead } from "@/core/db/repositories/evidence-checks";
+import { toDecimal, type Decimal, type PromiseOutcome } from "@/core/finance";
 
 /**
  * Source track record (spec §18): which publishers proved right. Pure.
@@ -8,6 +8,8 @@ import { toDecimal, type Decimal } from "@/core/finance";
  * - Forecasts: of a publisher's forward-looking claims (guidance, consensus,
  *   opinions, speculation) whose outcome ollie recorded, how many came true.
  *   Hit rate counts "right" as 1 and "partly" as a half.
+ * - A company is also judged by its own record of forecasts and promises
+ *   (D-192): kept is right, missed is wrong.
  * - Reliability: of its claims ollie reviewed against the source, how many
  *   were found current rather than out of date or in conflict.
  * A claim repeated word for word in a later version of a report counts once,
@@ -23,6 +25,14 @@ export interface PublisherRecord {
   readonly forecasts: { readonly open: number; readonly right: number; readonly partly: number; readonly wrong: number; readonly hitRate: Decimal | null };
   readonly reviews: { readonly checked: number; readonly outdated: number; readonly conflicting: number; readonly reliability: Decimal | null };
 }
+
+/** A company's own forecast or promise whose result is known. */
+export interface SettledPromise {
+  readonly publisher: string;
+  readonly outcome: PromiseOutcome;
+}
+
+const AS_FORECAST = { delivered: "right", partly: "partly", missed: "wrong" } as const;
 
 /** "Visa Inc. (SEC EDGAR)" and "Visa Inc., SEC EDGAR" are Visa: where the copy was read does not change who said it. */
 const speaker = (publisher: string) => {
@@ -44,20 +54,29 @@ function distinctClaims(rows: readonly TrackRecordRow[]): TrackRecordRow[] {
   return [...by.values()];
 }
 
-export function sourceTrackRecord(rows: readonly TrackRecordRow[]): PublisherRecord[] {
+export function sourceTrackRecord(rows: readonly TrackRecordRow[], promises: readonly SettledPromise[] = []): PublisherRecord[] {
   type Acc = { publisher: string; claims: number; open: number; right: number; partly: number; wrong: number; checked: number; outdated: number; conflicting: number };
   const by = new Map<string, Acc>();
+  const of = (publisher: string): Acc | null => {
+    const k = keyOf(publisher);
+    if (k === "") return null;
+    const a = by.get(k) ?? { publisher: speaker(publisher), claims: 0, open: 0, right: 0, partly: 0, wrong: 0, checked: 0, outdated: 0, conflicting: 0 };
+    by.set(k, a);
+    return a;
+  };
   for (const r of distinctClaims(rows)) {
-    const k = keyOf(r.publisher);
-    if (k === "") continue;
-    const a = by.get(k) ?? { publisher: speaker(r.publisher), claims: 0, open: 0, right: 0, partly: 0, wrong: 0, checked: 0, outdated: 0, conflicting: 0 };
+    const a = of(r.publisher);
+    if (!a) continue;
     a.claims += 1;
     if (isForwardLooking(r.category)) {
-      if (r.outcome === null) a.open += 1;
-      else a[r.outcome] += 1;
+      if (r.outcome !== null) a[r.outcome] += 1;
+      else if (looksAhead(r)) a.open += 1;
     }
     if (r.verdict) a[r.verdict] += 1;
-    by.set(k, a);
+  }
+  for (const p of promises) {
+    const a = of(p.publisher);
+    if (a) a[AS_FORECAST[p.outcome]] += 1;
   }
   return [...by.values()]
     .map((a): PublisherRecord => {

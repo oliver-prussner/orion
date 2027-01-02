@@ -19,6 +19,16 @@ export type ClaimOutcome = ClaimOutcomeRow["outcome"];
 export const FORWARD_LOOKING = ["company_guidance", "analyst_consensus", "external_opinion", "speculation"] as const;
 export const isForwardLooking = (category: string) => (FORWARD_LOOKING as readonly string[]).includes(category);
 
+const AHEAD = /\b(?:expects?|(?:is|are|was|were|be) expected|forecasts?|will|would|could|may|might|should|predicts?|projects|projected|likely|price target|target price|fair value)\b/;
+
+/**
+ * Whether a claim says something that time can prove right or wrong. "Outside
+ * opinion" also covers plain news ("the shares closed at $10"), which is not a
+ * forecast, so those count only when their words look ahead. Months are left
+ * alone: "in May" has a capital.
+ */
+export const looksAhead = (claim: { category: string; text: string }) => isForwardLooking(claim.category) && (claim.category !== "external_opinion" || AHEAD.test(claim.text));
+
 export class ClaimOutcomeError extends Error {
   constructor(message: string) {
     super(message);

@@ -1,3 +1,4 @@
+import { linkDraftsRepository } from "@/core/db/repositories/link-drafts";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -75,28 +76,35 @@ export interface StressContext {
   readonly factors: ReadonlyMap<string, readonly string[]>;
   /** Display name per factor, from the linked entity. */
   readonly factorNames: ReadonlyMap<string, string>;
+  /** How many of those links rest on a proposal ollie has not accepted yet (D-211). */
+  readonly proposedLinks: number;
 }
 
 /** Loads holdings, securities, sectors and research links for the stress test on `asOf`. Read only. */
 export async function loadStressContext(db: PortfolioDatabase, userId: string, asOf: PlainDate, given?: PortfolioSnapshot): Promise<StressContext> {
   const snapshot = given ?? (await portfolioSnapshot(db, userId, asOf));
   const ids = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
-  const [securities, sectors, links] = await Promise.all([
+  const [securities, sectors, accepted, proposed] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     sectorsRepository(db, userId).forSecurities(ids),
     relationshipsRepository(db, userId).exposuresOf(ids),
+    linkDraftsRepository(db, userId).reportedExposures(ids),
   ]);
   const factors = new Map<string, string[]>();
   const factorNames = new Map<string, string>();
-  for (const l of links) {
+  let proposedLinks = 0;
+  for (const l of [...accepted, ...proposed]) {
     const f = factorOf(l.kind, l.name);
     if (!f) continue;
     const list = factors.get(l.securityId) ?? [];
-    if (!list.includes(f)) list.push(f);
+    if (!list.includes(f)) {
+      list.push(f);
+      if (!accepted.includes(l)) proposedLinks += 1;
+    }
     factors.set(l.securityId, list);
     if (!factorNames.has(f)) factorNames.set(f, f === RATES_FACTOR ? "Interest rates" : l.name.trim());
   }
-  return { snapshot, securities, sectors, factors, factorNames };
+  return { snapshot, securities, sectors, factors, factorNames, proposedLinks };
 }
 
 /** Preset scenarios that move every holding alike; they say little about where the portfolio is exposed. */

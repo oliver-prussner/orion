@@ -1,5 +1,5 @@
 import { fullDate } from "@/lib/ui/dates";
-import { isForwardLooking, type ClaimCheckRow, type ClaimOutcomeRow, type ClaimVerdict } from "@/core/db/repositories/evidence-checks";
+import { looksAhead, type ClaimCheckRow, type ClaimOutcomeRow, type ClaimVerdict } from "@/core/db/repositories/evidence-checks";
 import type { ClaimView } from "@/core/db/repositories/research";
 import { ClaimOutcomeForm } from "./claim-outcome-form";
 import { decideClaimCheckAction, reviewClaimAction } from "./evidence-actions";
@@ -142,7 +142,7 @@ export function ClaimList({
             {versionId && claimChecks?.get(c.id) && <ClaimCheckNote check={claimChecks.get(c.id)!} versionId={versionId} label={c.ref} />}
             {versionId && <ClaimReview claimId={c.id} versionId={versionId} verdict={verdicts?.get(c.id)} label={c.ref} />}
             {outcomes?.get(c.id) && <OutcomeNote outcome={outcomes.get(c.id)!} />}
-            {versionId && isForwardLooking(c.category) && <ClaimOutcomeForm claimId={c.id} versionId={versionId} label={c.ref} />}
+            {versionId && (looksAhead(c) || outcomes?.get(c.id)) && <ClaimOutcomeForm claimId={c.id} versionId={versionId} label={c.ref} />}
           </li>
         ))}
       </ul>

@@ -181,3 +181,15 @@ describe("jobHealth", () => {
     ]);
   });
 });
+
+describe("database storage", () => {
+  const at = (databaseBytes: number) => jobHealth({ scheduled: [], runs: [], outcomes: [], sources: [], databaseBytes, now: NOW });
+
+  it("says how full the free database is, and warns from 80%", () => {
+    expect(at(193_400_000)).toMatchObject({ storage: "193 of 500 MB used", problems: [] });
+    expect(at(399_999_999).problems).toEqual([]);
+    const full = at(400_000_000).problems;
+    expect(full.map((p) => p.kind)).toEqual(["storage-filling"]);
+    expect(healthSummary(full)).toBe("Orion's free database is filling up: 400 of 500 MB used. Ask Claude to make room before it is full, because Orion can stop working then.");
+  });
+});

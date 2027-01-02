@@ -92,6 +92,16 @@ describe("link drafts", () => {
     expect((await client.query<{ kind: string; name: string }>("select kind, name from entities")).rows).toEqual([{ kind: "theme", name: "Data centres" }]);
   });
 
+  it("gives the stress test the exposures a company reports itself, while they wait (D-211)", async () => {
+    const repo = linkDraftsRepository(db, ALICE);
+    const exposed = (name: string, category: "company_reported" | "speculation", kind: "commodity" | "theme" = "commodity") => ({ securityId: otherId, relation: "exposed-to", other: { kind, name }, category, source });
+    const { drafts } = await repo.createMany([exposed("Gold", "company_reported"), exposed("Zinc", "speculation"), exposed("Batteries", "company_reported", "theme")], PROPOSER);
+    expect(await repo.reportedExposures([otherId])).toEqual([{ securityId: otherId, kind: "commodity", name: "Gold" }]);
+    expect(await linkDraftsRepository(db, BOB).reportedExposures([otherId])).toEqual([]);
+    for (const d of drafts) await repo.discard(d.id);
+    expect(await repo.reportedExposures([otherId])).toEqual([]);
+  });
+
   it("never reads or decides another user's drafts", async () => {
     const { drafts } = await linkDraftsRepository(db, ALICE).createMany([{ securityId, relation: "competes", other: { kind: "private_company", name: "Rival Pty Ltd" }, category: "speculation" }], PROPOSER);
     const bob = linkDraftsRepository(db, BOB);

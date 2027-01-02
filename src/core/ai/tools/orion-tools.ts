@@ -29,6 +29,7 @@ import { DAILY_JOBS } from "@/core/jobs/registry";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { loadPortfolioReview } from "@/core/briefing/portfolio-review";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { credibilityRepository } from "@/core/db/repositories/credibility";
 import { claimHomePath, evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { EVENT_CATEGORIES, eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
@@ -1524,13 +1525,18 @@ const getWhatChanged = defineTool({
 const getSourceTrackRecord = defineTool({
   name: "get_source_track_record",
   title: "Source track record",
-  description: `Which publishers and commentators cited in ollie's research proved right. For each publisher: how many claims cite it; of its forward-looking claims (guidance, consensus, opinions, speculation), how many ollie recorded as came true, partly or did not, and how many are still open; the hit rate (partly counts half); and of its claims ollie reviewed against the source, how many held up rather than being out of date or in conflict. Rates are given from ${MIN_FOR_RATE} settled claims. Use it to weigh a source before relying on it.`,
+  description: `Which publishers and commentators cited in ollie's research proved right. For each publisher: how many claims cite it; of its forward-looking claims (guidance, consensus, opinions, speculation), how many came true, partly or did not, and how many are still open (a company's own forecasts and promises that Orion has checked count for the company); the hit rate (partly counts half); and of its claims ollie reviewed against the source, how many held up rather than being out of date or in conflict. Rates are given from ${MIN_FOR_RATE} settled claims. Publishers with nothing settled or checked are only counted (notJudgedYet). Use it to weigh a source before relying on it.`,
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
-    const records = sourceTrackRecord(await evidenceChecksRepository(ctx.db, ctx.userId).trackRecordRows());
+    const [claims, promises] = await Promise.all([evidenceChecksRepository(ctx.db, ctx.userId).trackRecordRows(), credibilityRepository(ctx.db, ctx.userId).settled()]);
+    const records = sourceTrackRecord(claims, promises);
+    // A publisher with no result and nothing checked has no track record: name how many, and list only the most cited.
+    const judged = records.filter((r) => r.forecasts.right + r.forecasts.partly + r.forecasts.wrong + r.reviews.checked + r.reviews.outdated + r.reviews.conflicting > 0);
+    const unjudged = records.filter((r) => !judged.includes(r));
     return {
-      publishers: records.slice(0, 100).map((r) => ({
+      notJudgedYet: { publishers: unjudged.length, mostCited: unjudged.slice(0, 10).map((r) => r.publisher) },
+      publishers: judged.slice(0, 100).map((r) => ({
         publisher: r.publisher,
         claims: r.claims,
         forecasts: { ...r.forecasts, hitRate: r.forecasts.hitRate?.toFixed(3) ?? null },

@@ -97,22 +97,41 @@ function bodyText(row: { body: string | null; bodyGzip: Uint8Array | null }): st
   return gunzipSync(row.bodyGzip).toString("utf8");
 }
 
+/** Bodies shorter than this stay as text. */
+const COMPRESS_FROM_BYTES = 4_000;
+
 /**
  * Compresses the bodies of responses last received before `before` (issue
  * #257: the raw store is the fastest-growing table). Nothing is lost: each
  * compressed copy is checked against the original before the text is cleared,
  * and readers decompress transparently. Returns how many rows were compressed.
+ *
+ * Left as text: short bodies, which gain nothing, and the newest SEC filing
+ * list of each company, which `secReportDates` reads inside the database. Bodies
+ * run to 5 MB, so they are read one at a time.
  */
 export async function compressOldProviderResponses(db: Database, before: Date, limit: number): Promise<number> {
-  const rows = await db
-    .select({ id: providerResponses.id, body: providerResponses.body })
+  const due = await db
+    .select({ id: providerResponses.id })
     .from(providerResponses)
-    .where(and(lt(providerResponses.retrievedAt, before), isNotNull(providerResponses.body)))
+    .where(
+      and(
+        lt(providerResponses.retrievedAt, before),
+        isNotNull(providerResponses.body),
+        sql`octet_length(${providerResponses.body}) >= ${COMPRESS_FROM_BYTES}`,
+        sql`(${providerResponses.requestKey} not like 'submissions/%' or exists (
+          select 1 from provider_responses newer
+          where newer.provider = ${providerResponses.provider} and newer.request_key = ${providerResponses.requestKey} and newer.retrieved_at > ${providerResponses.retrievedAt}))`,
+      ),
+    )
     .orderBy(asc(providerResponses.retrievedAt))
     .limit(limit);
   let done = 0;
-  for (const row of rows) {
-    const gzip = new Uint8Array(gzipSync(Buffer.from(row.body!, "utf8"), { level: 9 }));
+  for (const { id } of due) {
+    const [row] = await db.select({ id: providerResponses.id, body: providerResponses.body, retrievedAt: providerResponses.retrievedAt }).from(providerResponses).where(eq(providerResponses.id, id));
+    // Received again since the list was made: it is in use, so leave it.
+    if (!row || row.body === null || row.retrievedAt >= before) continue;
+    const gzip = new Uint8Array(gzipSync(Buffer.from(row.body, "utf8"), { level: 9 }));
     if (gunzipSync(gzip).toString("utf8") !== row.body) throw new Error(`compressed body of ${row.id} does not round-trip`);
     const updated = await db
       .update(providerResponses)

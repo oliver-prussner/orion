@@ -53,6 +53,7 @@ test("the activity log lists changes by day and filters by kind", async ({ page 
 
 test("data sources show providers, stores, the AI switch and server settings without values", async ({ page }) => {
   await page.goto("/settings?show=data");
+  await expect(page.getByText(/Room in the free database: \d+ of 500 MB used/)).toBeVisible();
   await page.getByRole("heading", { name: "Where the data comes from" }).click();
   const providers = page.getByRole("list", { name: "Data providers" });
   await expect(providers).toContainText("Reserve Bank of Australia");

@@ -66,6 +66,14 @@ describe("provider responses repository", () => {
     expect(rows.rows[1]!.size!).toBeLessThan(big.length / 5);
     expect(rows.rows[0]).toMatchObject({ request_key: "new", body: "recent", size: null });
 
+    // Short bodies and the newest filing list stay as text; an older copy of the list does not.
+    await repo.save({ ...base, requestKey: "short", body: "x", retrievedAt: new Date("2025-06-01T00:00:00Z") });
+    await repo.save({ ...base, requestKey: "submissions/1", body: big, retrievedAt: new Date("2025-06-01T00:00:00Z") });
+    await repo.save({ ...base, requestKey: "submissions/1", body: `${big} `, retrievedAt: new Date("2025-07-01T00:00:00Z") });
+    expect(await compressOldProviderResponses(db, new Date("2025-12-19T00:00:00Z"), 10)).toBe(1);
+    const lists = await client.query<{ text: boolean }>(`select body is not null as text from provider_responses where request_key like 'submissions/%' order by retrieved_at`);
+    expect(lists.rows.map((r) => r.text)).toEqual([false, true]);
+
     const back = await repo.findLatest("test", "old", new Date(0));
     expect(back?.body).toBe(big);
     // The same body received again is recognised and stored as text again.
