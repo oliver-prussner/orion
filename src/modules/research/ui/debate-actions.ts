@@ -174,5 +174,5 @@ export async function adoptKillCriterionAction(_prev: AdoptKillCriterionState, f
     pillars: result.pillars,
   });
   revalidatePath("/research", "layout");
-  return { status: "ok", message: `Added to your reasons for owning it (version ${saved.versionNumber}).` };
+  return { status: "ok", message: `Added to your reasons (version ${saved.versionNumber}).` };
 }

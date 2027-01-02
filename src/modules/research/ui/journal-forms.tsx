@@ -44,7 +44,7 @@ export function ThesisForm({
 }) {
   const select = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
   return (
-    <ResultForm action={addThesisAction} label="My reasons for owning it" className="flex flex-col gap-2" button="Save my reasons">
+    <ResultForm action={addThesisAction} label="My reasons" className="flex flex-col gap-2" button="Save my reasons">
       <input type="hidden" name="securityId" value={links.securityId} />
       <label className="flex flex-col gap-1 text-sm">
         Why own it

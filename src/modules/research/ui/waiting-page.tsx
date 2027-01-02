@@ -114,7 +114,7 @@ async function Content() {
         </Section>
       )}
       {waiting.theses.length > 0 && (
-        <Section title="Your reasons for owning">
+        <Section title="Your reasons">
           <ThesisDraftsWaiting drafts={waiting.theses} labels={codes} />
         </Section>
       )}

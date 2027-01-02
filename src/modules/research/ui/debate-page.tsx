@@ -135,7 +135,7 @@ async function DebateContent({
               r.outcome !== "answered" &&
               d.status === "published" &&
               (thesisKills.has(r.suggestedKillCriterion.trim()) ? (
-                <p className="text-[0.9375rem] text-positive">Added to your reasons for owning it.</p>
+                <p className="text-[0.9375rem] text-positive">Added to your reasons.</p>
               ) : thesis ? (
                 <AdoptKillCriterionForm debateId={d.id} round={i} />
               ) : (
@@ -147,7 +147,7 @@ async function DebateContent({
 
       {d.status === "draft" && (
         <WaitingCard id="publish" title="Accept this debate">
-          <p className="text-[0.9375rem] text-muted">Once accepted it can no longer be changed. You can then add its open points to your reasons for owning it.</p>
+          <p className="text-[0.9375rem] text-muted">Once accepted it can no longer be changed. You can then add its open points to your reasons.</p>
           <PublishDebateForm debateId={d.id} />
           <form action={deleteDebateDraftAction}>
             <input type="hidden" name="debateId" value={d.id} />

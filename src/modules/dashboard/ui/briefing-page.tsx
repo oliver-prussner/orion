@@ -87,8 +87,8 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
 function Reasons({ b }: { b: WeeklyBriefing }) {
   if (b.theses.length === 0) return null;
   return (
-    <Section title="Your reasons for owning">
-        <List label="Your reasons for owning">
+    <Section title="Your reasons">
+        <List label="Your reasons">
           {b.theses.map((t) => (
             <LinkRow
               key={t.securityId}
