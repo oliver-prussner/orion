@@ -95,7 +95,7 @@ const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: s
     label: "Next date",
     answer: (c, today) => {
       const [next] = c.nextCatalysts;
-      if (!next) return none("No dates entered.");
+      if (!next) return none("No dates known yet.");
       return { short: shortDate(next.eventDate, today), why: c.nextCatalysts.map((e) => `${shortDate(e.eventDate, today)}: ${e.title}${e.confirmed ? "" : " (expected)"}`).join(". ") };
     },
   },
@@ -139,7 +139,7 @@ export function SideBySideTable({ companies, columns, today }: { companies: read
         />
       )}
       {empty.length > 0 && <p className="mt-2.5 text-[0.9375rem]">Nothing to compare yet for {empty.join(", ").replace(/, ([^,]*)$/, " or $1")}.</p>}
-      <p className="mt-2.5 text-sm text-muted">{rows.length > 0 && "Tap a row for what is behind it. "}Everything here is from Orion&apos;s own records today: your latest scores and valuations, stored prices and dividends, and the dates you entered.</p>
+      <p className="mt-2.5 text-sm text-muted">{rows.length > 0 && "Tap a row for what is behind it. "}Everything here is from Orion&apos;s own records today: your latest scores and valuations, stored prices and dividends, and the dates Orion expects or you entered.</p>
     </>
   );
 }

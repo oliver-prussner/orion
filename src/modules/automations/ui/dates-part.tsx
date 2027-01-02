@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CatalystEvent } from "@/core/db/repositories/catalysts";
+import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { whenFrom, type PlainDate } from "@/core/finance";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
@@ -8,15 +8,14 @@ import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Row, Section, Tag } from "@/lib/ui/kit";
 import { deleteCatalystAction } from "./catalyst-actions";
 import { NewCatalystForm } from "./catalyst-form";
-import { CATALYST_KIND_LABELS } from "./catalyst-labels";
 
-/** Dates that may move a share price, soonest first. */
-export function DatesPart({ events, today }: { events: readonly CatalystEvent[]; today: PlainDate }) {
+/** Dates that may move a share price, soonest first: the ones Orion expects and the ones typed in, which can be deleted. */
+export function DatesPart({ events, today }: { events: readonly CalendarEntry[]; today: PlainDate }) {
   return (
     <Section title="Dates in the next 12 months">
       <div className="flex flex-col gap-2.5">
         {events.length === 0 ? (
-          <Empty>No dates yet. Add results days, meetings or dividend dates you want to be ready for.</Empty>
+          <Empty>No dates yet. Orion fills in results days and dividends for companies you own or watch. You can add others.</Empty>
         ) : (
           <Folded
             label="Dates"
@@ -27,16 +26,20 @@ export function DatesPart({ events, today }: { events: readonly CatalystEvent[];
                 tag={<Tag>{shortDate(e.eventDate, today)}</Tag>}
                 title={
                   <>
-                    <Link href={companyHref(e.securityId)} className="text-accent">
-                      {e.ticker}
-                    </Link>{" "}
+                    {e.securityId && (
+                      <>
+                        <Link href={companyHref(e.securityId)} className="text-accent">
+                          {e.ticker}
+                        </Link>{" "}
+                      </>
+                    )}
                     {e.title}
                   </>
                 }
                 detail={
                   <>
                     {whenFrom(today, e.eventDate)}
-                    {!e.confirmed && ", expected but not confirmed"} · {CATALYST_KIND_LABELS[e.kind]} ·{" "}
+                    {!e.confirmed && ", expected but not confirmed"} ·{" "}
                     {e.sourceUrl ? (
                       <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="underline">
                         {e.sourceDescription}
@@ -47,10 +50,12 @@ export function DatesPart({ events, today }: { events: readonly CatalystEvent[];
                   </>
                 }
                 right={
-                  <form action={deleteCatalystAction}>
-                    <input type="hidden" name="id" value={e.id} />
-                    <DeleteButton what={`${e.ticker} ${e.title}`} />
-                  </form>
+                  e.manual && (
+                    <form action={deleteCatalystAction}>
+                      <input type="hidden" name="id" value={e.id} />
+                      <DeleteButton what={`${e.ticker} ${e.title}`} />
+                    </form>
+                  )
                 }
               />
             ))}
