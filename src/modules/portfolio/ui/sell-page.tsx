@@ -9,6 +9,7 @@ import { shortDate } from "@/lib/ui/dates";
 import { PageTitle, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { parseSellUnits } from "../services/sell";
+import { TaxRateForm } from "./tax-rate-form";
 import { grouped, Notice } from "./exposure-table";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -95,9 +96,9 @@ function Answer({ ticker, securityId, check, today }: { ticker: string; security
         <Section title="Tax">
           <Lines label="Tax on this sale" lines={text.tax}>
             {check.taxRatePercent === null && check.effect.tax && !check.effect.tax.addedToTaxableGains.isZero() && (
-              <Link href="/portfolio/policy" className="tap self-start text-[0.9375rem] font-semibold text-accent">
-                Save your tax rate to see it in dollars
-              </Link>
+              <div className="border-t border-border pt-3">
+                <TaxRateForm suggested={check.suggestedPolicy} why="To see the tax in dollars, here and wherever a sale is worked out." />
+              </div>
             )}
           </Lines>
         </Section>
@@ -109,7 +110,7 @@ function Answer({ ticker, securityId, check, today }: { ticker: string; security
         {text.limits.length > 0 && (
           <Section title="Your limits">
             <Lines label="Your limits after this sale" lines={text.limits}>
-              <p className="text-sm text-muted">Worked out from {check.limits?.suggested ? "the limits Orion suggests" : "your own limits"}, with the money kept as cash, which they don&apos;t count.</p>
+              <p className="text-sm text-muted">Worked out from {check.suggestedPolicy ? "the limits Orion suggests" : "your own limits"}, with the money kept as cash, which they don&apos;t count.</p>
             </Lines>
           </Section>
         )}

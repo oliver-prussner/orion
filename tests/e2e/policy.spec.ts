@@ -1,5 +1,8 @@
 import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
+import { securityCode } from "./codes";
+import { addAccount, openByHand } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up policy text only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -48,4 +51,42 @@ test("write an investment policy, see it checked, keep versions", async ({ page 
 
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
+});
+
+// Last here, because saving rules in another file at the same time would upset the tests above.
+test("pick an income band where the tax rate is missed (D-204)", async ({ page }) => {
+  const code = securityCode("TX");
+  const account = await addAccount(page, `Tax ${Date.now()}`);
+  await openByHand(account);
+  await account.getByLabel("Type").selectOption("buy");
+  await account.getByLabel("Date", { exact: true }).fill("2024-01-10");
+  await account.getByLabel("ASX code").fill(code);
+  await account.getByLabel("Units").fill("100");
+  await account.getByLabel("Price per unit").fill("10");
+  await account.getByLabel("Company name").fill("TAX RATE TEST LTD");
+  await account.getByRole("button", { name: "Add transaction" }).click();
+  await expect(account.getByRole("table", { name: "Holdings" })).toContainText(code);
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) select id, current_date - 1, 12, 'AUD', 'test', 'personal', now() from securities where ticker = ${code}`;
+  await sql.end();
+
+  // A database that already has a rate saved starts without one.
+  await page.goto("/portfolio/policy");
+  const rules = page.getByRole("form", { name: "Your rules" });
+  if ((await rules.getByLabel("Your marginal tax rate").inputValue()) !== "") {
+    await rules.getByLabel("Your marginal tax rate").fill("");
+    await rules.getByLabel("What changed and why").fill("No rate");
+    await rules.getByRole("button", { name: "Save your rules" }).click();
+    await expect(rules.getByRole("status")).toHaveText(/^Saved as version/);
+  }
+  await page.goto(`/portfolio/sell?holding=ASX:${code}`);
+  const rate = page.getByRole("form", { name: "Your tax rate" });
+  await rate.getByRole("combobox").selectOption("30");
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations).toEqual([]);
+  await rate.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("list", { name: "Tax on this sale" })).toContainText("of tax at your 30% rate");
+  await expect(rate).toHaveCount(0);
+  await page.goto("/portfolio/policy");
+  await expect(page.getByLabel("Your marginal tax rate")).toHaveValue("30");
 });

@@ -17,8 +17,6 @@ import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } fro
 export interface SaleLimits {
   readonly before: readonly PolicyRuleResult[];
   readonly after: readonly PolicyRuleResult[];
-  /** True while ollie has not saved limits and Orion's suggested ones are used. */
-  readonly suggested: boolean;
 }
 
 export type SaleCheck =
@@ -35,6 +33,8 @@ export type SaleCheck =
       readonly effect: SaleEffect;
       /** ollie's marginal tax rate, percent; null when not saved. */
       readonly taxRatePercent: Decimal | null;
+      /** True while ollie has not saved rules of their own. */
+      readonly suggestedPolicy: boolean;
       /** Null when the accounts use different currencies, or nothing else is held. */
       readonly limits: SaleLimits | null;
       /** Expected yearly return of this holding from its latest valuation, as a fraction; null without one. */
@@ -108,7 +108,8 @@ export async function loadSaleCheck(db: PortfolioDatabase, userId: string, secur
     priceDate: snapshot.closes.get(securityId)?.date ?? null,
     effect,
     taxRatePercent: policy.marginalTaxRatePercent,
-    limits: oneCurrency && left.length > 0 ? { before: checkPolicy(policy, positions, together.groups), after: checkPolicy(policy, left, together.groups), suggested: policy.versionNumber === 0 } : null,
+    suggestedPolicy: policy.versionNumber === 0,
+    limits: oneCurrency && left.length > 0 ? { before: checkPolicy(policy, positions, together.groups), after: checkPolicy(policy, left, together.groups) } : null,
     expectedReturn: expected.get(securityId)?.expectedReturn ?? null,
     requiredReturnPercent: policy.requiredReturnPercent,
     unpriced,

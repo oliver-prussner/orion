@@ -1,5 +1,6 @@
 "use server";
 
+import { RESIDENT_TAX_BRACKETS } from "../services/tax-brackets";
 import { fullDate } from "@/lib/ui/dates";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -341,6 +342,39 @@ export async function acceptSuggestedRulesAction(): Promise<ApprovalResult> {
     changeSummary: "Accepted Orion's suggested rules",
   });
   return { status: "done", message: "Your rules are saved" };
+}
+
+/** Saves only the marginal tax rate, picked by income. The other rules stay as they are; Orion's suggested ones are saved with it when ollie has none, and the form says so (D-204). */
+export async function saveTaxRateAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
+  const rate = z.enum(RESIDENT_TAX_BRACKETS.map((b) => b.ratePercent)).safeParse(form.get("rate"));
+  if (!rate.success) return { status: "error", message: "Choose your income first." };
+  const repo = investmentPolicyRepository(db, user.id);
+  const saved = await repo.current();
+  const text = (v: Decimal | null) => v?.toString() ?? null;
+  const p = saved ?? SUGGESTED_POLICY;
+  try {
+    await repo.saveVersion({
+      goals: p.goals,
+      horizonYears: p.horizonYears,
+      maxPositionPercent: text(p.maxPositionPercent),
+      maxSectorPercent: text(p.maxSectorPercent),
+      maxSpeculativePercent: text(p.maxSpeculativePercent),
+      requiredReturnPercent: text(p.requiredReturnPercent),
+      bearCaseMaxAgeDays: p.bearCaseMaxAgeDays,
+      averagingDownFallPercent: text(p.averagingDownFallPercent),
+      marginalTaxRatePercent: rate.data,
+      otherRules: p.otherRules,
+      changeSummary: saved ? "Saved the marginal tax rate" : "Saved the marginal tax rate, with Orion's suggested rules",
+    });
+  } catch (error) {
+    if (error instanceof PolicyVersionError) return { status: "error", message: error.message };
+    throw error;
+  }
+  revalidatePath("/portfolio", "layout");
+  return { status: "ok", message: "Saved." };
 }
 
 export type InboxNoteState = { status: "idle" | "ok" | "error"; message: string };

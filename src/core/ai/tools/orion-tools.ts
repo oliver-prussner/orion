@@ -1290,7 +1290,7 @@ const checkSale = defineTool({
         taxAtOwnRate: money(own.tax),
         waitUntil: effect.wait && { date: effect.wait.until, days: effect.wait.days, lessTaxable: money(effect.wait.lessTaxable), lessTax: money(own.waitingSaves) },
       },
-      suggestedPolicy: check.limits?.suggested ?? null,
+      suggestedPolicy: check.suggestedPolicy,
       expectedYearlyReturn: check.expectedReturn?.toFixed(4) ?? null,
       replacementNeedsYearly: saleHurdle(check)?.toFixed(4) ?? null,
       leftOut: { noPrice: check.unpriced, accountsWithProblems: check.skipped },

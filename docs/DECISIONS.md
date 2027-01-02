@@ -1418,3 +1418,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Count them against the measure (changes the scorecard ollie agreed to). Let Claude guess the reason (not ollie's reason). Ask in an alert (one more thing to rate).
 - **Trade-offs:** A buy recorded after the fact still meets the buy checks, and asks why they did not fit when they fail.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-033 and D-037).
+
+## D-204 The tax rate is asked for where it is missed
+- **Decision:** "What if I sell this?" and "Best use of new money" ask for the income band when no marginal tax rate is saved, and save the rate as a new version of "Your rules". Only the rate is kept. When ollie has saved no rules yet, the form says that Orion's suggested limits are saved with it. The bands are the tax office's resident rates for 2026-27, without the Medicare levy, and need checking each July.
+- **Why:** Everything about tax stayed silent until a number was typed into a long form on another page, and few people know their marginal rate by heart.
+- **Alternatives:** Assume a rate (a made-up figure about ollie). Keep the rate outside the rules (two places for one setting).
+- **Trade-offs:** A gain can push income into the next band; the calculation uses one rate throughout.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-201 and D-202).
