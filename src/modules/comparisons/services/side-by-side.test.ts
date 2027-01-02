@@ -26,8 +26,9 @@ describe("side by side column", () => {
   const c = sideBySideColumn(base, d("2026-12-20"));
 
   it("works out the valuation gap against the last price (hand-worked)", () => {
-    // 10 / 8 - 1 = 25% below value.
-    expect(c.valuationGap!.toFixed(4)).toBe("0.2500");
+    // 8 / 10 - 1: the price is 20% under the value. At 15 it is 50% over.
+    expect(c.valuationGap!.toFixed(4)).toBe("-0.2000");
+    expect(sideBySideColumn({ ...base, price: { ...base.price!, close: D("15") } }, d("2026-12-20")).valuationGap!.toFixed(4)).toBe("0.5000");
   });
 
   it("sums the last 12 months' dividends and gives the yield and latest franking", () => {

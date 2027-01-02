@@ -36,9 +36,9 @@ const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: s
     answer: (c, today) => {
       if (c.valuationGap === null || !c.intrinsic) return none(`${c.valuationNote}.`.replace(/\.\.$/, "."));
       const { valuePerShare, low, high, currency, asOf } = c.intrinsic;
-      const over = c.valuationGap.isNegative();
+      const over = c.valuationGap.isPositive() && !c.valuationGap.isZero();
       return {
-        short: <span className={over ? "text-negative" : "text-positive"}>{over ? `${percent(c.valuationGap.negated())} over` : `${percent(c.valuationGap)} under`}</span>,
+        short: <span className={over ? "text-negative" : "text-positive"}>{`${percent(c.valuationGap.abs())} ${over ? "over" : "under"}`}</span>,
         why: `Most likely worth ${priceText(valuePerShare, currency)}, from ${priceText(low, currency)} to ${priceText(high, currency)}. Valued ${shortDate(asOf, today)}.`,
       };
     },

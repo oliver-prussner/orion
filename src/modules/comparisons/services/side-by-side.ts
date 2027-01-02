@@ -37,7 +37,7 @@ export interface SideBySideColumn {
   readonly quality: ScoreRun | null;
   readonly opportunity: ScoreRun | null;
   readonly intrinsic: LatestIntrinsicValue | null;
-  /** Base-case value over price, less 1 (0.25 = 25% below value); null when either is missing or currencies differ. */
+  /** Price over base-case value, less 1 (-0.2 = the price is 20% under the value, 0.5 = 50% over it); null when either is missing or currencies differ. */
   readonly valuationGap: Decimal | null;
   readonly valuationNote: string | null;
   /** Buy-below price and how far the price is above (+) or below (-) it; gap null without a price in the same currency. */
@@ -63,7 +63,8 @@ export function sideBySideColumn(facts: CompanyFacts, today: PlainDate): SideByS
   else if (!price) valuationNote = "No price";
   else if (intrinsic.currency !== price.currency) valuationNote = `Valued in ${intrinsic.currency}, priced in ${price.currency}`;
   else if (price.close.isZero()) valuationNote = "No price";
-  else valuationGap = intrinsic.valuePerShare.dividedBy(price.close).minus(1);
+  else if (!intrinsic.valuePerShare.isPositive() || intrinsic.valuePerShare.isZero()) valuationNote = "Valued at nothing";
+  else valuationGap = price.close.dividedBy(intrinsic.valuePerShare).minus(1);
 
   const yearAgo = addYears(today, -1);
   const recent = facts.dividends.filter((d) => isAfter(d.exDate, yearAgo) && !isAfter(d.exDate, today));
