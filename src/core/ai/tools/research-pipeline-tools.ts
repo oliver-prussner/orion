@@ -4,9 +4,10 @@ import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { researchRepository } from "@/core/db/repositories/research";
 import { researchPipelineRepository } from "@/core/db/repositories/research-pipeline";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { addDays, daysBetween, plainDate, toDecimal } from "@/core/finance";
+import { addDays, daysBetween, plainDate, toDecimal, type PlainDate } from "@/core/finance";
 import { type ListingExchange } from "@/core/marketdata/exchanges";
 import { cameDown, gapToPrice, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
+import { portfolioSnapshot } from "@/core/portfolio";
 import { laterCloses } from "@/core/research/first-looks-load";
 import { lookAgainDue } from "@/core/research/look-again-date";
 import {
@@ -26,6 +27,7 @@ import {
   newestLeads,
   OLD_COST_PER_QUALIFIED,
   outcomeOfLook,
+  ownedWithoutResearch,
   pipelineWarnings,
   PRIORITY_WEIGHTS,
   priorityOf,
@@ -90,11 +92,23 @@ async function withoutBearCase(ctx: ToolContext, wanted: ReadonlySet<string>) {
   return reports.filter((r) => !published.has(r.security.id) && !drafts.has(r.security.id)).map((r) => ({ security: `${r.security.exchange}:${r.security.ticker}`, name: r.security.name }));
 }
 
+/** Companies held now, in any account, that have no research version at all. */
+async function ownedAndUnread(ctx: ToolContext, day: PlainDate) {
+  const [snapshot, reports, exchanges] = await Promise.all([portfolioSnapshot(ctx.db, ctx.userId, day), researchRepository(ctx.db, ctx.userId).listReports(), securityMasterRepository(ctx.db).listActive()]);
+  const exchangeOf = new Map(exchanges.map((s) => [s.id, s.exchangeCode]));
+  const held = snapshot.accounts.flatMap((a) => a.valuation?.holdings ?? []).flatMap((h) => {
+    const s = snapshot.securities.get(h.securityId);
+    const exchangeCode = exchangeOf.get(h.securityId);
+    return s && exchangeCode ? [{ exchangeCode, ticker: s.ticker, name: s.name, type: s.type }] : [];
+  });
+  return ownedWithoutResearch(held, new Set(reports.filter((r) => r.versions.length > 0).map((r) => `${r.security.exchange}:${r.security.ticker}`)), day);
+}
+
 export const getResearchPipeline = defineTool({
   name: "get_research_pipeline",
   title: "Where the research pipeline stands",
   description:
-    "Start every research session here; the method is in docs/research/method.md. Each company goes through four stages (discovery, screen, assessment, deep) and stops at the first it fails. view daily gives this run's limits and budget, which market to look in next, warnings to act on, what waits at each stage in reading order, companies on hold whose price or date has come, a few unread ASX companies to go through, sessions whose cost still has to be filled in, and recent lessons. view deep gives the companies waiting for deep research (earlier looks worth a full case included, without a priority) and the ranked shortlist. view bear_case gives only names that still need a case against them: a session writing one must use no other view. view review gives counts, cost, sources and market split over `days`. Give securities to ask only whether those companies are known already, and how they ended.",
+    "Start every research session here; the method is in docs/research/method.md. Each company goes through four stages (discovery, screen, assessment, deep) and stops at the first it fails. view daily gives this run's limits and budget, which market to look in next, warnings to act on, what waits at each stage in reading order, companies on hold whose price or date has come, a few unread ASX companies to go through, sessions whose cost still has to be filled in, and recent lessons. view deep gives the companies waiting for deep research (first those marked owned, which ollie holds and nobody researched: the question there is whether the reasons to own it hold, so the 43% bar does not stop it; earlier looks worth a full case are included, without a priority) and the ranked shortlist. view bear_case gives only names that still need a case against them: a session writing one must use no other view. view review gives counts, cost, sources and market split over `days`. Give securities to ask only whether those companies are known already, and how they ended.",
   input: z.object({ view: z.enum(["daily", "deep", "bear_case", "review"]), securities: z.array(Listing).min(1).max(60).optional(), days: z.number().int().min(1).max(365).default(7) }),
   readOnly: true,
   async run(ctx, { view, securities, days }) {
@@ -109,9 +123,11 @@ export const getResearchPipeline = defineTool({
 
     const show = (list: readonly ResearchLead[]) => list.map((l) => leadView(l, looks.get(listingKey(l))));
     const warnings = pipelineWarnings(leads, runs, day, ctx.now);
-    const toDeep = waitingAfter("assessment", [...newest.values(), ...fullCasesWithoutLead(newest, looks, day)], day);
+    const owned = await ownedAndUnread(ctx, day);
+    const isOwned = new Set(owned.map(listingKey));
+    const toDeep = [...owned, ...waitingAfter("assessment", [...newest.values(), ...fullCasesWithoutLead(newest, looks, day)], day).filter((l) => !isOwned.has(listingKey(l)))];
     const shortlist = show(waitingAfter("deep", newest.values(), day));
-    if (view === "deep") return { warnings, budget: `US$${RUN_BUDGET_USD.deep}`, limits: STAGE_LIMITS.deep, waiting: show(toDeep), shortlist, needCaseAgainst: needsBear };
+    if (view === "deep") return { warnings, budget: `US$${RUN_BUDGET_USD.deep}`, limits: STAGE_LIMITS.deep, waiting: show(toDeep).map((l) => (isOwned.has(l.security) ? { ...l, owned: true } : l)), shortlist, needCaseAgainst: needsBear };
 
     if (view === "review") {
       const here = leads.filter((l) => l.recordedOn > addDays(day, -days));
@@ -144,7 +160,7 @@ export const getResearchPipeline = defineTool({
       market: { ...marketSplit(leads, day), target: ASX_SHARE },
       toScreen: show(waitingAfter("discovery", newest.values(), day)),
       toAssess: show(waitingAfter("screen", newest.values(), day)),
-      toDeep: toDeep.map((l) => ({ security: listingKey(l), priority: l.priority, now: goesStraightToDeep(l, day) })),
+      toDeep: toDeep.map((l) => ({ security: listingKey(l), priority: l.priority, now: goesStraightToDeep(l, day), ...(isOwned.has(listingKey(l)) ? { owned: true } : {}) })),
       priceHasCome: { count: priceHasCome.length, first: priceHasCome.slice(0, DUE_SHOWN) },
       dateHasCome: { count: dateHasCome.length, first: dateHasCome.slice(0, DUE_SHOWN) },
       asxUnread: { count: asx.filter((s) => !known.has(`ASX:${s.ticker}`)).length, today: asxToSweep(asx, known, day, SWEEP).map((s) => ({ security: `ASX:${s.ticker}`, name: s.name })) },

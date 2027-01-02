@@ -41,6 +41,8 @@ Save the values with `save_first_looks`, then the scores with `save_leads`. An e
 ### 4. Deep research: one company at a time
 In its own session. The full file from `get_research_instructions`: accounts, forecasts, valuation, bear, base and bull with odds, expected return, margin of safety, dilution, how it fails. Save research, valuation and both score drafts. Then a **different** session writes the case against it, given only the name. Record the result with `save_leads` at stage deep: why it is interesting, what should lift the price, what could go wrong and what would prove it wrong. That puts it on the ranked shortlist.
 
+**Companies ollie already owns** and nobody has researched come first (`owned` in the deep view). The question is whether the reasons to own it still hold, not whether it is a new bargain, so neither the 43% bar nor a stress test stops the work. Say plainly what would be a reason to hold, to add or to sell, and leave the choice to ollie. Record it at stage deep: advance only if it passes the bar for a new find, otherwise park, never reject, so that the case against it is still written.
+
 ## Order of work
 Priority is 0 to 100: room to rise 25, not in the price yet 20, likelihood 15, catalyst 15, quality 10, holds up if wrong 10, evidence 5. It orders reading only. Two scores stay separate and unchanged: **business quality** and **opportunity** (`get_score_instructions`). A great company at a full price is not an opportunity.
 
