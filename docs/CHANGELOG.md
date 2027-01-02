@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 A valuation shows its buy-below price before any rules are saved, from the 10% Orion suggests, as the company page already did (`effective()` in `security-view.tsx`).
 - 2027-01-02 "What companies are worth" says what each company is expected to return a year and when that is less than the required return, and dates a price older than two weeks.
 - 2027-01-02 A company with serious governance red flags says so at any score, "not a buy at any price", in place of "wait for a better price" (`SERIOUS_RED_FLAGS`, D-186).
 - 2027-01-02 A company's page says Orion's verdict beside its opportunity score ("good company, wait for a better price"), and calls the written reasons "for watching it" when the company is not owned (`reasonsTitle`).

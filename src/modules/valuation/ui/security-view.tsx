@@ -68,7 +68,8 @@ export async function SecurityView({
   const versions = await valuationsRepository(db, userId).listVersions(securityId);
   const shown = shownVersion ?? versions[0] ?? null;
   const close = (await pricesRepository(db).latestCloses([securityId])).get(securityId);
-  const requiredReturnPercent = (await investmentPolicyRepository(db, userId).current())?.requiredReturnPercent ?? null;
+  // Orion's suggested return until ollie saves one, as on the company page and the list.
+  const policy = await investmentPolicyRepository(db, userId).effective();
   // Orion's own forecast record for this method and sector (learning from past forecasts).
   const [trackRecord, sectorOf] = await Promise.all([loadTrackRecord(db, userId), sectorsRepository(db, userId).forSecurities([securityId])]);
   const adjustment = shown ? returnAdjustment(trackRecord, shown.method, sectorOf.get(securityId) ?? null) : null;
@@ -152,7 +153,7 @@ export async function SecurityView({
 
       {part === "value" && shown && (
         <>
-          <VersionValue version={shown} against={against} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} marketImplied={marketImplied} />
+          <VersionValue version={shown} against={against} requiredReturnPercent={policy.requiredReturnPercent} suggested={policy.versionNumber === 0} adjustment={adjustment} marketImplied={marketImplied} />
           {compared && (
             <p className="text-[0.9375rem] text-muted">
               Priced like similar companies on {dated(compared.asOf)}, a share would be {shareText(compared.mid, compared.currency)}. That is what the market pays, not what it is worth.{" "}

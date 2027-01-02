@@ -54,12 +54,15 @@ export function VersionValue({
   version: v,
   against,
   requiredReturnPercent,
+  suggested,
   adjustment,
   marketImplied,
 }: {
   version: ValuationVersion;
   against: ComparePrice | null;
   requiredReturnPercent: Decimal | null;
+  /** True while the required return is Orion's own, because ollie has saved none. */
+  suggested: boolean;
   adjustment: ReturnAdjustment | null;
   marketImplied: MarketImplied | null;
 }) {
@@ -96,7 +99,7 @@ export function VersionValue({
       <>
         <CaseSwitch cases={cases} scale={marks ? <PriceScale marks={marks} /> : null} />
         <Cautions version={v} />
-        {o.price && <AgainstPrice version={v} requiredReturnPercent={requiredReturnPercent} buy={buy} />}
+        {o.price && <AgainstPrice version={v} requiredReturnPercent={requiredReturnPercent} suggested={suggested} buy={buy} />}
       </>
       <>
         {o.price && <Returns version={v} adjustment={adjustment} />}
@@ -141,7 +144,7 @@ function Cautions({ version: v }: { version: ValuationVersion }) {
 const RISK_TIER_NAMES: Record<string, string> = Object.fromEntries(RISK_TIER_OPTIONS.map((o) => [o.value, o.label]));
 
 /** Every figure here is as saved with the version, at the price it was valued against. */
-function AgainstPrice({ version: v, requiredReturnPercent, buy }: { version: ValuationVersion; requiredReturnPercent: Decimal | null; buy: ReturnType<typeof buyBelowPrice> | null }) {
+function AgainstPrice({ version: v, requiredReturnPercent, suggested, buy }: { version: ValuationVersion; requiredReturnPercent: Decimal | null; suggested: boolean; buy: ReturnType<typeof buyBelowPrice> | null }) {
   const p = v.outputs.price!;
   const c = v.currency;
   const margin = toDecimal(p.marginOfSafety);
@@ -160,7 +163,7 @@ function AgainstPrice({ version: v, requiredReturnPercent, buy }: { version: Val
         {buy && requiredReturnPercent ? (
           <Row
             title="Buy-below price"
-            detail={`At or below it, the ${buy.years}-year return is at least ${percent(buy.targetReturn)} a year: your ${requiredReturnPercent.toString()}% plus ${BUY_BELOW_MARGIN.times(100).toString()} points. The price is ${below ? "at or below it." : "above it, so wait."}`}
+            detail={`At or below it, the ${buy.years}-year return is at least ${percent(buy.targetReturn)} a year: ${suggested ? "the" : "your"} ${requiredReturnPercent.toString()}%${suggested ? " Orion suggests asking for" : ""} plus ${BUY_BELOW_MARGIN.times(100).toString()} points. The price is ${below ? "at or below it." : "above it, so wait."}`}
             right={shareText(buy.price, c)}
           />
         ) : (
@@ -169,9 +172,9 @@ function AgainstPrice({ version: v, requiredReturnPercent, buy }: { version: Val
               title="Buy-below price"
               detail={
                 <>
-                  Set a required return in your{" "}
+                  Set the return you ask for in{" "}
                   <Link href="/portfolio/policy" className="underline">
-                    investment policy
+                    your rules
                   </Link>{" "}
                   to see it.
                 </>
