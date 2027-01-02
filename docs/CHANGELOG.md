@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- "Not now" says why: neither cheap enough nor a top business (`verdictWords`). `list_opportunities` gives each verdict in the same words.
 - Quality scores take "Promises and guidance kept" from Orion's record of what management promised once it has four results, in place of a figure typed in with the score (D-209, `promise-metric.ts`). `get_score_instructions` sends Claude to the record first.
 - A company's page says at the top how many of management's forecasts and promises were kept, and Compare shows it side by side (`keptText`).
 - "Does management keep its word?" gives a company 90 days after a period to report a guided number before calling its result missing (`promiseOverdue`), asks ollie only about promises ollie recorded, and links each result to the page it was read on.

@@ -4,7 +4,7 @@ const ACTION_WORDS = {
   buy_candidate: "buy candidate",
   wait_for_price: "good company, wait for a better price",
   special_situation: "cheap, but not a top business: keep it small",
-  not_now: "not now",
+  not_now: "not now: neither cheap enough nor a top business",
   insufficient_evidence: "not enough evidence",
 } as const;
 

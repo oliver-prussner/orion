@@ -2,7 +2,7 @@ import { Listing, listingNames, today } from "./listings";
 import { listManagementPromises, saveManagementPromises } from "./promise-tools";
 import { getResearchPipeline, saveLeads, saveResearchRun } from "./research-pipeline-tools";
 import { shownScore } from "@/core/research/opportunity-ranking";
-import { verdictWords } from "@/core/research/opportunity-words";
+import { verdictTitle, verdictWords } from "@/core/research/opportunity-words";
 import { isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, listingCurrency, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
@@ -1144,6 +1144,7 @@ const listOpportunities = defineTool({
       opportunities: rows.map(([id, r]) => ({
         ...name(id),
         verdict: r.opportunity!.verdict?.action ?? "insufficient_evidence",
+        inWords: verdictTitle(r.opportunity!.verdict ?? { action: "insufficient_evidence" }),
         reasons: r.opportunity!.verdict?.reasons ?? [],
         opportunity: scoreSummary(r.opportunity!),
         ...(pickPrices.has(id) ? { pickPrice: pickPrices.get(id) } : {}),

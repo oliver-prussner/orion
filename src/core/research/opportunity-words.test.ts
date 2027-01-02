@@ -24,7 +24,7 @@ describe("verdictWords", () => {
   it("keeps the plain words for the rest", () => {
     expect(verdictWords(opportunityVerdict(total(50), total(80), gates))).toBe("good company, wait for a better price");
     expect(verdictTitle(opportunityVerdict(total(80), total(80), gates))).toBe("Buy candidate");
-    expect(verdictWords({ action: "not_now" })).toBe("not now");
+    expect(verdictWords({ action: "not_now" })).toBe("not now: neither cheap enough nor a top business");
     expect(verdictWords(opportunityVerdict(total(40), null, { ...gates, qualityGrade: "D" }))).toBe("no verdict until its quality score has enough evidence");
   });
 });
