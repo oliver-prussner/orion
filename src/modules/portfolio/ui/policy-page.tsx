@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type LimitRoute, type PlainDate, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
-import { loadPortfolioRules, routeText, RULE_LABELS } from "@/core/portfolio";
+import { loadPortfolioRules, routeText, RULE_LABELS, unknownRuleText } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
 import { PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
 import { grouped, Notice } from "./exposure-table";
@@ -173,6 +173,5 @@ function resultText(r: PolicyRuleResult, level: PolicyRuleLevel): string {
   if (level === "near") return "Within the limit, but close to it";
   if (r.status === "holds") return "Within the limit";
   if (r.status === "breaks") return `Over because of ${r.offenders.join(", ")}`;
-  if (r.rule === "max_speculative") return `No risk level recorded for ${r.offenders.join(", ")}`;
-  return `No sector recorded for ${r.offenders.join(", ")}`;
+  return unknownRuleText(r);
 }

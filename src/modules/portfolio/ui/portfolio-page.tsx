@@ -7,7 +7,7 @@ import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, signedDollars, signedPercent, toDecimal, type Decimal, type PlainDate, type PolicyRuleLevel } from "@/core/finance";
-import { loadPortfolioRules, loadPortfolioStress, loadStressContext, portfolioChange, portfolioSnapshot, type PortfolioChange, type PortfolioDatabase, type PortfolioRule, type PortfolioSnapshot } from "@/core/portfolio";
+import { loadPortfolioRules, loadPortfolioStress, loadStressContext, portfolioChange, portfolioSnapshot, unknownRuleText, type PortfolioChange, type PortfolioDatabase, type PortfolioRule, type PortfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, HeroValue, LinkRow, List, PageTitle, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
@@ -207,7 +207,7 @@ async function HealthCheck({ db, userId, today, snapshot }: { db: PortfolioDatab
               title={RULE_TITLES[r.rule]}
               detail={
                 level === "unknown"
-                  ? `${r.rule === "max_speculative" ? "No risk level" : "No sector"} recorded for ${r.offenders.join(", ")}`
+                  ? unknownRuleText(r)
                   : r.rule === "max_moves_together" && r.offenders.length === 0 && level === "within"
                     ? "No two of them move closely together"
                     : `Your limit is ${r.limitPercent.toDecimalPlaces(1).toString()}%${r.offenders.length > 0 ? `. This is ${r.offenders.join(", ")}` : ""}`

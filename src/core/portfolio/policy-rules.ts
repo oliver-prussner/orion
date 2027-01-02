@@ -196,6 +196,12 @@ export async function loadPortfolioRules(db: PortfolioDatabase, userId: string, 
   };
 }
 
+/** Why a limit cannot be checked, and where the missing part comes from. */
+export function unknownRuleText(r: PolicyRuleResult): string {
+  const who = r.offenders.join(", ");
+  return r.rule === "max_speculative" ? `No risk level for ${who} yet: it is set in the valuation` : `No sector recorded for ${who}`;
+}
+
 /** One line describing a checked rule, for lists and alerts. */
 export function ruleText(rule: PortfolioRule): string {
   const r = rule.result;
@@ -210,7 +216,7 @@ export function ruleText(rule: PortfolioRule): string {
     case "within":
       return `${label}: ${now}, within the ${limit} limit`;
     case "unknown":
-      return `${label}: unknown, ${r.rule === "max_speculative" ? "no risk tier" : "no sector"} recorded for ${r.offenders.join(", ")}`;
+      return `${label}: unknown. ${unknownRuleText(r)}`;
   }
 }
 
