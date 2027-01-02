@@ -15,7 +15,7 @@ import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
-import { addDays, currency, dateInTimeZone, mergeStatements, opportunityVerdict, plainDate, toDecimal, type OpportunityVerdict, type Decimal, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
+import { addDays, currency, dateInTimeZone, mergeStatements, opportunityVerdict, plainDate, toDecimal, type OpportunityVerdict, type Decimal, type DecimalInput, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { companyStatements } from "@/core/statements/figures";
@@ -52,6 +52,16 @@ function qualityResult(run: ScoreRun | ScoreResult | null): ScoreResult | null {
 /** "Breaks a policy limit", the lowest portfolio-fit level, counts as a policy breach in the hard rules. */
 const POLICY_BREACH_SCORE = 0;
 
+/**
+ * Whether the quality score judges governance at 0 of 10, its lowest level, "Serious red flags" (D-186).
+ * The sub-factor is called "governance" in every quality template except the explorer one, which has none.
+ * One never judged counts as 5, so it is no flag.
+ */
+export function hasSeriousRedFlags(quality: { readonly pillars: readonly { readonly subFactors: readonly { readonly key: string; readonly score: DecimalInput }[] }[] } | null): boolean {
+  const governance = quality?.pillars.flatMap((p) => p.subFactors).find((f) => f.key === "governance");
+  return governance !== undefined && toDecimal(governance.score).isZero();
+}
+
 /** The hard rules applied to a computed opportunity score; portfolio fit is read from the score's own inputs. */
 export function verdictFor(result: ScoreResult, inputs: ScoreInputs, facts: OpportunityFacts, gates: OpportunityGatesInput): OpportunityVerdict {
   const fit = inputs.portfolio_fit;
@@ -60,6 +70,7 @@ export function verdictFor(result: ScoreResult, inputs: ScoreInputs, facts: Oppo
     hasBearCase: gates.hasBearCase,
     killCriterionBroken: gates.killCriterionBroken,
     policyBreach: fit?.kind === "rubric" && fit.score === POLICY_BREACH_SCORE,
+    seriousRedFlags: hasSeriousRedFlags(gates.quality),
     qualityGrade: gates.quality?.grade ?? null,
     newsSinceValuation: gates.newsSinceValuation,
     oldPriceFrom: gates.oldPriceFrom,

@@ -15,6 +15,8 @@ export interface OpportunityGates {
   readonly killCriterionBroken: boolean;
   /** Buying would break an investment policy limit. */
   readonly policyBreach: boolean;
+  /** Governance is judged "Serious red flags", the lowest level, in the quality score (D-186). */
+  readonly seriousRedFlags: boolean;
   /** Confidence grade of the company's quality score, if it has one. */
   readonly qualityGrade: ConfidenceGrade | null;
   /** Results or a big announcement after the valuation, as "2027-02-20: Half year results"; null when there is none (D-115). */
@@ -69,6 +71,11 @@ export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResul
       action = "wait_for_price";
       reasons.push(`Not a buy candidate yet: ${blocks.join("; ")}.`);
     }
+  }
+  // At 3 or 4 points of 100, the worst governance hardly moves the quality score, so it stops a pick on its own.
+  if (gates.seriousRedFlags && (action === "buy_candidate" || action === "special_situation")) {
+    action = action === "buy_candidate" ? "wait_for_price" : "not_now";
+    reasons.push("Not a buy candidate yet: its governance is judged to have serious red flags. The reason is on the company's Scores tab.");
   }
   // Values and score may be right, but nobody can buy at an old price.
   if (gates.oldPriceFrom && (action === "buy_candidate" || action === "special_situation")) {

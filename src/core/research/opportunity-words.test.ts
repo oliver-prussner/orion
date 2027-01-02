@@ -3,7 +3,7 @@ import { opportunityVerdict, toDecimal, type ScoreResult } from "@/core/finance"
 import { verdictTitle, verdictWords } from "./opportunity-words";
 
 const total = (n: number) => ({ total: toDecimal(n) }) as ScoreResult;
-const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, qualityGrade: "A" as const, newsSinceValuation: null, oldPriceFrom: null };
+const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, seriousRedFlags: false, qualityGrade: "A" as const, newsSinceValuation: null, oldPriceFrom: null };
 
 // Built with the real verdict function, so a change to its sentences fails here instead of bringing the wrong label back.
 describe("verdictWords", () => {

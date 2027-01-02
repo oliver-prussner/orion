@@ -26,7 +26,7 @@ beforeAll(async () => {
   const quality = computeScore(QUALITY_STANDARD_V1, qualityInputs, asOf);
   const oppInputs: ScoreInputs = { excess_return_3y: metric("0.04"), upside_to_downside: metric("2"), bear_loss: metric("0.3"), growth_gap: metric("0.05"), claims_checked: metric("0.8"), surprise_record: judged(7.5), revisions: judged(7.5), catalyst_strength: judged(7.5), price_to_200d: metric("0.95"), independent_confirmation: judged(7.5), liquidity_multiple: metric("50"), portfolio_fit: judged(7.5) };
   const opp = computeScore(OPPORTUNITY_CURRENT, oppInputs, asOf);
-  const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: false, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: quality.grade, newsSinceValuation: null, oldPriceFrom: null });
+  const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: false, hasBearCase: false, killCriterionBroken: false, policyBreach: false, seriousRedFlags: false, qualityGrade: quality.grade, newsSinceValuation: null, oldPriceFrom: null });
   const repo = scoreRunsRepository(db, ALICE);
   await repo.record({ securityId, result: quality, inputs: qualityInputs, trigger: "user" });
   await repo.record({ securityId, result: opp, inputs: oppInputs, verdict, trigger: "user" });
