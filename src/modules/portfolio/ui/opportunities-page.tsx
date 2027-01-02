@@ -68,7 +68,7 @@ async function Content() {
     score: opportunityScore(scores.get(id)?.opportunity),
   }));
   const view = opportunityView(rows, policy?.requiredReturnPercent ?? null, fullSaleTaxShares(snapshot, policy.marginalTaxRatePercent));
-  return <Tables view={view} required={policy?.requiredReturnPercent ?? null} />;
+  return <Tables view={view} required={policy?.requiredReturnPercent ?? null} taxCounted={policy.marginalTaxRatePercent !== null} />;
 }
 
 /** The capped score and action of an opportunity score run (the verdict), or the raw total when the run has no verdict. */
@@ -78,7 +78,7 @@ function opportunityScore(run: { verdict: StoredVerdict | null; total: Decimal |
   return { value: run.total, action: run.total === null ? "not enough evidence" : "", asOf: run.asOf };
 }
 
-function Tables({ view, required }: { view: OpportunityView; required: Decimal | null }) {
+function Tables({ view, required, taxCounted }: { view: OpportunityView; required: Decimal | null; taxCounted: boolean }) {
   const { ranked, unranked } = view.ranking;
   const marks = returnMarks(
     ranked.map((r) => ({ expected: r.expectedReturn.toNumber(), downside: r.downside?.toNumber() ?? null })),
@@ -100,6 +100,15 @@ function Tables({ view, required }: { view: OpportunityView; required: Decimal |
             Ordered by opportunity score where there is one, then by expected return a year over {RANKING_YEARS} years. These come from your saved valuations, moved to the latest price. They are
             estimates, not facts.
           </p>
+          {!taxCounted && ranked.some((r) => r.held && r.betterAlternatives.length > 0) && (
+            <p className="mt-2 text-sm text-muted">
+              Selling something to buy a better idea can cost tax, which is not counted here yet.{" "}
+              <Link href="/portfolio/policy" className="font-semibold text-foreground underline">
+                Save your tax rate
+              </Link>{" "}
+              to see which swaps still pay.
+            </p>
+          )}
         </div>
       )}
       {unranked.length > 0 && (
