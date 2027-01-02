@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { researchPipelineRepository } from "@/core/db/repositories/research-pipeline";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { toDecimal } from "@/core/finance";
@@ -81,5 +82,15 @@ describe("research pipeline (D-182)", () => {
     expect((await researchPipelineRepository(db, ALICE).runs())[0]?.costUsd?.toString()).toBe("8");
     expect(await save({ ...found, security: "ASX:UNR" }, NOW, BOB)).toMatchObject({ ok: true });
     expect((await researchPipelineRepository(db, ALICE).leads()).some((l) => l.ticker === "UNR")).toBe(false);
+  });
+
+  it("puts a company the user owns without research first, for that user only", async () => {
+    const owned = (await securityMasterRepository(db).findActive("ASX", ["UNR"])).get("UNR")!;
+    const portfolio = portfolioRepository(db, BOB);
+    const account = await portfolio.createAccount({ name: "Made up", baseCurrency: "AUD" });
+    await portfolio.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-12-01", securityId: owned.id, quantity: "10", price: "2", amount: "20", fees: "0", currency: "AUD" });
+    expect(await call("get_research_pipeline", { view: "deep" }, NOW, BOB)).toMatchObject({ result: { waiting: [{ security: "ASX:UNR", owned: true, source: "ollie" }] } });
+    expect(await call("get_research_pipeline", { view: "daily" }, NOW, BOB)).toMatchObject({ result: { toDeep: [{ security: "ASX:UNR", owned: true, now: false }] } });
+    expect(JSON.stringify(await call("get_research_pipeline", { view: "deep" }))).not.toContain('"owned"');
   });
 });
