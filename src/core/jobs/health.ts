@@ -18,6 +18,11 @@ export const HISTORY_DAYS = 14;
 /** Dates are counted in Sydney, where the scheduler's day starts. */
 export const HEALTH_TIME_ZONE = "Australia/Sydney";
 
+/** What the free database plan holds (Supabase, 500 MB across the account). Above it, the host can refuse requests. */
+export const FREE_DATABASE_BYTES = 500_000_000;
+/** The share of it that is flagged, early enough to make room. */
+export const STORAGE_WARNING_SHARE = 0.8;
+
 /** One stored run of a system job. */
 export interface JobRunRecord {
   type: string;
@@ -102,7 +107,7 @@ export interface JobHealthRow {
 }
 
 export interface HealthProblem {
-  kind: "job-failing" | "job-overdue" | "job-never-succeeded" | "job-never-run" | "source-failing" | "source-stale" | "source-empty";
+  kind: "job-failing" | "job-overdue" | "job-never-succeeded" | "job-never-run" | "source-failing" | "source-stale" | "source-empty" | "storage-filling";
   /** The job type or the source name. */
   subject: string;
   /** Plain-language description for the dashboard and the digest. */
@@ -112,6 +117,8 @@ export interface HealthProblem {
 export interface JobHealth {
   jobs: JobHealthRow[];
   problems: HealthProblem[];
+  /** How full the database is, in plain words; null when its size was not read. */
+  storage: string | null;
 }
 
 export interface JobHealthInput {
@@ -124,6 +131,8 @@ export interface JobHealthInput {
   sources: readonly SourceFreshness[];
   /** Sources inside jobs that have failed every time since they last worked. */
   failing?: readonly FailingSource[];
+  /** Size of the whole database. */
+  databaseBytes?: number;
   now: Date;
 }
 
@@ -231,7 +240,7 @@ export function jobHealth(input: JobHealthInput): JobHealth {
     .filter((row) => scheduled.has(row.type) || row.state === "failing" || row.state === "never-succeeded")
     .sort((a, b) => a.type.localeCompare(b.type));
 
-  const order: HealthProblem["kind"][] = ["job-failing", "job-never-succeeded", "job-overdue", "job-never-run", "source-failing", "source-stale", "source-empty"];
+  const order: HealthProblem["kind"][] = ["job-failing", "job-never-succeeded", "job-overdue", "job-never-run", "source-failing", "source-stale", "source-empty", "storage-filling"];
   const problems: HealthProblem[] = rows.flatMap((row) => jobProblem(row, today) ?? []);
   problems.push(...sourceProblems(input.failing ?? [], today));
   if (anyHistory) {
@@ -252,18 +261,25 @@ export function jobHealth(input: JobHealthInput): JobHealth {
       }
     }
   }
+  const bytes = input.databaseBytes;
+  const storage = bytes === undefined ? null : `${Math.round(bytes / 1e6)} of ${FREE_DATABASE_BYTES / 1e6} MB used`;
+  if (bytes !== undefined && bytes >= FREE_DATABASE_BYTES * STORAGE_WARNING_SHARE) {
+    problems.push({ kind: "storage-filling", subject: "database", text: `Orion's free database is filling up: ${storage}. Ask Claude to make room before it is full, because Orion can stop working then.` });
+  }
   problems.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-  return { jobs: rows, problems };
+  return { jobs: rows, problems, storage };
 }
 
 /** One line for the dashboard's attention list, or null when all is well. */
 export function healthSummary(problems: readonly HealthProblem[]): string | null {
   if (problems.length === 0) return null;
   const jobs = problems.filter((p) => p.kind.startsWith("job-")).length;
-  const sources = problems.length - jobs;
+  const storage = problems.filter((p) => p.kind === "storage-filling").length;
+  const sources = problems.length - jobs - storage;
   const parts: string[] = [];
   if (jobs > 0) parts.push(`${plural(jobs, "scheduled job")} failing or overdue`);
   if (sources > 0) parts.push(`${plural(sources, "data source")} out of date`);
+  if (parts.length === 0) return problems[0]!.text;
   const first = problems[0]!.text;
   return `${parts.join(" and ")}: ${first.length > 160 ? `${first.slice(0, 157)}...` : first}`;
 }

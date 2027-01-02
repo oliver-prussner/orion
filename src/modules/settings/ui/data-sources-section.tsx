@@ -5,7 +5,7 @@ import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { dataStatusRepository, type StoreStatus } from "@/core/db/repositories/data-status";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, type PlainDate } from "@/core/finance";
-import { DAILY_JOBS, loadJobHealth, type JobState } from "@/core/jobs";
+import { DAILY_JOBS, loadJobHealth, STORAGE_WARNING_SHARE, type JobState } from "@/core/jobs";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Empty, Fold, Halves, List, Row, Section, Tag, Topic, Topics } from "@/lib/ui/kit";
@@ -73,6 +73,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
             ))}
           </List>
         )}
+        {health.storage && <Note>Room in the free database: {health.storage}. Orion warns you at {STORAGE_WARNING_SHARE * 100}%.</Note>}
       </Section>
 
       <Anchor id="data-quality">

@@ -284,7 +284,7 @@ export const providerResponses = pgTable(
     /** Human-readable description of the request, never containing an API key. */
     request: text("request").notNull(),
     contentType: text("content_type").notNull(),
-    /** The body as received; null once compressed into body_gzip (bodies older than a year, issue #257). */
+    /** The body as received; null once compressed into body_gzip (bodies older than a month, D-210). */
     body: text("body"),
     /** The same bytes gzip-compressed; set only when body is null. */
     bodyGzip: bytea("body_gzip"),

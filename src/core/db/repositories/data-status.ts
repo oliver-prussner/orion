@@ -108,6 +108,13 @@ export function dataStatusRepository(db: Database) {
       return rows.map((r) => ({ ...r, lastRetrievedAt: r.lastRetrievedAt ?? null }));
     },
 
+    /** Size of the whole database in bytes, indexes included: what the host's storage limit counts. */
+    async databaseBytes(): Promise<number> {
+      const result = await db.execute(sql`select pg_database_size(current_database())::text as bytes`);
+      const rows = (Array.isArray(result) ? result : (result as unknown as { rows: unknown[] }).rows) as { bytes: string }[];
+      return Number(rows[0]!.bytes);
+    },
+
     /** The most recent system job (not started by a user) of each type. */
     async latestSystemJobs(): Promise<JobStatus[]> {
       const rows = await db

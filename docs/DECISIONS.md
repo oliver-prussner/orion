@@ -1460,3 +1460,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep both (they disagree on the same page). Use the record from its first result (one result says little). Count only production and cost guidance for miners, as that template's label says (the record does not sort promises by kind, and capital guidance matters too).
 - **Trade-offs:** A record is only as complete as what was entered, so scores can move when older years are added. Promises are not weighted by importance.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).
+
+## D-210 Source data is compressed after a month, and Orion watches how full its free database is
+- **Decision:** Provider responses are gzip-compressed 30 days after they were last received, not a year. Nothing is deleted, and every byte can be read back. Short ones and each company's newest SEC filing list stay as text. Orion shows the database's size and warns at 80% of the free plan's 500 MB.
+- **Why:** On 2 January 2027 the database held 193 MB. Company accounts from SEC alone added about 20 MB in ten days, so the limit could be reached before the first response turned a year old, and above it the host can refuse requests. Nothing told ollie how full it was.
+- **Alternatives:** Delete old responses (breaks tracing a figure to its source). A paid plan (no money until Orion is proven). Compress at once (the newest copies are read most).
+- **Trade-offs:** Reading an old response takes slightly longer. The yearly figures of the US search (97 MB) are not touched.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; refines issue #257).
