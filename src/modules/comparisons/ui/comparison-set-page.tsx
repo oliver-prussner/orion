@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type ComparisonAssessment, type Decimal, type Dimension } from "@/core/finance";
+import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, signedPercent, type AlignmentFlag, type ComparisonAssessment, type Decimal, type Dimension } from "@/core/finance";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { BackLink, Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
@@ -12,7 +12,7 @@ import { Glide } from "@/lib/ui/glide";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
-import { loadSideBySide, SIDE_BY_SIDE_MAX } from "../services/side-by-side";
+import { bestExpected, loadSideBySide, SIDE_BY_SIDE_MAX } from "../services/side-by-side";
 import { statementsDataSource } from "../services/statements-data-source";
 import { deleteComparisonAction } from "./actions";
 import { SideBySideTable } from "./side-by-side-table";
@@ -70,7 +70,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
       <PageTitle title={<Glide name={`comparison-${view.set.id}`}>{view.set.name}</Glide>} back={{ href: "/comparisons", label: "Compare" }}>
         {view.set.purpose}
       </PageTitle>
-      <ConclusionCard assessment={result.assessment} companies={companies} />
+      <ConclusionCard assessment={result.assessment} companies={companies} best={bestExpected(columns)} />
       <Section title="Side by side">
         <SideBySideTable companies={shown} columns={columns} today={today} />
         {companies.length > SIDE_BY_SIDE_MAX && <p className="mt-2 text-sm text-muted">This table has the first {SIDE_BY_SIDE_MAX} companies; the reported figures below have all of them.</p>}
@@ -104,7 +104,7 @@ interface Named {
   readonly name: string;
 }
 
-function ConclusionCard({ assessment, companies }: { assessment: ComparisonAssessment; companies: readonly Named[] }) {
+function ConclusionCard({ assessment, companies, best }: { assessment: ComparisonAssessment; companies: readonly Named[]; best: ReturnType<typeof bestExpected> }) {
   const c = assessment.conclusion;
   return (
     <section aria-label="Conclusion" className="card p-4 text-[0.9375rem]">
@@ -135,6 +135,12 @@ function ConclusionCard({ assessment, companies }: { assessment: ComparisonAsses
           </>
         )}
       </div>
+      {best && (
+        <p className="mt-3">
+          At the latest prices, your valuations expect the most from {companies.find((x) => x.securityId === best.securityId)?.name}: {signedPercent(best.expectedReturn, 1).replace("+", "")} a year.
+          {c.kind === "strongest" && c.companyId !== best.securityId && " So the stronger business is not the one expected to return more."}
+        </p>
+      )}
       {c.kind !== "insufficient-evidence" && <AreasLed assessment={assessment} companies={companies} />}
       <details className="mt-2">
         <summary className="flex min-h-11 items-center font-semibold">How Orion decides</summary>

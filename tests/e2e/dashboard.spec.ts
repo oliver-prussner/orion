@@ -25,7 +25,7 @@ test("Today shows a new holding, and says so where prices are missing", async ({
   await expect(todo).toContainText(/No price yet for .*DSH/);
   await expect(page.getByRole("region", { name: "What changed this week" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Closest to your buy price" })).toContainText(/No company has a buy price yet|yearly return you want/);
-  await expect(page.getByRole("region", { name: "Orion's picks" })).toContainText(/No picks yet|Picks need an opportunity score/);
+  await expect(page.getByRole("region", { name: "Orion's picks" })).toContainText(/No picks yet|A pick needs an opportunity score/);
   await expect(page.getByRole("region", { name: "Coming up" })).toContainText(/Nothing in the next 30 days|RBA cash rate decision|S&P\/ASX|Ex-dividend date/);
 });
 

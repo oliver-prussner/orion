@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Decimal, plainDate } from "@/core/finance";
 import type { CatalystEvent } from "@/core/db/repositories/catalysts";
-import { sideBySideColumn, type CompanyFacts } from "./side-by-side";
+import { bestExpected, sideBySideColumn, type CompanyFacts } from "./side-by-side";
 
 const d = plainDate;
 const D = (n: string) => new Decimal(n);
@@ -26,8 +26,9 @@ describe("side by side column", () => {
   const c = sideBySideColumn(base, d("2026-12-20"));
 
   it("works out the valuation gap against the last price (hand-worked)", () => {
-    // 10 / 8 - 1 = 25% below value.
-    expect(c.valuationGap!.toFixed(4)).toBe("0.2500");
+    // 8 / 10 - 1: the price is 20% under the value. At 15 it is 50% over.
+    expect(c.valuationGap!.toFixed(4)).toBe("-0.2000");
+    expect(sideBySideColumn({ ...base, price: { ...base.price!, close: D("15") } }, d("2026-12-20")).valuationGap!.toFixed(4)).toBe("0.5000");
   });
 
   it("sums the last 12 months' dividends and gives the yield and latest franking", () => {
@@ -52,5 +53,14 @@ describe("side by side column", () => {
     expect(below.buyBelow!.gap!.toFixed(4)).toBe("-0.2000");
     expect(sideBySideColumn({ ...base, buyBelow: { price: D("10"), currency: "USD" } }, d("2026-12-20")).buyBelow!.gap).toBeNull();
     expect(c.buyBelow).toBeNull();
+  });
+});
+
+describe("the company expected to return the most", () => {
+  const col = (value: string | null) => ({ expected: value === null ? null : ({ expectedReturn: D(value) } as never) });
+  it("needs two with an expected return, and no tie", () => {
+    expect(bestExpected(new Map([["a", col("0.06")], ["b", col("0.11")], ["c", col(null)]]))?.securityId).toBe("b");
+    expect(bestExpected(new Map([["a", col("0.06")], ["c", col(null)]]))).toBeNull();
+    expect(bestExpected(new Map([["a", col("0.06")], ["b", col("0.06")]]))).toBeNull();
   });
 });

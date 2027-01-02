@@ -202,7 +202,8 @@ async function HealthCheck({ db, userId, today, snapshot }: { db: PortfolioDatab
           rules.rules.map(({ result: r, level }) => (
             <LinkRow
               key={r.rule}
-              href={level === "unknown" ? "/portfolio/allocation" : "/portfolio/policy"}
+              // A missing sector is set on the allocation page; a missing risk level in a valuation.
+              href={level !== "unknown" ? "/portfolio/policy" : r.rule === "max_speculative" ? "/valuation" : "/portfolio/allocation"}
               tag={<Tag tone={LEVELS[level].tone}>{LEVELS[level].word}</Tag>}
               title={RULE_TITLES[r.rule]}
               detail={
