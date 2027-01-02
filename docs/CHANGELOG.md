@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 The weekly briefing says near the top which portfolio limits are broken, by how much and which holdings cause it (`overLimitsHeadline`). Until now only Today said so.
 - 2027-01-02 D-205: an alert is finished by saying "Useful" or "Not useful", in the digest and on Automations; Undo takes the rating back too.
 - 2027-01-02 D-204: the tax rate can be saved by picking an income band where it is missed, on "What if I sell this?" and "Best use of new money" (`TaxRateForm`, `RESIDENT_TAX_BRACKETS`).
 - 2027-01-02 D-203: a trade since 19 December with no decision written down is asked about on Today ("Why did you buy…?"), which opens the decision form filled in, and is named on "Is Orion worth paying for?" (`tradesWithoutDecision`).

@@ -55,6 +55,8 @@ export interface BriefingInput {
   readonly sinceLastLooked?: readonly SinceLastLooked[];
   /** Companies with any research in Orion, drafts included; left out means not checked. */
   readonly researched?: ReadonlySet<string>;
+  /** One line on the investment policy limits the portfolio is over; left out or null when none. */
+  readonly overLimits?: string | null;
 }
 
 export interface BriefingMove {
@@ -183,6 +185,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   const headlines: string[] = [];
   const broken = theses.filter((t) => t.health === "broken");
   if (broken.length > 0) headlines.push(`A reason for owning has failed: ${broken.map((t) => t.code).join(", ")}.`);
+  if (input.overLimits) headlines.push(input.overLimits);
   const ownedUnresearched = input.researched ? input.securities.filter((s) => s.held && !s.fund && !input.researched!.has(s.id)).map((s) => s.code).sort() : [];
   if (ownedUnresearched.length > 0) headlines.push(`You own ${ownedUnresearched.join(", ")}, but Orion has no research on ${ownedUnresearched.length === 1 ? "it" : "them"} yet.`);
   const material = events.filter((e) => e.material);

@@ -102,6 +102,8 @@ describe("weeklyBriefing", () => {
     const b = weeklyBriefing({ ...base, securities, researched: new Set(["aaa"]) });
     expect(b.ownedUnresearched).toEqual(["DDD"]);
     expect(b.headlines).toContain("You own DDD, but Orion has no research on it yet.");
+    // A limit the portfolio is over is not a quiet week.
+    expect(weeklyBriefing({ ...base, overLimits: "Over your limits. Largest position: 41.3%, over the 20% limit (ZZA)." }).headlines[1]).toBe("Over your limits. Largest position: 41.3%, over the 20% limit (ZZA).");
     expect(weeklyBriefing({ ...base, securities }).ownedUnresearched).toEqual([]);
   });
 
