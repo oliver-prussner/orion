@@ -1290,3 +1290,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A row on Today (ollie cannot fix it; the research pipeline does). Counting only published research (a waiting draft already has its own row).
 - **Trade-offs:** The briefing repeats it each week until the research is in.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; builds on issue #116).
+
+## D-186 Serious governance red flags stop a pick
+- **Decision:** A company whose quality score judges governance at 0 of 10 ("Serious red flags") cannot be a buy candidate or a special situation, and so cannot be one of Orion's picks. The verdict says so. Both scores stay as they are, and a new judgement above 0 clears it.
+- **Why:** Governance is worth under 4 of the 100 quality points, so the worst level hardly moves the total: on 2 January 2027 a company that had told investors not to rely on its opinion of its own financial controls still had quality grade A and would have become a pick after a 7% fall. When the figures or the people giving them are in doubt, the scores built on those figures are too.
+- **Alternatives:** More weight for governance (weights change only in the quarterly review, D-041, and an average still hides it). A cap on the score (a made-up number). A warning on the card only (the alert about a new pick would still go out).
+- **Trade-offs:** One judged factor decides, and the judgement is Claude's or ollie's, so it must name its source. Level 2.5 ("Several concerns") does not stop a pick. Explorers have no governance factor, so the rule cannot reach them.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; extends the hard rules of D-041 and D-115, changes no weight).

@@ -206,7 +206,7 @@ describe("Orion connector tools", () => {
     const quality = computeScore(QUALITY_STANDARD_V1, qualityInputs, asOf);
     const oppInputs: ScoreInputs = { excess_return_3y: metric("-0.02"), upside_to_downside: metric("1.5"), bear_loss: metric("0.3"), growth_gap: metric("0"), claims_checked: metric("0.5") };
     const opp = computeScore(OPPORTUNITY_CURRENT, oppInputs, asOf);
-    const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: true, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: quality.grade, newsSinceValuation: null, oldPriceFrom: null });
+    const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: true, hasBearCase: false, killCriterionBroken: false, policyBreach: false, seriousRedFlags: false, qualityGrade: quality.grade, newsSinceValuation: null, oldPriceFrom: null });
     const repo = scoreRunsRepository(db, ALICE);
     const qRun = await repo.record({ securityId: egx.id, result: quality, inputs: qualityInputs, trigger: "user" });
     await repo.record({ securityId: egx.id, result: opp, inputs: oppInputs, verdict, trigger: "user" });
@@ -264,7 +264,7 @@ describe("Orion connector tools", () => {
       catalyst_strength: { kind: "rubric", score: 5, reason: "Made-up.", evidence },
     };
     const result = computeScore(OPPORTUNITY_V1, inputs, plainDate("2026-12-19"));
-    const verdict = opportunityVerdict(result, null, { belowRequiredReturn: false, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: null, newsSinceValuation: null, oldPriceFrom: null });
+    const verdict = opportunityVerdict(result, null, { belowRequiredReturn: false, hasBearCase: false, killCriterionBroken: false, policyBreach: false, seriousRedFlags: false, qualityGrade: null, newsSinceValuation: null, oldPriceFrom: null });
     await scoreRunsRepository(db, ALICE).record({ securityId: ids.get("OLD")!, result, inputs, verdict, trigger: "user" });
     const lacks = (await call(ALICE, "list_missing_evidence", { security: "OLD" })) as unknown as { ok: true; result: { doNext: { extend: { opportunity: { templateId: string; judgements: { key: string; score: number; reason: string }[]; metrics: unknown[] } } } } };
     const { templateId, judgements, metrics } = lacks.result.doNext.extend.opportunity;

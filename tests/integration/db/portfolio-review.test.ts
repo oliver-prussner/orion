@@ -87,6 +87,16 @@ describe("portfolio review", () => {
     expect(review.toDecide.some((t) => t.includes("over the") && t.includes("RV1"))).toBe(true);
   });
 
+  it("says when drafted reasons already wait for a yes", async () => {
+    await client.query(
+      `insert into thesis_drafts (user_id, security_id, statement, would_change_my_mind, pillars, proposer) values ($1, $2, 'Made up.', 'Made up.', '[{"title":"Made up","killCriteria":"Made up","indicators":[]}]', 'Test')`,
+      [ALICE, ids.RV1],
+    );
+    const review = await loadPortfolioReview(db, ALICE, TODAY, 3);
+    expect(review.toDecide).toContain("RV1: held with no written reasons, so nothing says when to sell. Claude has drafted some: accept or change them under Waiting for you.");
+    await client.query("delete from thesis_drafts where user_id = $1", [ALICE]);
+  });
+
   it("does not take a reason for the other side or from long before", () => {
     const trade = { securityId: "s", side: "buy" as const, date: plainDate("2026-10-01") };
     const decision = (action: "buy" | "sell", decidedOn: string) => ({ securityId: "s", action, decidedOn, reasons: `${action} ${decidedOn}` });
