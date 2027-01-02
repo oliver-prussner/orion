@@ -92,5 +92,9 @@ describe("research pipeline (D-182)", () => {
     expect(await call("get_research_pipeline", { view: "deep" }, NOW, BOB)).toMatchObject({ result: { waiting: [{ security: "ASX:UNR", owned: true, source: "ollie" }] } });
     expect(await call("get_research_pipeline", { view: "daily" }, NOW, BOB)).toMatchObject({ result: { toDeep: [{ security: "ASX:UNR", owned: true, now: false }] } });
     expect(JSON.stringify(await call("get_research_pipeline", { view: "deep" }))).not.toContain('"owned"');
+    // The writer of its report is told too, so the conclusion is for an owner; someone who does not own it is not.
+    const ask = { exchange: "ASX", code: "UNR", name: "Made-up Unread" };
+    expect(await call("get_research_instructions", ask, NOW, BOB)).toMatchObject({ result: { owned: expect.stringContaining("for an owner") } });
+    expect(await call("get_research_instructions", ask)).not.toHaveProperty("result.owned");
   });
 });
