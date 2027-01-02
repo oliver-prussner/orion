@@ -54,6 +54,14 @@ beforeEach(async () => {
   await runs().record({ securityId, result: score.result, inputs: score.inputs, verdict: score.verdict, trigger: "user" });
 });
 
+/** A pick needs one (D-206). */
+const acceptedBearCase = () =>
+  client.query(
+    `insert into bear_cases (user_id, security_id, version_number, status, format_version, template_version, as_of, summary, arguments, why_the_market_might_be_right, verdict, produced_by, file_sha256, published_at)
+     values ($1, $2, 1, 'published', 2, 2, $3, 'Made-up.', '[]', 'Made-up.', 'moderate', 'test', $4, now())`,
+    [ALICE, securityId, scoredOn, String(n).repeat(64)],
+  );
+
 describe("refreshing opportunity scores (D-073)", () => {
   it("adds nothing when nothing moved, or for someone with no score", async () => {
     expect(await refreshScores(db, ALICE, scoredOn)).toEqual({ checked: 1, updated: 0 });
@@ -92,6 +100,9 @@ describe("refreshing opportunity scores (D-073)", () => {
 
   it("finds the price at which the company becomes a pick, and scoring at that price agrees", async () => {
     expect(await loadPickPrice(db, BOB, securityId, scoredOn)).toBeNull();
+    // Cheap enough is not enough: no price makes a pick before its case against is accepted (D-206).
+    expect((await loadPickPrice(db, ALICE, securityId, scoredOn))!.result).toMatchObject({ kind: "not_by_price", reasons: [expect.stringMatching(/no accepted case against/)] });
+    await acceptedBearCase();
     const pick = await loadPickPrice(db, ALICE, securityId, scoredOn);
     expect(pick).toMatchObject({ priceDate: scoredOn, currency: "AUD" });
     expect(pick!.price.toFixed(2)).toBe("15.00");
@@ -117,6 +128,7 @@ describe("refreshing opportunity scores (D-073)", () => {
   it("finds the pick price on the day a valuation was saved with that day's own price", async () => {
     const inputs = { ...exampleValuationInputs, price: "15", priceDate: scoredOn };
     await valuationsRepository(db, ALICE).saveVersion({ securityId, asOf: scoredOn, inputs, dataSnapshot: { source: "test" }, changeSummary: "Today's price (made-up)" });
+    await acceptedBearCase();
     const pick = await loadPickPrice(db, ALICE, securityId, scoredOn);
     expect(pick).toMatchObject({ priceDate: scoredOn, result: { kind: "at" } });
   });

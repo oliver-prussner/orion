@@ -3,7 +3,7 @@ import type { StoredVerdict } from "@/core/finance";
 const ACTION_WORDS = {
   buy_candidate: "buy candidate",
   wait_for_price: "good company, wait for a better price",
-  special_situation: "special situation",
+  special_situation: "cheap, but not a top business: keep it small",
   not_now: "not now",
   insufficient_evidence: "not enough evidence",
 } as const;

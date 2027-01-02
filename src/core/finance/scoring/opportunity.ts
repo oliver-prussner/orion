@@ -62,13 +62,14 @@ export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResul
   const highOpp = score.greaterThanOrEqualTo(SCORE_CUTOFF);
   const highQuality = quality?.total ? quality.total.greaterThanOrEqualTo(SCORE_CUTOFF) : false;
   let action: OpportunityAction = highOpp ? (highQuality ? "buy_candidate" : "special_situation") : highQuality ? "wait_for_price" : "not_now";
-  if (action === "buy_candidate") {
+  // The same checks for both kinds of pick: a weaker business needs them more, not less (D-206).
+  if (action === "buy_candidate" || action === "special_situation") {
     const blocks: string[] = [];
     if (!gates.hasBearCase) blocks.push("no accepted case against");
     if (gates.killCriterionBroken) blocks.push("a kill criterion is broken");
     if (gates.policyBreach) blocks.push("buying would break a policy limit");
     if (blocks.length > 0) {
-      action = "wait_for_price";
+      action = action === "buy_candidate" ? "wait_for_price" : "not_now";
       reasons.push(`Not a buy candidate yet: ${blocks.join("; ")}.`);
     }
   }
