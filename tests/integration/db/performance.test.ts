@@ -153,12 +153,12 @@ describe("accountPerformanceReport", () => {
     const a = report.attribution!;
     // 1,010 in on 1 July, worth 1,100 on 6 July: gain 90 = price 100 - brokerage 10.
     expect([a.gain, a.price, a.currency, a.dividends, a.fees].map((x) => x.toFixed(2))).toEqual(["90.00", "100.00", "0.00", "0.00", "10.00"]);
-    // Average money in: 1,010 x 5 of 6 days = 841.67; 90 / 841.67 = 10.69%. The fund rose 5%.
+    // Average money in: 1,010 x 5 of 6 days = 841.67; 90 / 841.67 = 10.69%. The same 1,010 in the fund would have made 50.50; (90 - 50.5) / 841.67 = 4.69%.
     expect(a.return!.toFixed(6)).toBe("0.106931");
     expect(a.sectors.map((s) => s.sector)).toEqual(["Materials"]);
     const fund = a.benchmarks[0]!;
-    expect([fund.label, fund.benchmarkReturn!.toFixed(4), fund.excess!.toFixed(6)]).toEqual(["fund", "0.0500", "0.056931"]);
-    expect(fund.selectionByHolding.get(aud)!.toFixed(6)).toBe("0.056931");
+    expect([fund.label, fund.benchmarkReturn!.toFixed(4), fund.excess!.toFixed(6)]).toEqual(["fund", "0.0500", "0.046931"]);
+    expect(fund.selectionByHolding.get(aud)!.toFixed(6)).toBe("0.046931");
 
     // A dividend counts only once the fund's dividends are known to be read for the whole period (D-121).
     const compared = async () => {

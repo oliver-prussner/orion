@@ -1304,3 +1304,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Setting the account's benchmark automatically (changes ollie's own setting, and hides that it was not their choice). IOZ or A200 (same index, but a second fund to price beside the one the picks use).
 - **Trade-offs:** One more of the 20 free daily price calls, and a Sunday call for dividends.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to change; extends D-121).
+
+## D-188 The market comparison follows the money
+- **Decision:** A portfolio is compared with what the same money would have made in the index fund, put in and taken out on the same days at that day's close. Each holding's "selection" is worked out the same way, so selections still add up to the difference. The fund's return over the whole period is still shown, as a fact beside it.
+- **Why:** The earlier comparison took the gain over the average money invested and subtracted the fund's return over the whole period. For someone who adds money along the way those cover different stretches: a year in which the fund rose before most of the money arrived made the portfolio look worse than it was, and a fall made it look better.
+- **Alternatives:** Comparing time-weighted returns only (fair to a fund manager, but it ignores when ollie chose to buy, which is part of the result). Yearly money-weighted returns of both (hard to picture, and unstable over short periods).
+- **Trade-offs:** The fund needs a price within a week before every day money moved, or the comparison says which day is missing. Brokerage on the fund is left out, which favours the fund slightly.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; changes the benchmark half of the attribution method).

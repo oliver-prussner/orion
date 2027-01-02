@@ -60,8 +60,9 @@ describe("portfolio review", () => {
     expect(result.gain).toBe("225.00");
     expect(result.timeWeightedReturn).toBe("0.1500");
     expect(result.holdings.map((h) => [h.security, h.gain])).toEqual([["RV1", "200.00"], ["RVF", "25.00"], ["RV2", "0.00"]]);
-    // The index price went from 100 to 105.
-    expect(result.against[0]).toMatchObject({ index: "Account benchmark", indexReturn: "0.0500", indexDividendsIncluded: false });
+    // The index price went from 100 to 105, after RV2's 500 had come and gone: the 1,500 there from the start would have made 75.
+    // Average money in: 1,500 + 500 for 32 of 91 days = 1,675.82; (225 - 75) / 1,675.82 = 8.95%.
+    expect(result.against[0]).toMatchObject({ index: "Account benchmark", indexReturn: "0.0500", indexDividendsIncluded: false, sameMoneyGain: "75.00", difference: "0.0895" });
   });
 
   it("matches trades with recorded reasons and lists what needs deciding", async () => {

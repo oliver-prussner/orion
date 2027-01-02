@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 "Did I beat the market?" compares with the same money in the index fund, put in and taken out on the same days, instead of the fund's return over the whole period (D-188). Performance says it in dollars, the review tool gives `sameMoneyGain`.
 - 2027-01-02 Each pick says why in words: how far its price is below the most Orion would pay, then what its score is strongest and weakest on by name (`whyPicked`), in place of "Strongest: expected_return". With no sell conditions written yet, "Proven wrong if" names the main risk in the accepted case against. Score changes on the "What changed" timeline use the capped score too.
 - 2027-01-02 Clearer lists: an ASX announcement and its copy with one more word count as one piece of news; a bare "FORM 4" is called a change in an insider's shares and no longer counts as big news (`routine.ts`); more than three trades without a reason take one line in the portfolio review; SEC's place marks ("PLC\UK", "Inc /de") are left off names.
 - 2027-01-02 Recording a buy of a company judged to have serious governance red flags asks for a written reason first, like the other buy checks (D-186).
