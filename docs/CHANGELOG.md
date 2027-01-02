@@ -3,6 +3,9 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 A company with serious governance red flags says so at any score, "not a buy at any price", in place of "wait for a better price" (`SERIOUS_RED_FLAGS`, D-186).
+- 2027-01-02 A company's page says Orion's verdict beside its opportunity score ("good company, wait for a better price"), and calls the written reasons "for watching it" when the company is not owned (`reasonsTitle`).
+- 2027-01-02 A limit that cannot be checked says where the missing part comes from: a risk level is set in the valuation (`unknownRuleText`).
 - 2027-01-02 The alert for a US notice that a report will be late says so when the report has come since ("report came late"), with its date (`lateReportArrived`).
 - 2027-01-02 D-207: Today and the portfolio review ask about a company held whose valuation expects less than the required return, until a decision is written down after that valuation (`belowRequiredReturn`).
 - 2027-01-02 The case against a company is written about the company only; how Claude worked stays in its reply (`BEAR_CASE_INSTRUCTIONS`).

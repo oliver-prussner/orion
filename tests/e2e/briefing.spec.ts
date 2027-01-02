@@ -13,7 +13,7 @@ test("open the weekly briefing from the dashboard", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 2, name: section })).toBeVisible();
   }
   // A part with nothing in it is one line in one list, not an empty card.
-  const parts = { "Your reasons for owning": "None of the reasons", "News and filings": "No news", "Coming up next week": "No dates", "New since you last looked": "Nothing new", "Research to look at again": "No research due", "Ideas in progress": "No ideas" };
+  const parts = { "Your reasons": "None of the reasons", "News and filings": "No news", "Coming up next week": "No dates", "New since you last looked": "Nothing new", "Research to look at again": "No research due", "Ideas in progress": "No ideas" };
   for (const [section, quiet] of Object.entries(parts)) {
     const heading = page.getByRole("heading", { level: 2, name: section });
     const line = page.getByRole("list", { name: "Nothing to do here" }).getByText(quiet);

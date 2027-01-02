@@ -15,6 +15,12 @@ describe("verdictWords", () => {
     expect(verdictWords(opportunityVerdict(total(80), total(80), { ...gates, oldPriceFrom: "2027-01-04" }))).toBe("scores well, but not a buy yet");
   });
 
+  it("says red flags come before the price, whatever the score (D-186)", () => {
+    for (const [opportunity, quality] of [[80, 80], [50, 80], [50, 20]] as const) {
+      expect(verdictWords(opportunityVerdict(total(opportunity), total(quality), { ...gates, seriousRedFlags: true }))).toBe("serious red flags, so not a buy at any price");
+    }
+  });
+
   it("keeps the plain words for the rest", () => {
     expect(verdictWords(opportunityVerdict(total(50), total(80), gates))).toBe("good company, wait for a better price");
     expect(verdictTitle(opportunityVerdict(total(80), total(80), gates))).toBe("Buy candidate");

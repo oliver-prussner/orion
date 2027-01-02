@@ -42,7 +42,7 @@ import { fullDate, savedDay, shortDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Halves, LinkRow, Section, TabBar, Topics } from "@/lib/ui/kit";
-import { CompanyHeader, CompanyOverview, PriceRight } from "./company-overview";
+import { CompanyHeader, CompanyOverview, PriceRight, reasonsTitle } from "./company-overview";
 import { OpenPart } from "./open-part";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -119,6 +119,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
   const checks = current ? latestChecks?.get(current.id) : undefined;
   const structure = current ? thesisState(current.pillars, checks) : null;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const reasons = part === "notes" ? await reasonsTitle(db, user.id, securityId, today) : "";
   const versionLabel = (id: string | null) => {
     const v = versions.find((x) => x.id === id);
     return v ? (
@@ -255,7 +256,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
           <>
             <section aria-labelledby="thesis" className="flex flex-col gap-3">
               <h2 id="thesis" className="text-lg font-semibold">
-                Your reasons for owning it
+                {reasons}
               </h2>
               {current ? (
                 <div className="flex flex-col gap-1 card p-4 text-sm">
@@ -271,7 +272,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                   {structure && <ThesisStructure thesisId={current.id} state={structure} sellConditions={current.sellConditions} />}
                 </div>
               ) : (
-                <p className="text-sm text-muted">Not written yet. Say why you own it and what would change your mind, before the price does it for you.</p>
+                <p className="text-sm text-muted">Not written yet. Say why, and what would change your mind, before the price does it for you.</p>
               )}
               {proposedThesis && <ProposedThesis draft={proposedThesis} />}
               {theses.length > 1 && (

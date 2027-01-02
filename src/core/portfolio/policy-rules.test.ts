@@ -40,7 +40,7 @@ describe("portfolio rules (#236)", () => {
     expect(ruleText(near!)).toBe("Largest sector: 33%, close to the 35% limit");
     expect(ruleText(within!)).toBe("Speculative ideas combined: 9%, within the 25% limit");
     const [unknown] = rankRules([result("max_speculative", "unknown", "25", null, ["ZZA", "ZZB"])]);
-    expect(ruleText(unknown!)).toBe("Speculative ideas combined: unknown, no risk tier recorded for ZZA, ZZB");
+    expect(ruleText(unknown!)).toBe("Speculative ideas combined: unknown. No risk level for ZZA, ZZB yet: it is set in the valuation");
   });
 
   it("checks the whole portfolio once per security, exempts funds from the single-company limit and names unpriced holdings", () => {

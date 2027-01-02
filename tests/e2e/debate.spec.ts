@@ -80,7 +80,7 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   // An open point becomes a kill criterion in a new thesis version.
   const point = page.getByRole("region", { name: /Price assumptions look generous/ });
   await point.getByRole("button", { name: "Add to my reasons" }).click();
-  await expect(point).toContainText("Added to your reasons for owning it.");
+  await expect(point).toContainText("Added to your reasons.");
   await expect(page.getByRole("region", { name: /Funding gap means heavy dilution/ }).getByRole("button", { name: "Add to my reasons" })).toBeVisible();
 
   await page.goto(`/research/security/${securityId}?show=research`);

@@ -20,7 +20,7 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
   }
 
   await page.goto(`/research/security/${securityId}?show=notes`);
-  const form = page.getByRole("form", { name: "My reasons for owning it" });
+  const form = page.getByRole("form", { name: "My reasons" });
   await page.getByText("Write your reasons").click();
   await form.getByLabel("Why own it").fill("Contract wins drive margin growth.");
   await form.getByLabel("What would change my mind").fill("Losing the main contract.");
@@ -96,7 +96,7 @@ test("theses proposed through the connector are saved with one button from Resea
 
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/research/waiting");
-  const waiting = page.getByRole("region", { name: "Your reasons for owning" });
+  const waiting = page.getByRole("region", { name: "Your reasons" });
   await expect(waiting.getByRole("article", { name: new RegExp(code) })).toContainText("Give it up if: Not granted by June 2027.");
   const axe = await (await axeBuilder(page)).include('#thesis-drafts').analyze();
   expect(axe.violations).toEqual([]);
@@ -104,7 +104,7 @@ test("theses proposed through the connector are saved with one button from Resea
   // The card says it is done where it was pressed, then closes to one line.
   await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion now tests news against them\.$/ }).last()).toBeInViewport();
   await page.goto("/research");
-  await expect(page.getByRole("heading", { name: "Your reasons for owning" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your reasons" })).toBeVisible();
   await page.goto("/research/waiting");
   await expect(page.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
   await expect(waiting.getByRole("article", { name: new RegExp(code) })).toHaveCount(0);

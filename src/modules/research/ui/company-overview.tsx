@@ -15,7 +15,8 @@ import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repos
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { getDb } from "@/core/db/server";
 import { addDays, groupDigits, plainDate, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
-import { portfolioSnapshot } from "@/core/portfolio";
+import { portfolioSnapshot, type PortfolioSnapshot } from "@/core/portfolio";
+import { verdictTitle } from "@/core/research/opportunity-words";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { HAPPENED } from "@/core/research/timeline";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
@@ -39,6 +40,16 @@ async function recentCloses(db: Db, securityId: string, today: PlainDate) {
   return [...closes].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** How many shares ollie owns across every account. */
+function unitsOwned(snapshot: PortfolioSnapshot, securityId: string): Decimal {
+  return snapshot.accounts.flatMap((a) => a.valuation?.holdings ?? []).reduce((sum, h) => (h.securityId === securityId ? sum.plus(h.quantity) : sum), toDecimal(0));
+}
+
+/** What the written reasons are for: owning the company, or watching one ollie does not own. */
+export async function reasonsTitle(db: Db, userId: string, securityId: string, today: PlainDate): Promise<string> {
+  return unitsOwned(await portfolioSnapshot(db, userId, today), securityId).greaterThan(0) ? "Your reasons for owning it" : "Your reasons for watching it";
+}
+
 /** Which company, what one share costs and how many ollie owns. */
 export async function CompanyHeader({
   db,
@@ -59,7 +70,7 @@ export async function CompanyHeader({
   const last = closes.at(-1);
   // The close a week before the last one, or the nearest earlier one.
   const weekAgo = last && closes.findLast((c) => c.date <= addDays(last.date, -7) && c.currency === last.currency);
-  const units = snapshot.accounts.flatMap((a) => a.valuation?.holdings ?? []).reduce((sum, h) => (h.securityId === security.id ? sum.plus(h.quantity) : sum), toDecimal(0));
+  const units = unitsOwned(snapshot, security.id);
   const move = last && weekAgo ? priceChange(weekAgo.close, last.close).fraction : null;
   return (
     <header>
@@ -123,7 +134,7 @@ export async function CompanyOverview({
   thesisProposed: boolean;
 }) {
   const runs = scoreRunsRepository(db, userId);
-  const [drafts, valuations, bearCases, accounts, followed, quality, opportunity, timeline, proposed] = await Promise.all([
+  const [drafts, valuations, bearCases, accounts, followed, quality, opportunity, timeline, proposed, reasons] = await Promise.all([
     scoreDraftsRepository(db, userId).pending(securityId),
     valuationDraftsRepository(db, userId).pending(securityId),
     bearCasesRepository(db, userId).drafts(),
@@ -133,6 +144,7 @@ export async function CompanyOverview({
     runs.history(securityId, "opportunity", 1),
     loadCompanyTimeline(db, userId, securityId, today),
     loadProposedScores(db, userId, securityId, today),
+    reasonsTitle(db, userId, securityId, today),
   ]);
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
   const news = timeline.items.filter((i) => (HAPPENED.has(i.kind) || i.kind === "mention") && !i.routine);
@@ -150,7 +162,7 @@ export async function CompanyOverview({
         <Section title="Waiting for you">
           <List label="Waiting for you">
             {prepared.length > 0 && <LinkRow href={`/research/waiting#company-${securityId}`} title="Check what Claude prepared" detail={`${upperFirst(new Intl.ListFormat("en-GB").format(prepared))}. Nothing counts until you accept it`} />}
-            {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title="Check your reasons for owning it" detail="Claude drafted them for you to approve" />}
+            {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title={reasons.replace("Your", "Check your")} detail="Claude drafted them for you to approve" />}
           </List>
         </Section>
       )}
@@ -187,7 +199,7 @@ export async function CompanyOverview({
                       key={label}
                       href={companyHref(securityId, run.total ? "scores" : "evidence-gaps")}
                       title={label}
-                      detail={run.total ? `${label === "Quality" ? "How good the business is" : run.verdict?.action === "insufficient_evidence" ? "No verdict until the quality score has enough evidence" : "Whether now is a good time to buy"}${saved ? "" : ". A draft: it counts once you accept it"}` : "Not enough evidence for a score yet. See what's missing"}
+                      detail={run.total ? `${label === "Quality" ? "How good the business is" : run.verdict ? verdictTitle(run.verdict) : "Whether now is a good time to buy"}${saved ? "" : ". A draft: it counts once you accept it"}` : "Not enough evidence for a score yet. See what's missing"}
                       right={run.total ? `${shownScore(run)!.toFixed(0)} of 100` : undefined}
                     />
                   );
@@ -239,7 +251,7 @@ export async function CompanyOverview({
 
       {/* A company ollie neither owns nor watches has nothing to give reasons for yet. My notes takes them at any time. */}
       {(followed.has(securityId) || thesis || thesisProposed) && (
-      <Section title="Your reasons for owning it">
+      <Section title={reasons}>
         {thesis ? (
           <div className="card p-4 text-[0.9375rem]">
             {thesis.health === "broken" && <p className="mb-1 font-semibold text-negative">One of these has stopped being true.</p>}

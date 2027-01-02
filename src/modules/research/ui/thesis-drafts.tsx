@@ -88,7 +88,7 @@ export function ThesisDraftsWaiting({ drafts: all, labels }: { drafts: readonly 
     <div id="thesis-drafts" className="flex scroll-mt-4 flex-col gap-3">
       {n > 0 && <Approval
         tag="Decide"
-        title={n === 1 ? `Your reasons for owning ${name(drafts[0]!)}` : `Your reasons for owning ${n} companies`}
+        title={n === 1 ? `Your reasons for ${name(drafts[0]!)}` : `Your reasons for ${n} companies`}
         label={n === 1 ? "Save as my reasons" : `Save all ${n} as my reasons`}
         doneLabel="Saved"
         doneText={n === 1 ? "Your reasons are saved. Orion now tests news against them." : `${n} sets of reasons saved. Orion now tests news against them.`}
@@ -129,7 +129,7 @@ export function ThesisDraftsWaiting({ drafts: all, labels }: { drafts: readonly 
 export function SavedTheses({ drafts, labels }: { drafts: readonly ThesisDraft[]; labels: ReadonlyMap<string, string> }) {
   if (drafts.length === 0) return null;
   return (
-    <Topic id="saved-theses" title="Your reasons for owning" answer={`${drafts.length} ${drafts.length === 1 ? "company" : "companies"}, now tested against the news`}>
+    <Topic id="saved-theses" title="Your reasons" answer={`${drafts.length} ${drafts.length === 1 ? "company" : "companies"}, now tested against the news`}>
       <p className="text-sm">
         Orion now tests news and results against{" "}
         {drafts.map((d, i) => (
