@@ -29,17 +29,17 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export const followedSecurities = cache(async (db: Database, userId: string, today: PlainDate): Promise<BriefingSecurity[]> => {
   const [snapshot, items] = await Promise.all([portfolioSnapshot(db, userId, today), watchlistsRepository(db, userId).listAllItems()]);
   const securities = new Map<string, BriefingSecurity>();
-  const add = (id: string, code: string, name: string, flag: "held" | "watched") => {
-    const s = securities.get(id) ?? { id, code, name, held: false, watched: false };
+  const add = ({ id, ticker, name, type }: { id: string; ticker: string; name: string; type: string }, flag: "held" | "watched") => {
+    const s = securities.get(id) ?? { id, code: ticker, name, held: false, watched: false, fund: type !== "stock" };
     securities.set(id, { ...s, [flag]: true });
   };
   for (const account of snapshot.accounts) {
     for (const w of account.weights) {
       const s = snapshot.securities.get(w.securityId);
-      if (s) add(s.id, s.ticker, s.name, "held");
+      if (s) add(s, "held");
     }
   }
-  for (const { security } of items) add(security.id, security.ticker, security.name, "watched");
+  for (const { security } of items) add(security, "watched");
   return [...securities.values()];
 });
 
@@ -69,7 +69,8 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
-  const briefing = weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress, sinceLastLooked });
+  const researched = new Set([...research].filter(([, s]) => s.status !== "none").map(([id]) => id));
+  const briefing = weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress, sinceLastLooked, researched });
   const items = pickSummaries(picks);
   const waitFor = items.length === 0 && cards.length > 0 ? await loadWaitFor(db, userId, cards, today) : undefined;
   const trackRecord = picksTrackRecordSummary(record);
