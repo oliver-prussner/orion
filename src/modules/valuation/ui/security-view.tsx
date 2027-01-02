@@ -25,6 +25,7 @@ import { explorerPrefillFromCashFlows } from "../services/explorer-prefill";
 import { inputsToForm, type FormValues } from "../services/form-inputs";
 import { prefillFromStatements } from "../services/prefill";
 import { discardValuationDraftAction } from "./actions";
+import { comparablesVersionsRepository } from "@/core/db/repositories/comparables-versions";
 import { ComparablesSection } from "./comparables-section";
 import { ExplorerForm } from "./explorer-form";
 import { shareText } from "./format";
@@ -72,6 +73,8 @@ export async function SecurityView({
   const [trackRecord, sectorOf] = await Promise.all([loadTrackRecord(db, userId), sectorsRepository(db, userId).forSecurities([securityId])]);
   const adjustment = shown ? returnAdjustment(trackRecord, shown.method, sectorOf.get(securityId) ?? null) : null;
   const peerSet = await peerSetsRepository(db, userId).getForSecurity(securityId);
+  const compared = (await comparablesVersionsRepository(db, userId).listVersions(securityId))[0] ?? null;
+  const comparedByClaude = compared?.inputs.madeBy === "claude" && !peerSet?.peers.length;
   const drafts = await valuationDraftsRepository(db, userId).pending(securityId);
   const openDraft = draftId ? drafts.find((d) => d.id === draftId) : undefined;
 
@@ -150,14 +153,23 @@ export async function SecurityView({
       {part === "value" && shown && (
         <>
           <VersionValue version={shown} against={against} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} marketImplied={marketImplied} />
+          {compared && (
+            <p className="text-[0.9375rem] text-muted">
+              Priced like similar companies on {dated(compared.asOf)}, a share would be {shareText(compared.mid, compared.currency)}. That is what the market pays, not what it is worth.{" "}
+              <Link href={`${address}&show=peers`} className="tap font-semibold text-accent">
+                See the comparison
+              </Link>
+            </p>
+          )}
           <Versions versions={versions} shownId={shown.id} />
         </>
       )}
       {part === "workings" && shown && <VersionWorkings version={shown} history={history} />}
       {part === "peers" && (
         <>
-          <PeersSection securityId={securityId} exchangeCode={security.exchangeCode} peerSet={peerSet} error={peersError} />
+          {!comparedByClaude && <PeersSection securityId={securityId} exchangeCode={security.exchangeCode} peerSet={peerSet} error={peersError} />}
           <ComparablesSection db={db} userId={userId} securityId={securityId} asOf={sydneyToday()} error={comparablesError} />
+          {comparedByClaude && <PeersSection securityId={securityId} exchangeCode={security.exchangeCode} peerSet={peerSet} error={peersError} compared />}
         </>
       )}
       {part === "new" && (

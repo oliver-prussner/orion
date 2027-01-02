@@ -4,7 +4,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { portfolioRepository, type NewTransaction } from "@/core/db/repositories/portfolio";
 import { plainDate, toDecimal } from "@/core/finance";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
-import { accountPerformance, accountPerformanceReport, MARKET_FUNDS, marketBenchmarks } from "@/core/portfolio";
+import { accountPerformance, accountPerformanceReport, MARKET_FUNDS, marketBenchmarks, toLedgerEvents, tradeResults } from "@/core/portfolio";
 import { PICK_BENCHMARKS } from "@/core/research/picks";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -202,6 +202,27 @@ describe("marketBenchmarks", () => {
     const report = await accountPerformanceReport(db, ALICE, accountId, plainDate("2026-07-06"), { extraBenchmarks: await marketBenchmarks(db) });
     // 73.5 / 70 - 1 = 5%; the S&P 500 fund has no price stored.
     expect(report.attribution!.benchmarks.map((b) => [b.label, b.benchmarkReturn?.toFixed(4) ?? null])).toEqual([["ASX 200 (STW)", "0.0500"], ["S&P 500 in AUD (IVV)", null]]);
+  });
+
+  it("judges each trade against the fund from its own day (hand-worked)", async () => {
+    const repo = portfolioRepository(db, ALICE);
+    const fund = (await marketBenchmarks(db))[0]!;
+    const account = await repo.createAccount({ name: "Judged", broker: "CommSec", baseCurrency: "AUD" });
+    const add = (t: Partial<NewTransaction>) => repo.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-07-01", currency: "AUD", fees: "0", ...t });
+    // One order in two parts: 100 shares for 1,010 with brokerage.
+    await add({ securityId: aud, quantity: "60", price: "10", amount: "600", fees: "10" });
+    await add({ securityId: aud, quantity: "40", price: "10", amount: "400" });
+    await add({ type: "sell", tradeDate: "2026-07-03", securityId: aud, quantity: "50", price: "10.5", amount: "525", fees: "10" });
+    await add({ securityId: usd, quantity: "10", price: "50", amount: "500", currency: "USD", fxRate: "2" });
+    const results = await tradeResults(db, account, toLedgerEvents(await repo.listTransactions(account.id)), plainDate("2026-07-06"), fund);
+    const row = (r: (typeof results)[number]) => [r.side, r.money.toFixed(2), ...(r.result.status === "measured" ? [r.result.shares.toDecimalPlaces(4).plus(0).toNumber().toFixed(4).replace("-0.0000", "0.0000"), r.result.index.toFixed(4), r.result.ahead.toFixed(2)] : [r.result.why])];
+    expect(results[0]!.date).toBe("2026-07-03");
+    // Sold at 10.30 after brokerage, then 11: +6.80% against the fund's 5% (70 to 73.5), so the sale cost 515 x 1.80% = 9.25.
+    expect(row(results[0]!)).toEqual(["sell", "515.00", "0.0680", "0.0500", "-9.25"]);
+    // 10.10 a share to 11 is 8.91%, 3.91 points ahead on 1,010 = 39.50.
+    expect(row(results.find((r) => r.securityId === aud && r.side === "buy")!)).toEqual(["buy", "1010.00", "0.0891", "0.0500", "39.50"]);
+    // US$50 at A$2 to US$55 at A$1.818: no gain, 5% behind on 1,000.
+    expect(row(results.find((r) => r.securityId === usd)!)).toEqual(["buy", "1000.00", "0.0000", "0.0500", "-50.00"]);
   });
 
   it("uses the same ASX fund as Orion's picks", () => {

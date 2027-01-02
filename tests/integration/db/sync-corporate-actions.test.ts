@@ -11,7 +11,7 @@ import { providerResponsesRepository } from "@/core/db/repositories/provider-res
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { currency, plainDate, toDecimal } from "@/core/finance";
 import { SYNC_CORPORATE_ACTIONS_JOB, corporateActionRange, createJobRunner, isSunday, syncCorporateActionsHandler } from "@/core/jobs";
-import { EodhdProvider } from "@/core/marketdata";
+import { EodhdProvider, TiingoProvider } from "@/core/marketdata";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -42,7 +42,7 @@ beforeEach(async () => {
   await repo.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2025-01-02", currency: "AUD", fees: "0", securityId: ids.get("HLD")!, quantity: "100", price: "1", amount: "100" });
 });
 
-function runner(options: { anyDay?: boolean; callsPerRun?: number } = {}) {
+function runner({ us, ...options }: { anyDay?: boolean; callsPerRun?: number; us?: { status: number } } = {}) {
   const handler = syncCorporateActionsHandler({
     provider: () =>
       new EodhdProvider({
@@ -54,6 +54,21 @@ function runner(options: { anyDay?: boolean; callsPerRun?: number } = {}) {
           return new Response(path.includes("/div/") ? div : splits, { status: 200 });
         },
       }),
+    usProvider: () =>
+      us
+        ? new TiingoProvider({
+            apiKey: "test-key",
+            store: providerResponsesRepository(db),
+            fetchImpl: async (url) => {
+              calls.push(new URL(url).pathname);
+              const rows = [
+                { date: "2026-12-08T00:00:00.000Z", close: 30, divCash: 0.2, splitFactor: 1 },
+                { date: "2026-12-09T00:00:00.000Z", close: 10, divCash: 0, splitFactor: 3 },
+              ];
+              return new Response(us.status === 200 ? JSON.stringify(rows) : "no", { status: us.status });
+            },
+          })
+        : null,
     actions: corporateActionsRepository(db),
     providerId: "eodhd",
     ...options,
@@ -136,6 +151,42 @@ describe("sync-corporate-actions job", () => {
     expect((await t.jobs.get(again.job.id))?.result).toMatchObject({ upToDate: 1, fetched: 0 });
     const [target] = await corporateActionsRepository(db).syncTargets("eodhd");
     expect(corporateActionRange(target!, plainDate("2026-12-20"))).toEqual({ from: "2026-11-12", to: "2026-12-19" });
+  });
+});
+
+describe("US shares from their own source (D-197)", () => {
+  let usId: string;
+  beforeEach(async () => {
+    const added = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'USJ', 'Test USJ', 'stock', currency from exchanges where code = 'NASDAQ' returning id`);
+    usId = added.rows[0]!.id;
+    await dataQualityRepository(db).reconcile(usId, [{ securityId: usId, check: "price_jump", subjectDate: plainDate("2026-12-09"), detail: "Made up" }], new Date());
+  });
+
+  it("reads them on a weekday too, and leaves the ASX ones for Sunday", async () => {
+    const t = runner({ us: { status: 200 } });
+    const { job } = await t.jobs.enqueue({ type: SYNC_CORPORATE_ACTIONS_JOB, payload: { day: "2026-12-10" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toEqual(["/tiingo/daily/USJ/prices"]);
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ usCalls: 1, fetched: 1, waiting: 1, results: { USJ: { status: "stored", actions: 2, from: "2026-12-02" } } });
+    const stored = await corporateActionsRepository(db).listForSecurities([usId]);
+    expect(stored.map((a) => [a.type, a.exDate, a.provider])).toEqual([["dividend", "2026-12-08", "tiingo"], ["split", "2026-12-09", "tiingo"]]);
+  });
+
+  it("goes back to the first source on Sunday when the key is refused", async () => {
+    const t = runner({ us: { status: 401 } });
+    for (const n of [1, 2]) {
+      await t.jobs.enqueue({ type: SYNC_CORPORATE_ACTIONS_JOB, payload: { day: "2026-12-13", n } });
+      await t.run.runOnce();
+    }
+    expect(calls).toContain("/api/div/HLD.AU");
+    expect(calls).toContain("/tiingo/daily/USJ/prices");
+  });
+
+  it("counts a split that two sources report once", async () => {
+    const repo = corporateActionsRepository(db);
+    const split = { type: "split" as const, exDate: plainDate("2026-12-09"), from: toDecimal(1), to: toDecimal(3) };
+    for (const provider of ["eodhd", "tiingo"]) await repo.upsert(usId, [split], { provider, licence: "personal", retrievedAt: new Date() });
+    expect(await repo.listForSecurities([usId])).toHaveLength(1);
   });
 });
 

@@ -51,6 +51,8 @@ const priceSchema = z.object({ price: decimalString, priceCurrency: currencyCode
 
 export const comparablesInputsSchema = z.object({
   format: z.literal(1),
+  /** Set when Claude chose the peers (D-199); absent for ollie's own peer set. */
+  madeBy: z.literal("claude").optional(),
   target: companySchema.extend({ price: decimalString.nullable(), priceCurrency: currencyCode.nullable(), priceDate: z.iso.date().nullable() }),
   peers: z.array(companySchema.extend(priceSchema.shape).extend({ reason: z.string().trim().min(1).max(300) })).max(20),
   /** Peers in the peer set that could not be used at all (no statements or no price), with why. */
@@ -74,6 +76,7 @@ function toCompany(c: ComparablesCompanyInput) {
     sharesOutstanding: c.sharesOutstanding,
     debt: c.debt,
     cash: c.cash,
+    otherClaims: c.otherClaims ?? "0",
     revenue: c.revenue,
     ebitda: c.ebitda,
     ebit: c.ebit,

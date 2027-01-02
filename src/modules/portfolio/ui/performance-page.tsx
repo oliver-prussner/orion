@@ -6,7 +6,7 @@ import { portfolioRepository, type AccountRow } from "@/core/db/repositories/por
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { addMonths, dateInTimeZone, LedgerError, priceText, signedPercent, summariseFinancialYears, toDecimal, type Decimal, type PerformanceOutcome, type PerformanceResult, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, marketBenchmarks, type PortfolioDatabase } from "@/core/portfolio";
+import { accountPerformanceReport, marketBenchmarks, toLedgerEvents, tradeResults, type PortfolioDatabase } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
 import { Fold, PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
@@ -17,6 +17,7 @@ import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";
 import { NoTrades } from "./no-trades";
 import { Notice } from "./exposure-table";
+import { TradeResultsSection } from "./trade-results-section";
 
 /** How each account has done: returns, where they came from, and gains and income by financial year. */
 export function PerformancePage() {
@@ -78,6 +79,8 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
     benchmarkLabel: benchmark ? `benchmark (${benchmark})` : undefined,
     extraBenchmarks,
   });
+  const market = extraBenchmarks[0];
+  const trades = market ? await tradeResults(db, account, toLedgerEvents(transactions), today, market) : [];
   const compared = report.attribution?.benchmarks.some((b) => b.benchmarkReturn !== null);
 
   return (
@@ -94,6 +97,11 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
             <AttributionSection attribution={report.attribution} note={report.attributionNote} securities={securities} currency={account.baseCurrency} today={today} />
             {!compared && <p className="mt-2 text-xs text-muted">The comparison with the ASX 200 and the S&amp;P 500 appears once their prices have been collected, usually within a day.</p>}
           </div>
+        </Section>
+      )}
+      {market && trades.length > 0 && (
+        <Section title="Trade by trade">
+          <TradeResultsSection trades={trades} securities={securities} currency={account.baseCurrency} index={market.label} today={today} />
         </Section>
       )}
       <Section title="Compare with">

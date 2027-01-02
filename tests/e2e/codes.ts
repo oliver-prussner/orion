@@ -41,6 +41,7 @@ export const CODE_PREFIXES: Readonly<Record<string, string>> = {
   "T": "theses.spec.ts",
   "U": "theses.spec.ts",
   "V": "valuation.spec.ts",
+  "PC": "valuation.spec.ts",
   "VD": "valuation.spec.ts",
   "W": "waiting.spec.ts",
   "Y": "unfollowed.spec.ts",

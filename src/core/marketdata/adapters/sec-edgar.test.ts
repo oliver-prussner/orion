@@ -237,6 +237,12 @@ describe("parseSecCompanyFacts", () => {
     // Equity that already holds the minority interest, and a company with none.
     expect(claims({ StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest: 490, MinorityInterest: 90 })).toBeUndefined();
     expect(claims({ StockholdersEquity: 400, MinorityInterest: 0 })).toBeUndefined();
+    // Redeemable preferred shares under the company's own tag: the balance sheet still has to add up (D-198).
+    expect(claims({ Liabilities: 500, StockholdersEquity: 364 })).toBe("136");
+    expect(claims({ Liabilities: 500, StockholdersEquity: 364, MinorityInterest: 36 })).toBe("136");
+    expect(claims({ Liabilities: 1500, StockholdersEquity: -636 })).toBe("136");
+    expect(claims({ Liabilities: 500, StockholdersEquity: 495 })).toBeUndefined();
+    expect(claims({ Liabilities: 500, StockholdersEquity: 0 })).toBeUndefined();
   });
 
   it("takes the interest paid in cash when no interest expense is given (D-103)", () => {

@@ -151,7 +151,8 @@ export function corporateActionsRepository(db: Database) {
         from wanted t
         join securities s on s.id = t.security_id
         join exchanges e on e.id = s.exchange_id
-        left join corporate_action_syncs c on c.security_id = s.id and c.provider = ${provider}
+        -- Whichever source read it last: US shares moved from one to another (D-197).
+        left join lateral (select max(checked_at) as checked_at, max(checked_to) as checked_to from corporate_action_syncs where security_id = s.id) c on true
         left join asked a on a.security_id = s.id::text
         where s.status = 'active'
         order by t.traded desc, c.checked_at asc nulls first, t.jumped desc,
@@ -169,7 +170,7 @@ export function corporateActionsRepository(db: Database) {
       }));
     },
 
-    /** The days each security's dividends and splits have been read for, from the Sunday job's own record; absent when never read. */
+    /** The days each security's dividends and splits have been read for, from the job's own record; absent when never read. */
     async readWindows(securityIds: readonly string[]): Promise<Map<string, ReadWindow>> {
       if (securityIds.length === 0) return new Map();
       const result = await db.execute<{ security_id: string; from: string; to: string }>(sql`
@@ -190,7 +191,7 @@ export function corporateActionsRepository(db: Database) {
       return new Set(rows.map((r) => r.securityId));
     },
 
-    /** Current actions for the securities (or those held at `asOf`), oldest ex-date first. */
+    /** Current actions for the securities (or those held at `asOf`), oldest ex-date first; one that two sources report counts once. */
     async listForSecurities(securityIds: readonly string[], options: { asOf?: Date } = {}): Promise<StoredCorporateAction[]> {
       if (securityIds.length === 0) return [];
       const asOf = options.asOf;
@@ -205,8 +206,14 @@ export function corporateActionsRepository(db: Database) {
               : isNull(corporateActions.supersededAt),
           ),
         )
-        .orderBy(asc(corporateActions.exDate));
-      return rows.map((r): StoredCorporateAction => {
+        .orderBy(asc(corporateActions.exDate), asc(corporateActions.provider), asc(corporateActions.knownAt));
+      // A split counted twice would spoil every comparison across it.
+      const seen = new Set<string>();
+      const once = rows.filter((r) => {
+        const key = `${r.securityId}/${r.type}/${r.exDate}`;
+        return seen.has(key) ? false : seen.add(key);
+      });
+      return once.map((r): StoredCorporateAction => {
         const base = { securityId: r.securityId, provider: r.provider, exDate: plainDate(r.exDate) };
         return r.type === "dividend"
           ? {

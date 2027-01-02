@@ -3,6 +3,12 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 D-199: `save_us_peer_comparison` keeps Claude's comparison of a US company with similar ones, with a reason for each; the Peers tab shows it and the valuation points to it (`peerSnapshot`). Comparables on screen now count outside owners' and preferred shares, which they had left out.
+- 2027-01-02 D-198: redeemable preferred shares a US company tags its own way are found from the balance sheet's sum (`untaggedClaims`), in stored accounts, fact sheets and `check_share_count_and_debt`, so a valuation takes them off before ordinary shareholders.
+- 2027-01-02 D-197: dividends and splits of US shares come from Tiingo every morning (`syncCorporateActionsHandler`, `parseTiingoActions`), so a split explains a price jump within a day or two and Sunday's EODHD calls go to the ASX; a split two sources report counts once.
+- 2027-01-02 D-196: the daily `resolve-predictions` job records what each valued company reported for the years forecast (`recordForecastResults`), so forecasts are judged without a button; "FY27" and "2027" now meet "FY2027" (`normalisePeriod`).
+- 2027-01-02 D-195: "Trade by trade" on How you're doing, and `since` in `get_portfolio_review`: what each buy and sell has returned against the ASX 200 from that day, brokerage counted (`judgeTrade`, `tradeResults`).
+- 2027-01-02 D-194: a production build waits until the live database has every migration the new version needs (`scripts/db/wait-for-migrations.ts`), so saving no longer fails between a deployment and its migration.
 - 2027-01-02 Research method: deep research uses the management promises record, the US peer comparison and the saved quarterly cash figures (`docs/research/method.md`).
 - 2027-01-02 D-193: connector tool `compare_us_peers`, what a US company would be worth on its peers' multiples, from SEC figures and closes read when asked.
 - 2027-01-02 D-192, migration 0083: `save_management_promises` and `list_management_promises` fill "Does management keep its word?"; Orion finds each quote on its page and judges guided numbers; an outcome Claude recorded can be taken back.

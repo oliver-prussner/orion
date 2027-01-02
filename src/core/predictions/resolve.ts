@@ -5,6 +5,7 @@ import {
   compareDates,
   nearestOnFundamentals,
   nearestOutcome,
+  normalisePeriod,
   realisedValuePerShare,
   toDecimal,
   type Decimal,
@@ -85,7 +86,7 @@ function resolveOnFundamentals(p: PredictionToResolve, today: PlainDate, facts: 
   if (compareDates(today, p.resolvesOn) < 0) return { status: "waiting", reason: `Checked from ${p.resolvesOn}.` };
   const f = p.prediction as FundamentalsPrediction;
   const { fiscalPeriod, metrics } = f.target;
-  const found = metrics.map((m) => (facts.reported ?? []).find((r) => r.fiscalPeriod === fiscalPeriod && r.metric === m.metric));
+  const found = metrics.map((m) => (facts.reported ?? []).find((r) => normalisePeriod(r.fiscalPeriod) === normalisePeriod(fiscalPeriod) && r.metric === m.metric));
   const missing = metrics.filter((_, i) => !found[i]).map((m) => m.metric);
   if (missing.length > 0) return { status: "waiting", reason: `Waiting for reported ${missing.join(" and ")} for ${fiscalPeriod} in the outcomes store.` };
   const other = found.find((r) => r!.currency !== f.currency);

@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "next build && node scripts/db/wait-for-migrations.ts",
   "regions": ["syd1"],
   "crons": [{ "path": "/api/cron/run-jobs", "schedule": "0 22 * * *" }],
   "git": {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { plainDate } from "@/core/finance";
+import { plainDate, toDecimal } from "@/core/finance";
 import { InMemoryRawResponseStore } from "../raw-store";
 import { ProviderError } from "../errors";
-import { fetchTiingoMonthly, parseTiingoDaily, parseTiingoPrices, tiingoTicker, TiingoProvider } from "./tiingo";
+import { fetchTiingoMonthly, parseTiingoActions, parseTiingoDaily, parseTiingoPrices, splitFromFactor, tiingoTicker, TiingoProvider } from "./tiingo";
 
 // Shape of api.tiingo.com/tiingo/daily/<ticker>/prices?resampleFreq=monthly (made-up figures).
 const BODY = JSON.stringify([
@@ -63,5 +63,30 @@ describe("Tiingo daily prices (D-151)", () => {
     const store = new InMemoryRawResponseStore();
     expect(() => new TiingoProvider({ apiKey: "", store })).toThrow(ProviderError);
     expect(() => new TiingoProvider({ apiKey: "k", store }).getDailyPrices({ provider: "eodhd", symbol: "AAA.US" }, range)).toThrow(ProviderError);
+  });
+});
+
+describe("Tiingo dividends and splits (D-197)", () => {
+  it.each([
+    ["10", "1:10"],
+    ["1.5", "2:3"],
+    ["1.25", "4:5"],
+    ["0.1", "10:1"],
+    ["0.333333", "3:1"],
+    ["0.3333", "3:1"],
+    ["0.66667", "3:2"],
+    ["0.005", "200:1"],
+    ["1", null],
+    ["0", null],
+    ["1.2812", null],
+  ])("reads a factor of %s as %s", (factor, expected) => {
+    const split = splitFromFactor(toDecimal(factor));
+    expect(split && `${split.from}:${split.to}`).toBe(expected);
+  });
+
+  it("takes each day's dividend and split from the price rows, inside the dates asked for", () => {
+    const body = '[{"date":"2026-12-09T00:00:00.000Z","close":9,"divCash":1,"splitFactor":1},{"date":"2026-12-10T00:00:00.000Z","close":9,"divCash":0.26,"splitFactor":1},{"date":"2026-12-11T00:00:00.000Z","close":4.5,"divCash":0,"splitFactor":2}]';
+    const actions = parseTiingoActions({ body }, { from: plainDate("2026-12-10"), to: plainDate("2026-12-11") });
+    expect(actions.map((a) => (a.type === "split" ? [a.exDate, `${a.from}:${a.to}`] : [a.exDate, a.amount.toString(), a.currency]))).toEqual([["2026-12-10", "0.26", "USD"], ["2026-12-11", "1:2"]]);
   });
 });

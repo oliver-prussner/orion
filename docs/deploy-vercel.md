@@ -22,7 +22,7 @@ Do not deploy real portfolio data to production until the nightly backup points 
 2. In Vercel, Production environment: set `DATABASE_URL` to the `orion-prod` Transaction pooler URI (port 6543), `NEXT_PUBLIC_SUPABASE_URL` to `https://cyvnfpqlsdossygwtkai.supabase.co` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to its publishable key. Leave Preview on `orion-dev`.
 3. Change `regions` in `vercel.json` to `syd1` and merge, which redeploys production.
 4. Set the repository variable `BACKUP_SOURCE` to `prod` so the nightly backup follows the data; set the connector's client ID in Claude to the `orion-prod` one.
-5. From then on, after each merge that changes `drizzle/`, the dev migration runs by itself; run "Migrate database" with target `prod` by hand once it has passed.
+5. From then on, after each merge that changes `drizzle/`, the dev migration runs by itself; run "Migrate database" with target `prod` by hand once it has passed. The site's build waits for that (D-194): up to 20 minutes, with the old version staying live. If it gives up, apply the migration and press Redeploy on the failed deployment in Vercel.
 
 ## What production needs
 

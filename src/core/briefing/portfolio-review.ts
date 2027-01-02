@@ -5,7 +5,7 @@ import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import type * as schema from "@/core/db/schema";
 import { addDays, addMonths, isAfter, isBefore, plainDate, type Decimal, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, expectedReturnsNow, loadPortfolioRules, marketBenchmarks, portfolioSnapshot, routeText, ruleText, type PerformanceReport } from "@/core/portfolio";
+import { accountPerformanceReport, expectedReturnsNow, loadPortfolioRules, marketBenchmarks, portfolioSnapshot, routeText, ruleText, tradeResults, type JudgedTrade, type PerformanceReport } from "@/core/portfolio";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
 
@@ -22,6 +22,15 @@ export interface ReviewTrade {
   readonly date: PlainDate;
   /** The recorded decision's reasons, or null when none was recorded around the trade. */
   readonly reason: string | null;
+  /** What the shares and the ASX 200 fund have returned since, or why that can't be said (D-195). */
+  readonly since: ReturnType<typeof sinceView> | null;
+}
+
+/** One judged trade as the review shows it; returns are fractions, `helpedBy` is in the account's currency. */
+function sinceView({ result: r }: JudgedTrade) {
+  return r.status === "measured"
+    ? { to: r.to, shares: text(r.shares)!, index: text(r.index)!, helpedBy: text(r.ahead, 2)!, dividendsIncluded: r.withDividends }
+    : { notMeasured: r.why };
 }
 
 /** The recorded decision that explains a trade: same company and side, written around the trade; the nearest one. */
@@ -70,7 +79,7 @@ function performanceView(report: PerformanceReport, codeOf: (id: string) => stri
 }
 
 /** Trades with no written reason: one line each for up to three, one line for all of them beyond that, so old trades do not bury the rest. */
-export function withoutReasons(trades: readonly ReviewTrade[]): string[] {
+export function withoutReasons(trades: readonly Omit<ReviewTrade, "since">[]): string[] {
   const days = [...new Map(trades.filter((t) => t.reason === null).map((t) => [`${t.code}|${t.side}|${t.date}`, t])).values()];
   if (days.length <= 3) return days.map((t) => `${t.code}: no reason recorded for the ${t.side} on ${t.date}.`);
   const counts = new Map<string, number>();
@@ -109,11 +118,14 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
     thesisDraftsRepository(db, userId).pending(),
   ]);
 
+  const market = extraBenchmarks[0];
+  const judged = market ? await Promise.all(healthy.map((a) => tradeResults(db, a.account, a.events, today, market))) : [];
+
   const trades: ReviewTrade[] = healthy
-    .flatMap((a) => a.events)
-    .flatMap((e) => ((e.type === "buy" || e.type === "sell") && !isBefore(e.date, from) && !isAfter(e.date, today) ? [{ securityId: e.securityId, side: e.type, date: e.date }] : []))
+    .flatMap((a, i) => a.events.map((e) => ({ e, results: judged[i] ?? [] })))
+    .flatMap(({ e, results }) => ((e.type === "buy" || e.type === "sell") && !isBefore(e.date, from) && !isAfter(e.date, today) ? [{ securityId: e.securityId, side: e.type, date: e.date, result: results.find((r) => r.securityId === e.securityId && r.side === e.type && r.date === e.date) }] : []))
     .sort((a, b) => b.date.localeCompare(a.date))
-    .map((t) => ({ code: codeOf(t.securityId), side: t.side, date: t.date, reason: reasonForTrade(t, decisions) }));
+    .map((t) => ({ code: codeOf(t.securityId), side: t.side, date: t.date, reason: reasonForTrade(t, decisions), since: t.result ? sinceView(t.result) : null }));
 
   const staleById = new Map(stale.map((s) => [s.securityId, s]));
   const drafted = new Set(thesisDrafts.map((d) => d.securityId));

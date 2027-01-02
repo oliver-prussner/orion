@@ -52,6 +52,7 @@ import { automaticKeys, GIVEN_WHEN_UNREPORTED, PROPOSAL_CATEGORIES, QUALITY_TEMP
 import { universeRepository } from "@/core/db/repositories/universe";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
+import { comparablesVersionsRepository } from "@/core/db/repositories/comparables-versions";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
@@ -78,7 +79,7 @@ import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/c
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { loadGuidance } from "@/core/research/guidance-load";
 import { loadRecentFilings, NEWS_OPENED } from "@/core/research/recent-filings";
-import { peerCheck } from "@/core/research/peer-check";
+import { peerCheck, peerSnapshot } from "@/core/research/peer-check";
 import { factSheetView, loadFactSheets } from "@/core/research/fact-sheet";
 import { capitalSheetBrief, capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { ISHARES_CREDIT, readFundLists } from "@/core/marketdata/adapters/ishares-holdings";
@@ -430,13 +431,14 @@ const getValuations = defineTool({
   name: "get_valuations",
   title: "Valuations",
   description:
-    "Saved DCF valuation versions. With a security: every version, newest first, with bear/base/bull value per share, inputs (assumptions) and notes. Without: the latest version for each security. Values come from Orion's tested finance library.",
+    "Saved DCF valuation versions. With a security: every version, newest first, with bear/base/bull value per share, inputs (assumptions) and notes. Without: the latest version for each security. pricedLikeItsPeers on the newest one is the last saved comparison with similar companies: what the market pays today, a cross-check and not a value. Values come from Orion's tested finance library.",
   input: z.object({ security: SecurityRef.optional() }),
   readOnly: true,
   async run(ctx, { security }) {
     const repo = valuationsRepository(ctx.db, ctx.userId);
     const versions = security ? await repo.listVersions((await resolveSecurity(ctx, security)).id) : await repo.listLatest();
-    return versions.map((v) => ({
+    const [peers] = security && versions[0] ? await comparablesVersionsRepository(ctx.db, ctx.userId).listVersions(versions[0].securityId) : [];
+    return versions.map((v, i) => ({
       security: label(v),
       name: v.securityName,
       versionNumber: v.versionNumber,
@@ -445,6 +447,7 @@ const getValuations = defineTool({
       valuePerShare: { bear: v.lowValuePerShare, base: v.baseValuePerShare, bull: v.highValuePerShare, probabilityWeighted: v.weightedValuePerShare },
       ...(security ? { inputs: v.inputs, outputs: v.outputs } : {}),
       notes: v.notes,
+      ...(peers && i === 0 ? { pricedLikeItsPeers: { asOf: peers.asOf, currency: peers.currency, low: peers.low.toFixed(2), middle: peers.mid.toFixed(2), high: peers.high.toFixed(2), peers: peers.inputs.peers.map((p) => p.label), notes: peers.notes } } : {}),
       link: `${ctx.origin}/valuation`,
     }));
   },
@@ -1200,7 +1203,7 @@ const getPortfolioReview = defineTool({
   name: "get_portfolio_review",
   title: "Portfolio review",
   description:
-    "How ollie's portfolio did over the last 1 to 12 months (3 unless said) and what needs a decision: each account's gain and return after money in and out, split into price, currency, dividends and brokerage, against its index; each holding's part of it, best first; every buy and sell and whether a reason was recorded around it; ollie's own limits (or Orion's suggested ones), which are broken and, under waysBack, what it takes to get back within each (shares to sell and the capital gain, or new money to add; arithmetic on those limits, so give every route and never pick one); each holding's thesis health, expected yearly return, out-of-date research and whether it was ever researched (research 'none'); and toDecide, the plain list of what needs ollie. Returns are fractions (0.05 = 5%). In against, sameMoneyGain is what the same money would have made in the index fund, put in and taken out on the same days; difference is the portfolio's gain less that, over the average money invested, while indexReturn is the fund over the whole period. When indexDividendsIncluded is false, the index return is its price only, so say so when comparing. A period that cannot be measured says why. Start a quarterly review here; what you write is a draft for ollie, not advice.",
+    "How ollie's portfolio did over the last 1 to 12 months (3 unless said) and what needs a decision: each account's gain and return after money in and out, split into price, currency, dividends and brokerage, against its index; each holding's part of it, best first; every buy and sell, whether a reason was recorded around it, and under since what the shares and the ASX 200 fund (index) have returned from that day, with helpedBy, what the trade gained against the index in the account's currency (a sale helped when the shares then did worse; trades of one share, side and day are judged together and repeat the same figure, so never add helpedBy up; a few trades can't tell skill from luck); ollie's own limits (or Orion's suggested ones), which are broken and, under waysBack, what it takes to get back within each (shares to sell and the capital gain, or new money to add; arithmetic on those limits, so give every route and never pick one); each holding's thesis health, expected yearly return, out-of-date research and whether it was ever researched (research 'none'); and toDecide, the plain list of what needs ollie. Returns are fractions (0.05 = 5%). In against, sameMoneyGain is what the same money would have made in the index fund, put in and taken out on the same days; difference is the portfolio's gain less that, over the average money invested, while indexReturn is the fund over the whole period. When indexDividendsIncluded is false, the index return is its price only, so say so when comparing. A period that cannot be measured says why. Start a quarterly review here; what you write is a draft for ollie, not advice.",
   input: z.object({ months: z.number().int().min(1).max(12).default(3) }),
   readOnly: true,
   async run(ctx, { months }) {
@@ -2459,25 +2462,69 @@ const getUsCloses = defineTool({
 const MIN_PEERS = 3;
 const MAX_COMPARED = 10;
 
+const UsListing = Listing.refine((l) => US_LISTING.test(l), "US companies only: NYSE, NASDAQ or OTC.");
+
+async function readPeers(ctx: ToolContext, all: readonly string[]) {
+  const [sheets, prices] = await Promise.all([loadFactSheets(await universeRepository(ctx.db).companies(), all, today(ctx), { secUserAgent: process.env.SEC_USER_AGENT }), usCloses(ctx, all)]);
+  return { sheets, closes: new Map(prices.closes.filter((c) => !c.old).map((c) => [c.security, { close: toDecimal(c.close), on: c.on }])) };
+}
+
 const compareUsPeers = defineTool({
   name: "compare_us_peers",
   title: "Compare a US company's price with its peers",
   description:
-    `A cross-check on a rough value or a valuation: what one US company would be worth a share if it were priced like ${MIN_PEERS} to ${MAX_COMPARED} similar US companies, on sales, profit before interest, profit, book value and free cash flow over the last twelve months. Orion reads the figures from SEC and the closes, and does all the sums; nothing is stored. Choose the peers by what they sell, to whom and how they make money, before looking at their prices, and say in the research why each one fits; never choose them for the answer. A multiple needs ${MIN_PEERS} peers with a figure above zero; companies far outside the rest are left out and named. Compare salesGrowthLastYear and operatingMargin before reading anything into a gap: a company that grows slower or earns less deserves a lower multiple. It is what the market pays today, not what a company is worth, so never use it alone, and explain a large gap between it and your own value. Banks, foreign companies and companies with no report for over four months can't be compared here; warnings say what to check. Each new company counts towards the month's price allowance.`,
+    `A cross-check on a rough value or a valuation: what one US company would be worth a share if it were priced like ${MIN_PEERS} to ${MAX_COMPARED} similar US companies, on sales, profit before interest, profit, book value and free cash flow over the last twelve months. Orion reads the figures from SEC and the closes, and does all the sums. Nothing is stored: for a company worth a full case, keep it with save_us_peer_comparison. Choose the peers by what they sell, to whom and how they make money, before looking at their prices, and say in the research why each one fits; never choose them for the answer. A multiple needs ${MIN_PEERS} peers with a figure above zero; companies far outside the rest are left out and named. Compare salesGrowthLastYear and operatingMargin before reading anything into a gap: a company that grows slower or earns less deserves a lower multiple. It is what the market pays today, not what a company is worth, so never use it alone, and explain a large gap between it and your own value. Banks, foreign companies and companies with no report for over four months can't be compared here; warnings say what to check. Each new company counts towards the month's price allowance.`,
   input: z.object({
-    security: Listing.refine((l) => US_LISTING.test(l), "US companies only: NYSE, NASDAQ or OTC."),
-    peers: z.array(Listing.refine((l) => US_LISTING.test(l), "US companies only: NYSE, NASDAQ or OTC.")).min(MIN_PEERS).max(MAX_COMPARED),
+    security: UsListing,
+    peers: z.array(UsListing).min(MIN_PEERS).max(MAX_COMPARED),
   }),
   readOnly: true,
   async run(ctx, { security, peers }) {
     const others = [...new Set(peers)].filter((p) => p !== security);
     if (others.length < MIN_PEERS) throw new ToolInputError(`Give at least ${MIN_PEERS} different peers.`);
-    const all = [security, ...others];
-    const [sheets, prices] = await Promise.all([loadFactSheets(await universeRepository(ctx.db).companies(), all, today(ctx), { secUserAgent: process.env.SEC_USER_AGENT }), usCloses(ctx, all)]);
-    const closes = new Map(prices.closes.filter((c) => !c.old).map((c) => [c.security, { close: toDecimal(c.close), on: c.on }]));
+    const { sheets, closes } = await readPeers(ctx, [security, ...others]);
     const result = peerCheck(security, others, sheets, closes);
     if ("problem" in result) throw new ToolInputError(result.problem!);
     return { units: "US dollars a share; multiples in times", ...result };
+  },
+});
+
+const saveUsPeerComparison = defineTool({
+  name: "save_us_peer_comparison",
+  title: "Keep a comparison with peers",
+  description:
+    "Keeps what compare_us_peers works out, so ollie sees it beside the valuation on the Peers tab: the same sums on the same kinds of figures, read again now, with your reason for each peer. Use it once in a full case of a US company already in Orion, after compare_us_peers, with the same peers; never drop a peer because its multiple does not suit. A reason says what the two sell, to whom, and how they make money alike, and names any large difference in growth or margin. Each save is a new version and old ones stay, so give whatChanged when there is one already. It never changes a valuation, and is shown as made by Claude.",
+  input: z.object({
+    security: UsListing,
+    peers: z.array(z.object({ security: UsListing, reason: z.string().trim().min(20).max(300) })).min(MIN_PEERS).max(MAX_COMPARED),
+    notes: z.string().trim().max(1000).optional().describe("What the comparison says and does not say, such as why this company deserves more or less than its peers."),
+    whatChanged: z.string().trim().min(5).max(300).optional(),
+  }),
+  readOnly: false,
+  async run(ctx, { security, peers, notes, whatChanged }) {
+    const others = peers.filter((p) => p.security !== security);
+    if (new Set(others.map((p) => p.security)).size !== peers.length) throw new ToolInputError("Name each peer once, and not the company itself.");
+    const target = await resolveSecurity(ctx, security);
+    const repo = comparablesVersionsRepository(ctx.db, ctx.userId);
+    const [latest] = await repo.listVersions(target.id);
+    if (latest && !whatChanged) throw new ToolInputError(`There is a comparison from ${latest.asOf} already. Say in whatChanged why a new one is needed.`);
+    const { sheets, closes } = await readPeers(ctx, [security, ...others.map((p) => p.security)]);
+    const snapshot = peerSnapshot({ security, id: target.id }, others, sheets, closes);
+    if ("problem" in snapshot) throw new ToolInputError(snapshot.problem);
+    try {
+      const saved = await repo.saveVersion({ securityId: target.id, asOf: today(ctx), inputs: snapshot.inputs, notes, changeSummary: latest ? whatChanged : null }, "automation");
+      return {
+        versionNumber: saved.versionNumber,
+        units: "US dollars a share",
+        range: { low: saved.low.toFixed(2), middle: saved.mid.toFixed(2), high: saved.high.toFixed(2), multiplesUsed: saved.multiplesUsed },
+        peersUsed: snapshot.inputs.peers.map((p) => p.label),
+        leftOut: snapshot.inputs.unavailable,
+        link: `${ctx.origin}/valuation?security=${target.id}&show=peers`,
+      };
+    } catch (error) {
+      if (error instanceof ValuationError) throw new ToolInputError(error.message);
+      throw error;
+    }
   },
 });
 
@@ -2892,6 +2939,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getAsxCloses,
   getUsCloses,
   compareUsPeers,
+  saveUsPeerComparison,
   checkRoughValue,
   listCheapCompanies,
   listSpecialSituations,

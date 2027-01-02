@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { currency, outcomesFromStatements, OUTCOME_METRICS, plainDate, toDecimal, type CurrencyCode, type Decimal, type OutcomeMetric, type PlainDate } from "@/core/finance";
+import { currency, outcomesFromStatements, OUTCOME_METRICS, plainDate, toDecimal, type CurrencyCode, type Decimal, type ObservedOutcome, type OutcomeMetric, type PlainDate } from "@/core/finance";
 import * as schema from "../schema";
 import { auditLog, outcomes } from "../schema";
 import { financialStatementsRepository } from "./financial-statements";
@@ -87,6 +87,7 @@ export function outcomesRepository(db: Database, userId: string) {
     input: { securityId: string; fiscalPeriod: string; periodEnd: PlainDate; metric: OutcomeMetric; value: Decimal; currency: CurrencyCode; source: OutcomeSource },
     supersedes: Outcome | null,
     correctionReason: string | null,
+    actor: "user" | "system" = "user",
   ): Promise<Outcome> {
     const [row] = await tx
       .insert(outcomes)
@@ -106,7 +107,7 @@ export function outcomesRepository(db: Database, userId: string) {
       .returning();
     await tx.insert(auditLog).values({
       userId,
-      actor: "user",
+      actor,
       action: "create",
       entityType: "outcomes",
       entityId: row!.id,
@@ -146,15 +147,18 @@ export function outcomesRepository(db: Database, userId: string) {
      * Records annual outcomes from the stored statements of one provider. New
      * periods are added; a figure that differs from the current one (a
      * restatement) is recorded as a correction. Returns the rows written.
+     * With `onlyForecast` Orion does it by itself (D-196): only the years asked
+     * for, and never over a figure typed by hand or taken from another source.
      */
-    async recordFromStatements(securityId: string, provider: string): Promise<Outcome[]> {
+    async recordFromStatements(securityId: string, provider: string, onlyForecast?: (o: ObservedOutcome) => boolean): Promise<Outcome[]> {
       const statements = await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual", provider });
-      const observed = outcomesFromStatements(statements);
+      const observed = outcomesFromStatements(statements).filter(onlyForecast ?? (() => true));
       return db.transaction(async (tx) => {
         const written: Outcome[] = [];
         for (const o of observed) {
           const current = await currentFor(tx, securityId, o.periodEnd, o.metric);
           if (current && current.value.eq(o.value) && current.currency === o.currency) continue;
+          if (onlyForecast && current && (current.source.kind !== "statement" || current.source.provider !== provider)) continue;
           const used = statements.filter((s) => s.periodEnd === o.periodEnd);
           const source: OutcomeSource = {
             kind: "statement",
@@ -163,7 +167,7 @@ export function outcomesRepository(db: Database, userId: string) {
             reportIds: used.map((s) => s.id),
             lines: o.lines,
           };
-          written.push(await insert(tx, { securityId, ...o, source }, current, current ? `Reported figure changed in ${provider} data (restatement or correction).` : null));
+          written.push(await insert(tx, { securityId, ...o, source }, current, current ? `Reported figure changed in ${provider} data (restatement or correction).` : null, onlyForecast ? "system" : "user"));
         }
         return written;
       });

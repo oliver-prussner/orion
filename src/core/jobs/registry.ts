@@ -38,6 +38,7 @@ import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchR
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
+import { recordForecastResults } from "@/core/predictions/record-results";
 import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/resolve-predictions";
 import { SCAN_SIGNALS_JOB, scanSignalsHandler } from "./handlers/scan-signals";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
@@ -104,6 +105,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_CORPORATE_ACTIONS_JOB]: syncCorporateActionsHandler({
       provider: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }),
+      usProvider: () => (process.env.TIINGO_API_KEY ? new TiingoProvider({ apiKey: process.env.TIINGO_API_KEY, store }) : null),
       actions: corporateActionsRepository(db),
       providerId: EODHD_PROVIDER_ID,
     }),
@@ -381,6 +383,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
       reportedFor: (userId, securityId) => outcomesRepository(db, userId).current(securityId),
+      recordResults: (userId) => recordForecastResults(db, userId),
     }),
     [CONVERT_INBOX_EMAILS_JOB]: convertInboxEmailsHandler({
       users: () => usersWithPendingEmails(db),
@@ -417,7 +420,7 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: RANK_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // Closes up to the previous trading day (ASX and US have both closed by 09:00 Sydney).
   { type: SYNC_PRICES_JOB, ...MARKETS_CLOSED },
-  // Dividends and splits of traded securities, Sundays only (EODHD free calls left over from prices).
+  // Dividends and splits: ASX shares on Sundays (EODHD free calls left over from prices), US shares every morning from Tiingo (D-197).
   { type: SYNC_CORPORATE_ACTIONS_JOB, ...MARKETS_CLOSED },
   // US annual statements from SEC EDGAR (free), read when a new 10-K is due.
   { type: SYNC_STATEMENTS_JOB, ...MARKETS_CLOSED },

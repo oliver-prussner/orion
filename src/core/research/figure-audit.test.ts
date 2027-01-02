@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { StoredFinancialStatement } from "@/core/db/repositories/financial-statements";
 import { plainDate, toDecimal } from "@/core/finance";
-import { auditFigures, normalisePeriod } from "./figure-audit";
+import { normalisePeriod } from "@/core/finance";
+import { auditFigures } from "./figure-audit";
 
 // Made-up statements. Values in thousands (unit 1000).
 const statement = (over: Partial<StoredFinancialStatement> & { lines: [string, string][] }): StoredFinancialStatement => ({
@@ -71,5 +72,6 @@ describe("auditFigures", () => {
   it("normalises period labels", () => {
     expect(normalisePeriod("1H FY2026")).toBe("H1FY2026");
     expect(normalisePeriod("fy 2026")).toBe("FY2026");
+    expect(["FY27", "2027", "FY2027", "H1 FY27"].map(normalisePeriod)).toEqual(["FY2027", "FY2027", "FY2027", "H1FY2027"]);
   });
 });

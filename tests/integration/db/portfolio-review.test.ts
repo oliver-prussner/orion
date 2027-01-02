@@ -68,8 +68,8 @@ describe("portfolio review", () => {
   it("matches trades with recorded reasons and lists what needs deciding", async () => {
     const review = await loadPortfolioReview(db, ALICE, TODAY, 3);
     expect(review.trades).toEqual([
-      { code: "RV2", side: "sell", date: "2026-11-02", reason: null },
-      { code: "RV2", side: "buy", date: "2026-10-01", reason: "Cheap against its assets." },
+      { code: "RV2", side: "sell", date: "2026-11-02", reason: null, since: null },
+      { code: "RV2", side: "buy", date: "2026-10-01", reason: "Cheap against its assets.", since: null },
     ]);
     expect(review.toDecide).toContain("RV2: no reason recorded for the sell on 2026-11-02.");
     expect(review.toDecide).toContain("RV1: held with no written reasons, so nothing says when to sell.");
@@ -118,5 +118,14 @@ describe("portfolio review", () => {
     expect(await runTool(tool, ctx(ALICE), {})).toMatchObject({ ok: true, result: { months: 3, accounts: [{ name: "Alice trading" }], link: "https://orion.example/portfolio" } });
     expect(await runTool(tool, ctx(BOB), {})).toMatchObject({ ok: true, result: { accounts: [], trades: [], holdings: [], toDecide: [] } });
     expect((await runTool(tool, ctx(ALICE), { months: 13 })).ok).toBe(false);
+  });
+
+  it("says what each trade has done against the ASX 200 since", async () => {
+    const fund = (await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'STW', 'Test fund', 'etf', 'AUD' from exchanges where code = 'ASX' returning id`)).rows[0]!.id;
+    await client.query(`insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) select $1, date, close, currency, provider, licence, retrieved_at from prices_daily where security_id = $2`, [fund, ids.RVF]);
+    const { trades } = await loadPortfolioReview(db, ALICE, TODAY, 3);
+    // RV2 stayed at 5 while the fund rose 5%: 25 lost on the 500 bought, and saved on the 500 sold.
+    const since = { to: "2026-12-16", shares: "0.0000", index: "0.0500", dividendsIncluded: false };
+    expect(trades.map((t) => [t.side, t.since])).toEqual([["sell", { ...since, helpedBy: "25.00" }], ["buy", { ...since, helpedBy: "-25.00" }]]);
   });
 });

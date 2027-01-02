@@ -1348,3 +1348,45 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Follow the peers so that the screen fills (takes price calls every morning for companies ollie has no interest in). A data site's ready-made multiples (terms, and no way to see the figures behind them).
 - **Trade-offs:** US companies only: there is no free source of accounts for the rest of the ASX. It says what the market pays today, so it can't find a whole industry that is dear or cheap; the tool says never to use it alone.
 - **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §5).
+
+## D-194 A new version goes live only after its database changes
+- **Decision:** On Vercel, a production build ends by asking the live database which migrations it has (`scripts/db/wait-for-migrations.ts`). While one that the code needs is missing, the build waits, up to 20 minutes, and the old version keeps running. After that the build fails and the old version stays. A database that never answers in 3 minutes, or a new copy that has no tables yet, doesn't stop the build. Production is still migrated by hand after the rehearsal (D-034).
+- **Why:** Vercel finished a few minutes before the migration, so every save to a changed table failed in between. On 2 January the gap grew when approval for the migration took longer than usual.
+- **Alternatives:** Migrate production during the build (no rehearsal, and it takes the person out). Merge every migration one release before its code (two merges each time, and a rule that is easy to forget). Turn off automatic deployments and start them from GitHub (needs a Vercel token).
+- **Trade-offs:** The next deployment queues behind a waiting build. The old version runs against the new tables for a minute or so, so a migration may add but not drop or rename what the old version uses; that goes in a later merge.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; refines D-034).
+
+## D-195 Every trade is judged against the index from its own day
+- **Decision:** "How you're doing" and `get_portfolio_review` show, for each buy and sell, what the shares have returned since against the ASX 200 fund. The share side starts at the trade's own price with brokerage, the fund at that day's close, and both end on the same day. Dividends count on both sides or on neither. A buy is judged as if every share was kept; a sale helped when the shares then did worse than the index. Parts of one order on one day count as one trade.
+- **Why:** Orion could say how the whole portfolio did and never which decisions helped. Looking back at decisions (PRODUCT_SPEC §12) waited for ollie to write each one down.
+- **Alternatives:** Only judge trades with a written reason (almost none yet). Judge a buy up to its sale (a good sale would then hide a bad buy, and the other way round).
+- **Trade-offs:** Trades from before the free price history (about a year) can't be compared, and the list says so. Under 30 judged trades the screen says luck explains the count as well as skill does.
+- **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §12).
+
+## D-196 Reported results are recorded without being asked
+- **Decision:** Every day, before predictions are resolved, Orion takes from the accounts it already holds what each valued company reported for the years its valuations forecast, and stores it as an outcome. The source is the one with the most of those years. It never replaces a figure typed by hand or taken from another source; a restatement from the same source is a correction, as before. A year that ended more than 120 days before the first valuation that names it is left alone, because the label must be wrong. Year labels are compared in one spelling (`normalisePeriod`).
+- **Why:** Forecasts are judged only against outcomes, and outcomes were stored only when someone pressed a button on each company's page after each result. Nobody had, and the first results for a forecast year arrive in 2027. Two valuations wrote their years as "FY27" and "2027", which would never have met "FY2027".
+- **Alternatives:** Remind ollie to press the button (a chore with no judgement in it). Compare forecasts with the accounts directly (a later restatement would then silently change an old score).
+- **Trade-offs:** ASX accounts still wait for ollie's yes before Orion holds them, so those results follow that.
+- **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §12).
+
+## D-197 US dividends and splits come from Tiingo, every morning
+- **Decision:** With a `TIINGO_API_KEY`, the corporate actions job reads US shares from Tiingo: one call each, at most 5 on a weekday and 20 on a Sunday, and again after two days for shares someone traded. ASX shares stay with EODHD on Sundays. Without the key, or when Tiingo refuses it, US shares go back to EODHD on Sundays. Where both sources report the same dividend or split, it counts once. A Tiingo factor that is no plain ratio (1.2812, say) is left out, because Tiingo also writes one when part of a company is handed to its owners.
+- **Why:** A split that Orion does not know of makes a share look as if it fell by two thirds, which spoils returns, forecasts and alerts. Orion waited up to a week to find out, and US shares used EODHD calls that only the ASX needs. Tiingo's price rows already carry both.
+- **Alternatives:** Take them from the morning price call itself (no extra call, but it reads only the last few days, so gaps and past years would need a second path). Keep Sundays only.
+- **Trade-offs:** Part of a company handed out to owners still shows as an unexplained price jump, as it should. Tiingo gives no payment date for a dividend.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-119, D-120 and D-151).
+
+## D-198 What the tags leave out, the balance sheet's sum shows
+- **Decision:** When a US company's total assets exceed its liabilities, its shareholders' equity and the tagged claims between them by more than 1% of assets, the whole gap is taken as claims of outside owners and preferred holders (`other_equity_claims`). The line's label says it was worked out. Accounts with no equity at all (a business before it listed) are left alone.
+- **Why:** SEC's company facts hold only standard tags. One followed company had US$136m of redeemable preferred shares under its own tag, more than its ordinary equity, and Orion's valuations, multiples and first screens left it out while only a data warning said the sheet did not add up. A balance sheet always adds up, so the gap is known exactly.
+- **Alternatives:** Read every report's own data file for custom tags (slow, and each company names them differently). Leave it to the warning (nobody can act on it).
+- **Trade-offs:** If a company tags its total liabilities wrongly, the error now appears as a claim instead of a warning. The label shows how the figure was reached. Book value can differ from what redeeming the shares would cost.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-150 and D-171).
+
+## D-199 Claude's comparison with peers is kept beside the valuation
+- **Decision:** `save_us_peer_comparison` stores what `compare_us_peers` works out (D-193) as a comparables version: every figure, price and reason, so it can be worked out again. It is marked as made by Claude, in the snapshot and the audit log, and is saved at once without a press from ollie. The Peers tab shows it unless ollie has chosen peers, and the value page names it in one line as what the market pays. `get_valuations` returns it with the newest version.
+- **Why:** The comparison was lost when the session ended, and the Peers tab has been empty since the MVP. A forecast is easier to doubt with the market's price for similar companies beside it.
+- **Alternatives:** A draft for ollie to accept (one more press for something that decides nothing by itself). Filling ollie's peer set (the live comparison needs those companies followed and priced every day).
+- **Trade-offs:** It ages: the date is shown, and a newer one is a new version. Peers are Claude's judgement; the reasons are one press away.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-193).

@@ -58,7 +58,7 @@ function toVersion(v: typeof comparablesVersions.$inferSelect): ComparablesVersi
  */
 export function comparablesVersionsRepository(db: Database, userId: string) {
   return {
-    async saveVersion(input: { securityId: string; asOf: PlainDate; inputs: ComparablesInputs; notes?: string | null; changeSummary?: string | null }): Promise<ComparablesVersion> {
+    async saveVersion(input: { securityId: string; asOf: PlainDate; inputs: ComparablesInputs; notes?: string | null; changeSummary?: string | null }, actor: "user" | "automation" = "user"): Promise<ComparablesVersion> {
       const inputs = parseComparablesInputs(input.inputs);
       if (inputs.target.companyId !== input.securityId) throw new ComparablesVersionError("The snapshot is for a different company.");
       const result = runComparables(inputs);
@@ -92,7 +92,7 @@ export function comparablesVersionsRepository(db: Database, userId: string) {
           .returning();
         await tx.insert(auditLog).values({
           userId,
-          actor: "user",
+          actor,
           action: "create",
           entityType: "comparables_versions",
           entityId: saved!.id,

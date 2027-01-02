@@ -121,6 +121,10 @@ describe("twelve months from company facts (D-178)", () => {
     // 110 kept of the interest and 34 of fees; the tag for sales says 440.
     expect([bank.deposits, bank.lines.get("revenue")!.value, bank.years[0]!.lines.get("revenue")!.value, bank.otherClaims].map((v) => v!.dividedBy(M).toString())).toEqual(["400", "144", "130", "8"]);
     expect(bank.years[1]!.lines.has("revenue")).toBe(false);
+    // Redeemable preferred shares only the balance sheet's sum shows, beside the ordinary preferred shares inside equity (D-198).
+    const between = parseSecTrailing(companyFacts({ gaap: join(rows, only(["Liabilities", 300, DAY], ["StockholdersEquity", 90, DAY], ["PreferredStockValue", 6, DAY])) }))!;
+    const assets = between.lines.get("total_assets")!.value.dividedBy(M);
+    expect(between.otherClaims!.dividedBy(M).toString()).toBe(assets.minus(300 + 90 - 6).toString());
     const trust = parseSecTrailing(companyFacts({ gaap: join(rows, over("PaymentsToAcquireCommercialRealEstate", 90, 60, 75), only(["RealEstateInvestmentPropertyNet", 450, DAY])) }))!;
     expect([trust.deposits, trust.propertyTrust!.bought!.dividedBy(M).toString()]).toEqual([null, "105"]);
     expect(facts.propertyTrust).toBeNull();
@@ -232,6 +236,24 @@ describe("the tools", () => {
   it("marks a jump in the count that is likely a split", async () => {
     body = companyFacts({ covers: [[3 * M, "2025-10-28", "before"], [33 * M, "2026-10-27", "now"]] });
     expect(await call("get_us_fact_sheets", { securities: ["NYSE:SHEX"] })).toMatchObject({ result: { companies: [{ shares: { maybeSplit: true } }] } });
+  });
+
+  it("keeps a comparison with peers as a version made by Claude, and shows it beside the valuations (D-199)", async () => {
+    const names = ["SHEX", "PEA", "PEB", "PEC"];
+    await universeRepository(db).saveCompanies(names.map((ticker, i) => ({ cik: String(21 + i), name: `${ticker} Example Inc`, ticker, exchange: "NYSE" as const })), new Date("2026-12-02T00:00:00Z"));
+    for (const [i, ticker] of names.entries()) {
+      const s = await client.query<{ id: string }>("insert into securities (exchange_id, ticker, name, type, currency) select id, $1, $1 || ' Example Inc', 'stock', 'USD' from exchanges where code = 'NYSE' returning id", [ticker]);
+      await client.query("insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, '2027-01-19', $2, 'USD', 'test', 'personal', now())", [s.rows[0]!.id, 10 + i * 2]);
+    }
+    const peers = names.slice(1).map((t) => ({ security: `NYSE:${t}`, reason: "Made up: sells the same things to the same buyers." }));
+    const save = (more: object = {}) => call("save_us_peer_comparison", { security: "NYSE:SHEX", peers, ...more });
+    expect(await save({ peers: [...peers, peers[0]] })).toMatchObject({ ok: false });
+    // The same figures for all four, so it is worth what the middle one costs.
+    expect(await save({ notes: "Made-up note." })).toMatchObject({ ok: true, result: { versionNumber: 1, peersUsed: ["NYSE:PEA", "NYSE:PEB", "NYSE:PEC"], leftOut: [], range: { middle: "14.00" } } });
+    expect(await save()).toMatchObject({ ok: false, message: expect.stringContaining("whatChanged") });
+    expect(await save({ whatChanged: "Newer prices" })).toMatchObject({ ok: true, result: { versionNumber: 2 } });
+    const audit = await client.query("select actor from audit_log where entity_type = 'comparables_versions'");
+    expect(audit.rows).toEqual([{ actor: "automation" }, { actor: "automation" }]);
   });
 
   it("finds a look saved under a ticker the company has given up", async () => {

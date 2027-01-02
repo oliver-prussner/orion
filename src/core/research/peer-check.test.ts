@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { FactSheet, FactSheetResult } from "./fact-sheet";
-import { peerCheck } from "./peer-check";
+import { runComparables } from "@/core/valuation/comparables-inputs";
+import { peerCheck, peerSnapshot } from "./peer-check";
 
 // Made-up companies and figures only, in millions.
 const M = 1_000_000;
@@ -58,6 +59,18 @@ describe("peerCheck (D-193)", () => {
     const r = check([target(), sheet("NYSE:A", { ...plain, interest_expense: 4 }), sheet("NYSE:B", plain), sheet("NYSE:C", plain)]);
     expect(r).toMatchObject({ peers: [{ multiples: { "EV / EBIT": "missing", "P / E": "20.0" }, warnings: [expect.stringContaining("debt was not found")] }, {}, {}] });
     expect("worthOnPeersMultiples" in r && r.worthOnPeersMultiples!.find((w) => w.multiple === "EV / EBIT")).toMatchObject({ none: expect.stringContaining("2 peer values") });
+  });
+
+  it("keeps every figure, price and reason, so the stored comparison works out the same (D-199)", () => {
+    const sheets = [target({ long_term_debt: 30, cash: 10 }), ...PEERS.map((p) => sheet(p, plain, { facts: { otherClaims: toDecimal(50 * M) } }))];
+    const reasons = PEERS.map((security) => ({ security, reason: `Made-up reason for ${security}` }));
+    const kept = peerSnapshot({ security: "NYSE:T", id: "t-id" }, [...reasons, { security: "NYSE:G", reason: "Made up" }], sheets, closes(PRICES));
+    if (!("inputs" in kept)) throw new Error(kept.problem);
+    expect(kept.inputs).toMatchObject({ madeBy: "claude", target: { companyId: "t-id", label: "NYSE:T", debt: "30", price: "8", priceDate: "2026-12-31" }, peers: [{ label: "NYSE:A", otherClaims: "50", reason: "Made-up reason for NYSE:A" }, {}, {}], unavailable: [{ label: "NYSE:G", reason: "It was not read." }] });
+    const shown = check(sheets);
+    // Peers' preferred shares count: EV/EBIT of 15, 17 and 19, not 10, 12 and 14.
+    expect("worthOnPeersMultiples" in shown && shown.worthOnPeersMultiples!.find((w) => w.multiple === "EV / EBIT")).toMatchObject({ peersMedian: "17.0" });
+    expect("range" in shown && shown.range!.middle).toBe(runComparables(kept.inputs).range!.mid.toFixed(2));
   });
 
   it("does not compare a company without a close of its own", () => {

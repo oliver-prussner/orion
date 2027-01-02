@@ -15,7 +15,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
 | `get_daily_digest` | Unread alerts of the last seven days that ask for ollie: act now first, then review today, each with why it fired (D-041) | No |
 | `get_weekly_briefing` | The last seven days for holdings and watched companies: headlines, theses needing attention, events, price moves, reviews due, ideas (#200) | No |
-| `get_portfolio_review` | The last 1 to 12 months (3 by default): result against the index, each holding's part, trades with and without a recorded reason, policy limits and what it takes to get back within a broken one (D-184), thesis health, and what needs a decision (#116) | No |
+| `get_portfolio_review` | The last 1 to 12 months (3 by default): result against the index, each holding's part, trades with and without a recorded reason and how each has done against the ASX 200 since (D-195), policy limits and what it takes to get back within a broken one (D-184), thesis health, and what needs a decision (#116) | No |
 | `get_what_changed` | One company's "What changed" timeline for the last year, each item labelled fact, guidance, estimate or speculation with its source, and what is new since ollie last marked it read | No |
 | `get_source_track_record` | Which publishers cited in research proved right: per publisher, forward-looking claims that came true, partly or not (hit rate from 3 settled), and how many claims held up when ollie checked them | No |
 | `list_signals` | The newest early signals with the range that usually follows, the study behind it and why it may be wrong, and how each kind of signal has turned out | No |
@@ -61,6 +61,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_asx_closes` | The newest dated close of up to 60 ASX companies, from Orion's prices or iShares' daily fund lists, whichever is newer (D-175), or for two small companies a day from EODHD when asked (`askNow`), with listed share counts now and a year ago from ASIC's daily file (D-180) | No |
 | `get_us_closes` | The newest close of up to 20 US companies, each with its day and source; needs the free Tiingo key for companies Orion does not price already (D-177) | No |
 | `compare_us_peers` | What a US company would be worth a share on the multiples of 3 to 10 named peers, from SEC figures and closes read when asked; a cross-check, nothing stored (D-193) | Read only |
+| `save_us_peer_comparison` | Keeps that comparison with a reason for each peer, as a version made by Claude on the valuation's Peers tab; never changes a valuation (D-199) | A comparison version |
 | `check_rough_value` | Stress tests a rough value: Claude gives figures, formulas and tests, Orion does the sums; saves nothing (D-172) | No |
 | `list_coming_dates` | When companies on hold, or any given ones, report next, soonest first, and which have reported since the look (D-168) | No |
 | `list_first_looks` | Companies already looked at, or whether given ones were (D-155), and which have come down to the price worth another look (D-156) or whose awaited date has gone by (D-162) | No |

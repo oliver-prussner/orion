@@ -159,6 +159,13 @@ describe("capital check figures (D-171)", () => {
     expect([year.unit, year.freeCashFlow!.toString(), year.items.paidToOutsideOwners!.toString()]).toEqual(["EUR", "120000000", "3000000"]);
   });
 
+  it("finds redeemable preferred shares under a tag of the company's own from the balance sheet's sum (D-198)", () => {
+    const sheet = (...more: Fact[]) =>
+      numbers(capitalFigures(parseSecInstance(instance([["us-gaap:Assets", "1086000000", "USD", BALANCE], ["us-gaap:Liabilities", "863000000", "USD", BALANCE], ["us-gaap:StockholdersEquity", "201000000", "USD", BALANCE], ...more])), BALANCE).groups.otherClaims);
+    expect(sheet()).toEqual([expect.stringMatching(/^Everything between liabilities and shareholders' equity.*: 22000000$/)]);
+    expect(sheet(["us-gaap:TemporaryEquityCarryingAmountAttributableToParent", "22000000", "USD", BALANCE])).toEqual(["Temporary equity carrying amount attributable to parent: 22000000"]);
+  });
+
   it("counts shares held as American depositary shares once", () => {
     const cover = coverCount(
       parseSecInstance(
