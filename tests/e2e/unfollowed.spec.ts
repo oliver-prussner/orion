@@ -58,6 +58,7 @@ test("a company Claude researched that ollie does not watch shows its sector and
   await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("$17.31");
   await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("A draft valuation");
   await expect(page.getByRole("region", { name: "In short" })).toContainText("Draft report");
+  await expect(page.getByRole("list", { name: "Coming up" })).toContainText(/results.*often earlier|expected but not confirmed/);
   await expect(page.getByRole("list", { name: "Scores" })).toContainText(/\d{2} of 100/);
   await expect(page.getByRole("link", { name: /Check what Claude prepared/ })).toContainText("A report, a valuation, the case against it and a score.");
   await expect(page.getByRole("region", { name: /^Your reasons/ })).toHaveCount(0);

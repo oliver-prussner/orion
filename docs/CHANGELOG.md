@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- "Waiting for you": the draft scores inside "Read it first" show the opportunity score after the hard limits, like the figure at the top of the card.
 - A company's page says what its valuation expects a year at the latest price, beside the return asked for, and lists the next three dates Orion expects for it under "Coming up".
 - Alerts, Dates lists the dates Orion expects (results, quarterly reports, dividends, RBA decisions, index changes) beside the ones typed in. It showed only typed-in dates, so it said "No dates yet" while Today and the briefing knew of many. Compare's "Next date" had the same gap.
 - Compare shows what each valuation expects a year, the fall to its bad case and Orion's verdict, and says when the company with the stronger figures is not the one expected to return the most. It judged the businesses only, so an expensive one could look like the better choice. Its "price against value" row was worked out on the price, so a share at $7.50 worth $17.31 read "130.8% under"; it now reads 56.7% under.

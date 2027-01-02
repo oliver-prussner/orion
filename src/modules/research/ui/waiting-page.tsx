@@ -240,7 +240,7 @@ function Work({
               {scored.map(({ kind }) => (
                 <div key={kind} className="flex items-baseline justify-between gap-4 py-2.5">
                   <dt>{kind === "quality" ? "How good the business is" : "Whether now is a good time to buy"}</dt>
-                  <dd className="shrink-0 font-semibold">{scores?.[kind]?.total ? <span className="figure">{scores[kind].total.toFixed(0)} of 100</span> : "Too little evidence"}</dd>
+                  <dd className="shrink-0 font-semibold">{scores?.[kind]?.total ? <span className="figure">{shownScore(scores.runs[kind] ?? { ...scores[kind], verdict: null })!.toFixed(0)} of 100</span> : "Too little evidence"}</dd>
                 </div>
               ))}
             </dl>
