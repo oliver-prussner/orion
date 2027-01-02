@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
-import { whenFrom, type PlainDate } from "@/core/finance";
+import { dateStanding, dateTitle } from "@/core/catalysts/words";
+import type { PlainDate } from "@/core/finance";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
@@ -33,13 +34,12 @@ export function DatesPart({ events, today }: { events: readonly CalendarEntry[];
                         </Link>{" "}
                       </>
                     )}
-                    {e.title}
+                    {dateTitle(e)}
                   </>
                 }
                 detail={
                   <>
-                    {whenFrom(today, e.eventDate)}
-                    {!e.confirmed && ", expected but not confirmed"} ·{" "}
+                    {dateStanding(today, e)} ·{" "}
                     {e.sourceUrl ? (
                       <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="underline">
                         {e.sourceDescription}

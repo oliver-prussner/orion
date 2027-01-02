@@ -1,8 +1,9 @@
+import { dateStanding, dateTitle } from "@/core/catalysts/words";
 import type { ReactNode } from "react";
 import { RANKING_YEARS } from "@/core/portfolio";
 import { shownScore } from "@/core/research/opportunity-ranking";
 import { verdictTitle } from "@/core/research/opportunity-words";
-import { priceText, type Decimal } from "@/core/finance";
+import { plainDate, priceText, type Decimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import type { SideBySideColumn } from "../services/side-by-side";
@@ -96,7 +97,7 @@ const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: s
     answer: (c, today) => {
       const [next] = c.nextCatalysts;
       if (!next) return none("No dates known yet.");
-      return { short: shortDate(next.eventDate, today), why: c.nextCatalysts.map((e) => `${shortDate(e.eventDate, today)}: ${e.title}${e.confirmed ? "" : " (expected)"}`).join(". ") };
+      return { short: shortDate(next.eventDate, today), why: c.nextCatalysts.map((e) => `${shortDate(e.eventDate, today)}: ${dateTitle(e)}, ${dateStanding(plainDate(today), e)}`).join(". ") };
     },
   },
 ];
