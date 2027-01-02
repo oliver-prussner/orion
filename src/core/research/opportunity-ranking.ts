@@ -2,6 +2,7 @@ import type { ScoreRun } from "@/core/db/repositories/score-runs";
 import {
   maxDrawdown,
   MIN_RETURNS_FOR_RISK,
+  OPPORTUNITY_V2,
   riskRating,
   toDecimal,
   TRADING_DAYS_PER_YEAR,
@@ -80,8 +81,14 @@ export function rankOpportunities(latest: ReadonlyMap<string, { quality?: ScoreR
 }
 
 /** "Strongest: Expected return; weakest: Catalysts" for a score run. */
-export function pillarLine(run: Pick<ScoreRun, "strongest" | "weakest">): string {
-  return `Strongest: ${run.strongest}; weakest: ${run.weakest}`;
+export function pillarLine(run: Pick<ScoreRun, "strongest" | "weakest" | "pillars">): string {
+  const named = (key: string) => run.pillars.find((p) => p.key === key)?.label ?? key;
+  return pillarNames(`Strongest: ${named(run.strongest)}; weakest: ${named(run.weakest)}`);
+}
+
+/** Puts names in place of pillar keys: picks recorded before 2 January 2027 keep "Strongest: expected_return; weakest: downside" as their reason. */
+export function pillarNames(line: string): string {
+  return line.replace(/(Strongest: |weakest: )([a-z_]+)(?=;|$)/g, (_, lead: string, key: string) => lead + (OPPORTUNITY_V2.pillars.find((p) => p.key === key)?.label ?? key));
 }
 
 export interface PriceRisk {

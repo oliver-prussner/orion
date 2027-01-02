@@ -17,9 +17,10 @@ import {
   priceText,
 } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
+import { pillarNames } from "./opportunity-ranking";
 import { loadPriceFacts } from "./price-facts";
 import { SCORE_REFRESH_TRIGGER } from "./opportunity-refresh";
-import { loadOpportunityCards, PICK_HISTORY, pickStart, weeklyPicks, type OpportunityCard, type OpportunityCards, type WeeklyPicks } from "./opportunity-cards";
+import { loadOpportunityCards, PICK_HISTORY, pickStart, weeklyPicks, whyPicked, type OpportunityCard, type OpportunityCards, type WeeklyPicks } from "./opportunity-cards";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -100,7 +101,7 @@ export function pickRecordsFrom(
         currency: c.price.currency,
         buyBelow: c.buyBelow && c.buyBelow.currency === c.price.currency ? c.buyBelow.price : null,
         riskRating: c.risk?.rating.rating ?? null,
-        topReason: c.reasons[0] ?? "",
+        topReason: whyPicked(c),
         bearCase: c.bearCase?.summary ?? null,
         killCriterion: c.provenWrong[0] ?? null,
         benchmarkSecurityId: benchmark?.securityId ?? null,
@@ -221,7 +222,7 @@ export function picksTrackRecordSummary(view: PicksTrackRecordView): PicksTrackR
       benchmarkReturn: percent(m.benchmarkReturn),
       benchmarkLabel: m.pick.benchmarkLabel,
       excess: m.excess === null ? null : `${percent(m.excess)!.replace("%", "")} points`,
-      topReason: m.pick.topReason,
+      topReason: pillarNames(m.pick.topReason),
       bearCase: m.pick.bearCase,
       provenWrongIf: m.pick.provenWrongIf,
     })),

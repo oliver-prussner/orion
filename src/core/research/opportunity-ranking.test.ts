@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScoreRun } from "@/core/db/repositories/score-runs";
 import { toDecimal, type PlainDate } from "@/core/finance";
-import { pillarLine, priceRisk, rankOpportunities, shownScore } from "./opportunity-ranking";
+import { pillarLine, pillarNames, priceRisk, rankOpportunities, shownScore } from "./opportunity-ranking";
 
 const run = (over: Partial<ScoreRun> & Pick<ScoreRun, "kind">): ScoreRun => ({
   id: `run-${Math.random()}`,
@@ -52,7 +52,10 @@ describe("rankOpportunities", () => {
   });
 
   it("names the strongest and weakest pillars", () => {
-    expect(pillarLine({ strongest: "Downside", weakest: "Evidence" })).toBe("Strongest: Downside; weakest: Evidence");
+    const pillars = [{ key: "downside", label: "Downside protection" }] as unknown as ScoreRun["pillars"];
+    expect(pillarLine({ strongest: "downside", weakest: "catalysts", pillars })).toBe("Strongest: Downside protection; weakest: Catalysts and timing");
+    expect(pillarNames("Strongest: expected_return; weakest: downside")).toBe("Strongest: Risk-adjusted expected return; weakest: Downside protection");
+    expect(pillarNames("Cheap against its assets.")).toBe("Cheap against its assets.");
   });
 });
 
