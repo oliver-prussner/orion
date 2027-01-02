@@ -18,7 +18,7 @@ const valued = (er: string | null, down: string | null, reason: string | null = 
 describe("opportunityView", () => {
   it("ranks valued securities and explains the unranked ones", () => {
     const view = opportunityView(
-      [row("AAA", true, valued("0.04", "0.3")), row("BBB", false, valued("0.15", "0.2")), row("CCC", false, null), row("DDD", true, valued(null, null, "No probabilities."))],
+      [row("AAA", true, valued("0.04", "0.3")), row("BBB", false, valued("0.15", "0.2")), row("CCC", false, null), row("DDD", true, valued(null, null, "No probabilities.")), { ...row("EEE", true, null), isFund: true }],
       d(10),
     );
     expect(view.ranking.ranked.map((r) => [r.label, r.meetsRequired, r.betterAlternatives])).toEqual([
@@ -27,6 +27,7 @@ describe("opportunityView", () => {
     ]);
     expect(view.ranking.unranked.map((u) => [u.label, u.unrankedReason])).toEqual([
       ["DDD", "No probabilities."],
+      ["EEE", "An index fund: Orion values companies only, so it is never ranked."],
       ["CCC", "No valuation saved yet."],
     ]);
     expect(view.rows.get("AAA")!.name).toBe("AAA Ltd");

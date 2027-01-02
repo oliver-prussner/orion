@@ -12,6 +12,8 @@ export interface OpportunityRow {
   readonly label: string;
   readonly name: string;
   readonly held: boolean;
+  /** An index fund: Orion values companies only. */
+  readonly isFund?: boolean;
   readonly expected: ExpectedReturnNow | null;
   readonly thesis: Health | null | undefined;
   /** Latest opportunity score run (capped score and action), when one exists. */
@@ -42,7 +44,7 @@ export function opportunityView(rows: readonly OpportunityRow[], requiredReturnP
     held: r.held,
     expectedReturn: r.expected?.expectedReturn ?? null,
     downside: r.expected?.downside ?? null,
-    unrankedReason: r.expected === null ? "No valuation saved yet." : (r.expected.reason ?? undefined),
+    unrankedReason: r.isFund ? "An index fund: Orion values companies only, so it is never ranked." : r.expected === null ? "No valuation saved yet." : (r.expected.reason ?? undefined),
     opportunityScore: r.score?.value ?? null,
   }));
   const ranking = rankOpportunities(candidates, requiredReturnPercent);

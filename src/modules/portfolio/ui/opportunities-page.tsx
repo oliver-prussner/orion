@@ -64,6 +64,7 @@ async function Content() {
     label: securities.get(id)?.ticker ?? "Unknown",
     name: securities.get(id)?.name ?? "",
     held: held.has(id),
+    isFund: securities.get(id)?.type === "etf",
     expected: expected.get(id) ?? null,
     thesis: theses.has(id) ? theses.get(id)!.state.health : undefined,
     score: opportunityScore(scores.get(id)?.opportunity),
