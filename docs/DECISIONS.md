@@ -1369,3 +1369,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Remind ollie to press the button (a chore with no judgement in it). Compare forecasts with the accounts directly (a later restatement would then silently change an old score).
 - **Trade-offs:** ASX accounts still wait for ollie's yes before Orion holds them, so those results follow that.
 - **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §12).
+
+## D-197 US dividends and splits come from Tiingo, every morning
+- **Decision:** With a `TIINGO_API_KEY`, the corporate actions job reads US shares from Tiingo: one call each, at most 5 on a weekday and 20 on a Sunday, and again after two days for shares someone traded. ASX shares stay with EODHD on Sundays. Without the key, or when Tiingo refuses it, US shares go back to EODHD on Sundays. Where both sources report the same dividend or split, it counts once. A Tiingo factor that is no plain ratio (1.2812, say) is left out, because Tiingo also writes one when part of a company is handed to its owners.
+- **Why:** A split that Orion does not know of makes a share look as if it fell by two thirds, which spoils returns, forecasts and alerts. Orion waited up to a week to find out, and US shares used EODHD calls that only the ASX needs. Tiingo's price rows already carry both.
+- **Alternatives:** Take them from the morning price call itself (no extra call, but it reads only the last few days, so gaps and past years would need a second path). Keep Sundays only.
+- **Trade-offs:** Part of a company handed out to owners still shows as an unexplained price jump, as it should. Tiingo gives no payment date for a dividend.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to undo; builds on D-119, D-120 and D-151).

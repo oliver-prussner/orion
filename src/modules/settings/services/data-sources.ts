@@ -38,6 +38,13 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
     decision: "D-030",
   },
   {
+    id: "tiingo",
+    name: "Tiingo (free plan)",
+    provides: "US end-of-day prices, dividends and splits",
+    state: "In use once its free key is set: US prices, dividends and splits each morning, which leaves EODHD's calls for the ASX",
+    decision: "D-151",
+  },
+  {
     id: "asx-listed-companies",
     name: "ASX listed companies (from EODHD)",
     provides: "The list of every company listed on the ASX",

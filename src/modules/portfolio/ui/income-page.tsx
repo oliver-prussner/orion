@@ -72,8 +72,8 @@ async function IncomeContent() {
       <MissingDividends rows={missing} />
       {report.dividendsNotLoaded.length > 0 && (
         <Notice>
-          Orion has not read the dividend history of {report.dividendsNotLoaded.map(ticker).sort().join(", ")} yet, so the figures below leave their dividends out. It reads it on Sunday
-          mornings.
+          Orion has not read the dividend history of {report.dividendsNotLoaded.map(ticker).sort().join(", ")} yet, so the figures below leave their dividends out. It reads ASX shares on
+          Sunday mornings and US shares every morning.
         </Notice>
       )}
       {report.views.map(({ baseCurrency, accountNames, view }) => (

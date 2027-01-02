@@ -105,6 +105,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_CORPORATE_ACTIONS_JOB]: syncCorporateActionsHandler({
       provider: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }),
+      usProvider: () => (process.env.TIINGO_API_KEY ? new TiingoProvider({ apiKey: process.env.TIINGO_API_KEY, store }) : null),
       actions: corporateActionsRepository(db),
       providerId: EODHD_PROVIDER_ID,
     }),
@@ -419,7 +420,7 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: RANK_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // Closes up to the previous trading day (ASX and US have both closed by 09:00 Sydney).
   { type: SYNC_PRICES_JOB, ...MARKETS_CLOSED },
-  // Dividends and splits of traded securities, Sundays only (EODHD free calls left over from prices).
+  // Dividends and splits: ASX shares on Sundays (EODHD free calls left over from prices), US shares every morning from Tiingo (D-197).
   { type: SYNC_CORPORATE_ACTIONS_JOB, ...MARKETS_CLOSED },
   // US annual statements from SEC EDGAR (free), read when a new 10-K is due.
   { type: SYNC_STATEMENTS_JOB, ...MARKETS_CLOSED },
