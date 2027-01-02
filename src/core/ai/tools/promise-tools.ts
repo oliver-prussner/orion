@@ -77,7 +77,8 @@ export const listManagementPromises = defineTool({
     return {
       pastDue: due.length,
       lookUp: due.slice(0, DUE_SHOWN).map((p) => ({ security: names.get(p.securityId) ?? "unknown", ...view(p, day) })),
-      noRecord: followed.filter((s) => !recorded.has(s.id)).map((s) => names.get(s.id) ?? "unknown"),
+      // An index fund has no management to hold to its word.
+      noRecord: followed.filter((s) => !s.fund && !recorded.has(s.id)).map((s) => names.get(s.id) ?? "unknown"),
     };
   },
 });
