@@ -75,6 +75,14 @@ describe("weeklyBriefing", () => {
     upcoming: [],
   };
 
+  it("names owned companies nobody has researched, never funds or watched ones, and only when asked", () => {
+    const securities = [...base.securities, { ...sec("fff", true), fund: true }];
+    const b = weeklyBriefing({ ...base, securities, researched: new Set(["aaa"]) });
+    expect(b.ownedUnresearched).toEqual(["DDD"]);
+    expect(b.headlines).toContain("You own DDD, but Orion has no research on it yet.");
+    expect(weeklyBriefing({ ...base, securities }).ownedUnresearched).toEqual([]);
+  });
+
   it("lists moves biggest first, keeping held ones and watched ones of 5% or more", () => {
     const b = weeklyBriefing(base);
     expect(b.from).toBe("2027-03-05");

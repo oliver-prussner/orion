@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { toDecimal as d, type PolicyRuleResult } from "@/core/finance";
+import { plainDate, toDecimal as d, type LimitRoute, type PolicyRuleResult } from "@/core/finance";
 import type { AccountSnapshot } from "./snapshot";
-import { portfolioPolicyCheck, rankRules, ruleText } from "./policy-rules";
+import { portfolioPolicyCheck, rankRules, routeText, ruleText } from "./policy-rules";
 
 // Made-up tickers and values.
 const result = (rule: PolicyRuleResult["rule"], status: PolicyRuleResult["status"], limit: string, actual: string | null, offenders: string[] = []): PolicyRuleResult => ({
@@ -67,5 +67,45 @@ describe("portfolio rules (#236)", () => {
       ["max_speculative", "holds", "10.0", []],
     ]);
     expect(unpriced).toEqual(["ZZC"]);
+  });
+});
+
+describe("routeText (D-184)", () => {
+  const route: LimitRoute = {
+    rule: "max_position",
+    label: "ZZA",
+    limitPercent: d(20),
+    actualPercent: d(40),
+    members: ["ZZA"],
+    sellAndReinvest: d("2000"),
+    sellAndKeepCash: { status: "works", amount: d("2500") },
+    addElsewhere: d("10000"),
+    percentAfterCompanies: null,
+    sale: { units: d(200), unitsHeld: d(400), gain: d("702"), discountableGain: d("500"), allDiscountableFrom: plainDate("2027-06-02") },
+  };
+
+  it("writes the three routes for one company with its capital gain", () => {
+    expect(routeText(route, "AUD")).toEqual({
+      sell: "Sell 200 of 400 ZZA shares, about $2,000, and put the money into other investments that have room.",
+      gain: "That sale would make a capital gain of about $702 before brokerage. So far $500 of it is on shares held past 12 months; from 2027-06-02 all of it would be.",
+      keepCash: "If you keep the money as cash, it takes about $2,500, because your limits count investments only.",
+      add: "Or sell nothing and add about $10,000 of new money to other investments that have room.",
+      after: null,
+    });
+  });
+
+  it("calls a loss a loss and says nothing of the discount", () => {
+    expect(routeText({ ...route, sale: { ...route.sale!, gain: d(-50), discountableGain: d(0), allDiscountableFrom: null } }, "AUD").gain).toBe("That sale would make a capital loss of about $50 before brokerage.");
+  });
+
+  it("names every company in a sector without choosing one", () => {
+    const text = routeText(
+      { ...route, rule: "max_sector", label: "Energy", members: ["ZZA", "ZZB"], sale: null, limitPercent: d(35), percentAfterCompanies: d("38.24"), sellAndKeepCash: { status: "others_go_over", labels: ["Health Care"] } },
+      "AUD",
+    );
+    expect(text.sell).toBe("Sell about $2,000 of ZZA and ZZB between them, and put the money into other sectors.");
+    expect(text.gain).toBeNull();
+    expect(text.keepCash).toBe("If you keep the money as cash, Health Care would go over the limit too, because your limits count investments only.");
+    expect(text.after).toBe("With each company back at its own limit, this would be 38.2%, still over.");
   });
 });

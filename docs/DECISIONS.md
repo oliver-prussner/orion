@@ -1276,3 +1276,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Waiting for the credits (gaps return each month). News searches (D-164 does this, a company at a time). A lower threshold (staff shares and dividend plans would fill the list).
 - **Trade-offs:** The file is about four trading days late and covers companies with a short position only. It says that the count moved, not why, so the event links ASIC's file and the reason has to be read elsewhere.
 - **Date:** 2027-01-01. **Status:** Decided (free and easy to change; builds on D-180).
+
+## D-184 A broken limit comes with the sums for getting back within it
+- **Decision:** For each company, group or sector over a limit, "Your rules" and `get_portfolio_review` show three sums: what to sell if the money goes into something else, what it takes if the money stays as cash, and how much new money elsewhere would do it with nothing sold. For one company held in one account they also give the shares and the capital gain, oldest parcels first (D-014), split at 12 months. Orion never picks a route, nor which company in a sector to sell.
+- **Why:** Orion said a limit was broken and stopped there, so the next step needed a calculator. The cash case matters because limits are shares of the investments only: selling shrinks the total, and can push another company over.
+- **Alternatives:** One recommended trade (that is ollie's decision, and close to personal advice if others use Orion). Counting cash in the limits (changes what every rule means). The tax itself (needs income Orion does not know).
+- **Trade-offs:** Each limit is worked out on its own, apart from a line that says where a sector lands once each company is back at its limit. Brokerage on the sale, losses carried forward and price moves while selling are left out.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; builds on D-014 and the limits of issue #236).
+
+## D-185 An owned company without research is named
+- **Decision:** The weekly briefing (a headline and `ownedUnresearched`) and `get_portfolio_review` (`research: "none"` and a line in `toDecide`) name each owned company that Orion holds no research on, drafts included. Funds are left out.
+- **Why:** A missing valuation, score and thesis each showed as an empty field, so nothing said that a whole holding had never been looked at. What is owned matters more than the next idea.
+- **Alternatives:** A row on Today (ollie cannot fix it; the research pipeline does). Counting only published research (a waiting draft already has its own row).
+- **Trade-offs:** The briefing repeats it each week until the research is in.
+- **Date:** 2027-01-02. **Status:** Decided (free and easy to change; builds on issue #116).

@@ -72,10 +72,18 @@ describe("portfolio review", () => {
     ]);
     expect(review.toDecide).toContain("RV2: no reason recorded for the sell on 2026-11-02.");
     expect(review.toDecide).toContain("RV1: held with no written reasons, so nothing says when to sell.");
+    // Nothing is researched here: the company is named, the fund is not.
+    expect(review.holdings.map((h) => [h.security, h.research])).toEqual([["RV1", "none"], ["RVF", null]]);
+    expect(review.toDecide.filter((t) => t.includes("has no research"))).toEqual(["RV1: Orion has no research on it, so it has no value or score to judge the holding by."]);
     // Funds need no thesis, and trades before the period are not listed.
     expect(review.toDecide.join("\n")).not.toContain("RVF: held with no written reasons");
     // RV1 is 1,200 of 1,725, well over the suggested limit for one company.
     expect(review.limits).toMatchObject({ checked: true, suggestedPolicy: true });
+    // At 20% of 1,725 it may be 345: 855 to sell, or 1,200 / 0.2 - 1,725 = 4,275 to add elsewhere.
+    const back = review.limits.checked ? review.limits.waysBack.find((w) => w.over === "RV1") : undefined;
+    expect(back?.sell).toMatch(/^Sell \d+ of \d+ RV1 shares, about \$855, /);
+    expect(back?.add).toContain("about $4,275 of new money");
+    expect(back?.gain).toMatch(/capital (gain|loss) of about/);
     expect(review.toDecide.some((t) => t.includes("over the") && t.includes("RV1"))).toBe(true);
   });
 
