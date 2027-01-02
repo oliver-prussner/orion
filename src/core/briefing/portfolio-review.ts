@@ -1,5 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { journalRepository, type DecisionRow } from "@/core/db/repositories/journal";
+import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import type * as schema from "@/core/db/schema";
@@ -85,7 +86,7 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
   const journal = journalRepository(db, userId);
   const sp500 = (await securityMasterRepository(db).findActive(SP500_AUD.exchangeCode, [SP500_AUD.ticker])).get(SP500_AUD.ticker);
 
-  const [reports, decisions, rules, theses, expected, stale] = await Promise.all([
+  const [reports, decisions, rules, theses, expected, stale, research] = await Promise.all([
     Promise.all(
       healthy.map((a) => accountPerformanceReport(db, userId, a.account.id, today, { from, extraBenchmarks: sp500 ? [{ label: SP500_AUD.label, securityId: sp500.id }] : [] })),
     ),
@@ -94,6 +95,7 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
     currentThesisStates({ journal, checks: thesisChecksRepository(db, userId) }, heldIds),
     expectedReturnsNow(db, userId, heldIds, today),
     loadStaleResearch(db, userId, today),
+    researchRepository(db, userId).statusBySecurity(heldIds, today),
   ]);
 
   const trades: ReviewTrade[] = healthy
@@ -112,6 +114,8 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
         security: codeOf(id),
         name: snapshot.securities.get(id)?.name ?? null,
         isFund,
+        /** "none" for a company nobody has read for ollie yet (D-185); a fund needs none. */
+        research: isFund ? null : research.get(id)!.status,
         thesis: thesis ? { health: thesis.state.health, broken: brokenSummary(thesis.state) } : null,
         expectedYearlyReturn: text(e?.expectedReturn),
         fallToBearValue: text(e?.downside),
@@ -131,6 +135,7 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
     ...holdings.flatMap((h) => (h.thesis?.broken ?? []).map((b) => `${h.security}: one of your reasons no longer holds. ${b}`)),
     ...(limits.checked ? limits.rules.filter((r) => r.level === "over").map((r) => r.text) : []),
     ...holdings.filter((h) => !h.isFund && !h.thesis).map((h) => `${h.security}: held with no written reasons, so nothing says when to sell.`),
+    ...holdings.filter((h) => h.research === "none").map((h) => `${h.security}: Orion has no research on it, so it has no value or score to judge the holding by.`),
     // One order often fills as several trades on a day; one written reason covers them all.
     ...new Set(trades.filter((t) => t.reason === null).map((t) => `${t.code}: no reason recorded for the ${t.side} on ${t.date}.`)),
     ...holdings.flatMap((h) => (h.outOfDate ? [`${h.security}: ${h.outOfDate}`] : [])),

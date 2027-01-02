@@ -32,6 +32,8 @@ export interface BriefingSecurity {
   readonly code: string;
   readonly name: string;
   readonly held: boolean;
+  /** An ETF or other fund, which needs no research of its own. */
+  readonly fund?: boolean;
   readonly watched: boolean;
 }
 
@@ -51,6 +53,8 @@ export interface BriefingInput {
   readonly stress?: PortfolioStressSummary | null;
   /** What is new on each followed company's timeline since ollie last marked it as read. */
   readonly sinceLastLooked?: readonly SinceLastLooked[];
+  /** Companies with any research in Orion, drafts included; left out means not checked. */
+  readonly researched?: ReadonlySet<string>;
 }
 
 export interface BriefingMove {
@@ -93,6 +97,8 @@ export interface WeeklyBriefing {
   }[];
   /** Plain sentences for the top of the page and for a scheduled session to start from. */
   readonly headlines: readonly string[];
+  /** Companies ollie owns that Orion holds no research on, by code (D-185). */
+  readonly ownedUnresearched: readonly string[];
   /** Orion's picks this week (up to five above the opportunity cut-off); empty means no strong ideas. Set by the loader. */
   readonly picks?: { readonly cutoff: number; readonly items: readonly PickSummary[]; /** With no picks: the best-scored companies' prices to wait for. */ readonly waitFor?: { readonly looked: number; readonly waiting: readonly WaitFor[] } };
   /** Best companies Claude found that ollie does not follow; their draft scores cannot make them picks until ollie accepts (D-096). Set by the loader. */
@@ -175,6 +181,8 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   const headlines: string[] = [];
   const broken = theses.filter((t) => t.health === "broken");
   if (broken.length > 0) headlines.push(`A reason for owning has failed: ${broken.map((t) => t.code).join(", ")}.`);
+  const ownedUnresearched = input.researched ? input.securities.filter((s) => s.held && !s.fund && !input.researched!.has(s.id)).map((s) => s.code).sort() : [];
+  if (ownedUnresearched.length > 0) headlines.push(`You own ${ownedUnresearched.join(", ")}, but Orion has no research on ${ownedUnresearched.length === 1 ? "it" : "them"} yet.`);
   const material = events.filter((e) => e.material);
   const touching = material.filter((e) => e.touchesThesis).length;
   if (material.length > 0) headlines.push(`${material.length} big news ${material.length === 1 ? "item" : "items"} this week${touching > 0 ? `, ${touching} on a company you have written reasons for` : ""}.`);
@@ -206,7 +214,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   if (headlines.length === 0) headlines.push("A quiet week: no failed reasons, big news, big moves or reviews due.");
 
   const risk = stress ? { currency: stress.baseCurrency, worst: stress.worst, movesTogether: stress.movesTogether } : null;
-  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, sinceLastLooked, headlines };
+  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, sinceLastLooked, ownedUnresearched, headlines };
 }
 
 /** Names the five with the most new; a longer list is no headline. */

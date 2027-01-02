@@ -72,6 +72,9 @@ describe("portfolio review", () => {
     ]);
     expect(review.toDecide).toContain("RV2: no reason recorded for the sell on 2026-11-02.");
     expect(review.toDecide).toContain("RV1: held with no written reasons, so nothing says when to sell.");
+    // Nothing is researched here: the company is named, the fund is not.
+    expect(review.holdings.map((h) => [h.security, h.research])).toEqual([["RV1", "none"], ["RVF", null]]);
+    expect(review.toDecide.filter((t) => t.includes("has no research"))).toEqual(["RV1: Orion has no research on it, so it has no value or score to judge the holding by."]);
     // Funds need no thesis, and trades before the period are not listed.
     expect(review.toDecide.join("\n")).not.toContain("RVF: held with no written reasons");
     // RV1 is 1,200 of 1,725, well over the suggested limit for one company.
