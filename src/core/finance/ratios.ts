@@ -154,6 +154,7 @@ const LINE_NAMES: Record<StandardLineCode, string> = {
   pretax_income: "Profit before tax",
   income_tax: "Income tax",
   net_income: "Net income",
+  discontinued_operations: "Businesses sold or being sold",
   diluted_shares: "Diluted shares",
   cash: "Cash",
   short_term_investments: "Term deposits and short-term investments",

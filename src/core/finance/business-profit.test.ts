@@ -21,6 +21,14 @@ describe("businessProfit", () => {
     expect(of({ net_income: 80, investment_gains: 30 })).toBe("50");
   });
 
+  it("leaves out businesses sold in full, as they are after tax already, beside gains taken off at the year's rate (D-212)", () => {
+    // 340 - 200 from the sale = 140; less 100 x 0.7 of gains = 70.
+    expect(of({ net_income: 340, pretax_income: 200, income_tax: 60, discontinued_operations: 200 })).toBe("140");
+    expect(of({ net_income: 340, pretax_income: 200, income_tax: 60, discontinued_operations: 200, investment_gains: 100 })).toBe("70");
+    // A sold business that lost money hid what the rest earned.
+    expect(of({ net_income: -10, pretax_income: 50, income_tax: 15, discontinued_operations: -45 })).toBe("35");
+  });
+
   it("is net income as reported when there are no gains, and nothing without net income", () => {
     expect(of({ net_income: 140, investment_gains: 0 })).toBe("140");
     expect(of({ net_income: 140 })).toBe("140");

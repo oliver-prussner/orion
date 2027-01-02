@@ -195,6 +195,14 @@ describe("parseSecCompanyFacts", () => {
     expect(pretax({ NetIncomeLoss: 70 })).toBeUndefined();
   });
 
+  it("reads what came from businesses sold, the owners' part first (D-212)", () => {
+    const sold = (tags: Record<string, number>) =>
+      values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ Revenues: 1000, NetIncomeLoss: 70, ...tags }).map(([tag, val]) => [tag, { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }])) } }) }).find((s) => s.type === "income")).discontinued_operations;
+    expect(sold({ IncomeLossFromDiscontinuedOperationsNetOfTax: 12, IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity: 9 })).toBe("9");
+    expect(sold({ IncomeLossFromDiscontinuedOperationsNetOfTax: -12 })).toBe("-12");
+    expect(sold({})).toBeUndefined();
+  });
+
   it("reads a share count given in thousands as whole shares, by the earnings per share (D-149)", () => {
     const shares = (count: number, profit: number, eps?: number, tag = "EarningsPerShareDiluted") => {
       const fact = (val: number) => [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }];

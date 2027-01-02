@@ -23,7 +23,7 @@ export interface PriceMultiples {
   readonly marketValue: Decimal;
   readonly currency: CurrencyCode;
   readonly pe: Decimal | null;
-  /** P/E on net income as reported, only when investment gains or losses make it differ; null for a reported loss. */
+  /** P/E on net income as reported, only when investment gains or a sold business make it differ; null for a reported loss. */
   readonly reportedPe?: Decimal | null;
   readonly lossMaking: boolean;
   readonly cashYield: Decimal | null;

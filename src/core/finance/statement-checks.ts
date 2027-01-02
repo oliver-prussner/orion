@@ -107,9 +107,9 @@ export function checkStatement(statement: CheckedStatement): StatementCheckResul
     const pretax = get("pretax_income");
     const tax = get("income_tax");
     const net = get("net_income");
-    if (pretax && tax && net && !pretax.minus(tax).equals(net)) {
+    if (pretax && tax && net && !pretax.minus(tax).plus(get("discontinued_operations") ?? 0).equals(net)) {
       warnings.push(
-        `${where}: profit before tax less tax (${pretax.minus(tax).toString()}) is not net income (${net.toString()}). Non-controlling interests or discontinued operations usually explain this.`,
+        `${where}: profit before tax less tax${get("discontinued_operations") ? " and with businesses sold" : ""} (${pretax.minus(tax).plus(get("discontinued_operations") ?? 0).toString()}) is not net income (${net.toString()}). Non-controlling interests or discontinued operations usually explain this.`,
       );
     }
     notNegative("cost_of_revenue", "cost of revenue");
