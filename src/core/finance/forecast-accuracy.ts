@@ -1,5 +1,6 @@
 import type { CurrencyCode } from "./currency";
 import { Decimal } from "./decimal";
+import { normalisePeriod } from "./periods";
 
 /**
  * Forecast versus outcome (roadmap C5, issue #98). Compares what a valuation
@@ -64,7 +65,7 @@ export class ForecastAccuracyError extends Error {
 }
 
 const ZERO = new Decimal(0);
-const key = (fiscalPeriod: string, metric: string) => `${fiscalPeriod}\u0000${metric}`;
+const key = (fiscalPeriod: string, metric: string) => `${normalisePeriod(fiscalPeriod)}\u0000${metric}`;
 
 /**
  * Pairs each forecast year and metric with the reported outcome, in forecast

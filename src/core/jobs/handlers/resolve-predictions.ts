@@ -9,7 +9,8 @@ export const RESOLVE_PREDICTIONS_JOB = "resolve-predictions";
 
 /**
  * Daily job (issue #196): for each user with valuations, adds predictions from
- * new valuation versions, then resolves the ones that are due from stored
+ * new valuation versions, records what companies have since reported for the
+ * years forecast, then resolves the ones that are due from stored
  * prices, splits and dividends, or (scenario probabilities, method 2) from
  * reported results in the outcomes store. No provider calls. Each user is one step;
  * a prediction without a usable price waits for a later run.
@@ -21,6 +22,8 @@ export function resolvePredictionsHandler(deps: {
   actions: Pick<CorporateActionsRepository, "listForSecurities" | "readWindows">;
   /** Reported results recorded for a security (method 2 scenario predictions resolve on these). */
   reportedFor?: (userId: string, securityId: string) => Promise<readonly { fiscalPeriod: string; metric: string; value: Decimal; currency: string }[]>;
+  /** Records what companies reported for forecast years, from the stored accounts (D-196); gives how many figures were new. */
+  recordResults?: (userId: string) => Promise<number>;
 }): JobHandler {
   return async (ctx) => {
     const payload = ctx.job.payload as { day?: unknown } | null;
@@ -29,10 +32,12 @@ export function resolvePredictionsHandler(deps: {
     let added = 0;
     let resolved = 0;
     let waiting = 0;
+    let results = 0;
     for (const userId of await deps.users()) {
       const result = await ctx.step(userId, async () => {
         const ledger = deps.predictionsFor(userId);
         const newOnes = await ledger.syncFromValuations();
+        const reportedNow = (await deps.recordResults?.(userId)) ?? 0;
         let done = 0;
         let notYet = 0;
         for (const p of await ledger.due(day)) {
@@ -60,12 +65,13 @@ export function resolvePredictionsHandler(deps: {
           await ledger.recordResolution(p.id, r);
           done += 1;
         }
-        return { added: newOnes, resolved: done, waiting: notYet };
+        return { added: newOnes, resolved: done, waiting: notYet, results: reportedNow };
       });
       added += result.added;
       resolved += result.resolved;
       waiting += result.waiting;
+      results += result.results;
     }
-    return { day, added, resolved, waiting };
+    return { day, added, resolved, waiting, results };
   };
 }

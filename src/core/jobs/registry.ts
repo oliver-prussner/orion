@@ -38,6 +38,7 @@ import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchR
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
+import { recordForecastResults } from "@/core/predictions/record-results";
 import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/resolve-predictions";
 import { SCAN_SIGNALS_JOB, scanSignalsHandler } from "./handlers/scan-signals";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
@@ -381,6 +382,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
       reportedFor: (userId, securityId) => outcomesRepository(db, userId).current(securityId),
+      recordResults: (userId) => recordForecastResults(db, userId),
     }),
     [CONVERT_INBOX_EMAILS_JOB]: convertInboxEmailsHandler({
       users: () => usersWithPendingEmails(db),

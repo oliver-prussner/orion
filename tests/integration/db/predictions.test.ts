@@ -7,9 +7,12 @@ import { loadScorecard } from "@/modules/research/services/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { currency, plainDate, toDecimal } from "@/core/finance";
+import { addDays, currency, plainDate, toDecimal } from "@/core/finance";
 import type { JobContext } from "@/core/jobs/runner";
 import type { FundamentalsPrediction } from "@/core/predictions";
+import { recordForecastResults } from "@/core/predictions/record-results";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import type { FinancialStatement } from "@/core/marketdata/types";
 import { resolvePredictionsHandler } from "@/core/jobs/handlers/resolve-predictions";
 import type { PriceBar } from "@/core/marketdata/types";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -90,7 +93,7 @@ describe("predictions ledger", () => {
     expect(await handler(ctx("2027-12-16"))).toMatchObject({ resolved: 0, waiting: 1 });
     const job = await client.query<{ id: string }>("insert into jobs (type, payload, status) values ('sync-corporate-actions', $1, 'succeeded') returning id", [{ day: "2027-12-19" }]);
     await client.query("insert into job_steps (job_id, step_key, result) values ($1, $2, $3)", [job.rows[0]!.id, securityId, { status: "stored", from: "2026-01-01" }]);
-    expect(await handler(ctx("2027-12-16"))).toEqual({ day: "2027-12-16", added: 0, resolved: 1, waiting: 0 });
+    expect(await handler(ctx("2027-12-16"))).toEqual({ day: "2027-12-16", added: 0, resolved: 1, waiting: 0, results: 0 });
     const oneYear = (await predictionsRepository(db, ALICE).list(securityId)).find((r) => r.horizonYears === 1)!;
     // 13 + 0.2 dividend from 12: 10% realised
     expect(oneYear.resolution).toMatchObject({ resolvedOn: "2027-12-14" });
@@ -100,7 +103,7 @@ describe("predictions ledger", () => {
     expect(toDecimal(outcome.realisedYearlyReturn).toFixed(6)).toBe("0.100000");
     expect(oneYear.resolution!.error).not.toBeNull();
     // Resolved once only.
-    expect(await handler(ctx("2027-12-17"))).toEqual({ day: "2027-12-17", added: 0, resolved: 0, waiting: 0 });
+    expect(await handler(ctx("2027-12-17"))).toEqual({ day: "2027-12-17", added: 0, resolved: 0, waiting: 0, results: 0 });
     await expect(client.query("update prediction_resolutions set error = 0")).rejects.toThrow(/immutable/);
   });
 
@@ -158,5 +161,38 @@ describe("predictions ledger", () => {
     // Version 1's resolved rows no longer count; version 2's five are open.
     expect(scorecard).toMatchObject({ total: 5, resolved: 0, pending: 5 });
     expect(await loadTrackRecord(db, ALICE)).toEqual([]);
+  });
+
+  it("records what was reported for forecast years by itself, never over a typed figure", async () => {
+    const annual = (fiscalPeriod: string, periodEnd: string, revenue: string): FinancialStatement => ({
+      type: "income",
+      fiscalPeriod,
+      periodStart: addDays(plainDate(periodEnd), -364),
+      periodEnd: plainDate(periodEnd),
+      periodLength: "annual",
+      accountingStandard: "ifrs",
+      currency: currency("AUD"),
+      unit: toDecimal(1),
+      lineItems: [{ code: "revenue", label: "Revenue", value: toDecimal(revenue) }],
+    });
+    const other = await client.query<{ id: string }>(
+      `insert into securities (exchange_id, ticker, name, type, currency) select id, 'PRO', 'Reported Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`,
+    );
+    const id = other.rows[0]!.id;
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: id, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+    const store = (statements: FinancialStatement[]) => financialStatementsRepository(db).upsert(id, statements, { provider: "test", licence: "personal", retrievedAt: new Date("2027-09-01T00:00:00Z") });
+    // The example forecasts FY2027 and FY2028. FY2026 is no forecast year, and an "FY28" that ended before the valuation is a wrong label.
+    await store([annual("FY2026", "2026-06-30", "90"), annual("FY27", "2027-06-30", "100"), annual("FY28", "2026-03-31", "80")]);
+    expect(await recordForecastResults(db, ALICE)).toBe(1);
+    expect(await recordForecastResults(db, ALICE)).toBe(0);
+    const results = () => outcomesRepository(db, ALICE).current(id);
+    expect((await results()).map((o) => [o.fiscalPeriod, o.metric, o.value.toString()])).toEqual([["FY27", "revenue", "100"]]);
+    const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'outcomes' and after->>'securityId' = $1", [id]);
+    expect(audit.rows).toEqual([{ actor: "system" }]);
+
+    await outcomesRepository(db, ALICE).recordManual({ securityId: id, fiscalPeriod: "FY27", periodEnd: plainDate("2027-06-30"), metric: "revenue", value: toDecimal("101"), currency: currency("AUD"), description: "Made-up annual report", correctionReason: "Typed from the report" });
+    await store([annual("FY27", "2027-06-30", "102")]);
+    expect(await recordForecastResults(db, ALICE)).toBe(0);
+    expect((await results())[0]!.value.toString()).toBe("101");
   });
 });

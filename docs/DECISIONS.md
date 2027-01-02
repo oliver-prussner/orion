@@ -1362,3 +1362,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Only judge trades with a written reason (almost none yet). Judge a buy up to its sale (a good sale would then hide a bad buy, and the other way round).
 - **Trade-offs:** Trades from before the free price history (about a year) can't be compared, and the list says so. Under 30 judged trades the screen says luck explains the count as well as skill does.
 - **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §12).
+
+## D-196 Reported results are recorded without being asked
+- **Decision:** Every day, before predictions are resolved, Orion takes from the accounts it already holds what each valued company reported for the years its valuations forecast, and stores it as an outcome. The source is the one with the most of those years. It never replaces a figure typed by hand or taken from another source; a restatement from the same source is a correction, as before. A year that ended more than 120 days before the first valuation that names it is left alone, because the label must be wrong. Year labels are compared in one spelling (`normalisePeriod`).
+- **Why:** Forecasts are judged only against outcomes, and outcomes were stored only when someone pressed a button on each company's page after each result. Nobody had, and the first results for a forecast year arrive in 2027. Two valuations wrote their years as "FY27" and "2027", which would never have met "FY2027".
+- **Alternatives:** Remind ollie to press the button (a chore with no judgement in it). Compare forecasts with the accounts directly (a later restatement would then silently change an old score).
+- **Trade-offs:** ASX accounts still wait for ollie's yes before Orion holds them, so those results follow that.
+- **Date:** 2027-01-02. **Status:** Decided (free; adds to PRODUCT_SPEC §12).

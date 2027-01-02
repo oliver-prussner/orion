@@ -70,7 +70,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
 
       <Topic id="reported-results" title="Reported results" answer={view.outcomes.length === 0 ? "None recorded yet" : `${view.outcomes.length} recorded, up to ${view.outcomes.at(-1)!.fiscalPeriod}`}>
         {view.outcomes.length === 0 ? (
-          <p className="text-sm text-muted">No results recorded yet.</p>
+          <p className="text-sm text-muted">No results recorded yet. Orion fills these in by itself once it holds the accounts for a year your valuation forecast.</p>
         ) : (
           <PhoneTable
             label="Reported results, oldest year first"

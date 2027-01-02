@@ -1,5 +1,5 @@
 import type { StoredFinancialStatement } from "@/core/db/repositories/financial-statements";
-import { toDecimal, type Decimal } from "@/core/finance";
+import { normalisePeriod, toDecimal, type Decimal } from "@/core/finance";
 import { standardLine } from "@/core/finance/statement-lines";
 import { FIGURE_UNITS, type ResearchFigure } from "./report-file";
 import { chooseProvider } from "@/core/statements/figures";
@@ -44,14 +44,6 @@ export interface FigureAudit {
   readonly counts: Record<FigureAuditStatus, number>;
   /** True when Orion holds no statements for the company at all. */
   readonly noStatements: boolean;
-}
-
-/** "FY 2026", "fy2026" and "1H FY2026" become "FY2026" and "H1FY2026". */
-export function normalisePeriod(label: string): string {
-  return label
-    .toUpperCase()
-    .replace(/\s+/g, "")
-    .replace(/^([12])H/, "H$1");
 }
 
 function findStatement(period: string, statements: readonly StoredFinancialStatement[]): StoredFinancialStatement[] {

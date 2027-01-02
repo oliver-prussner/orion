@@ -69,3 +69,16 @@ export function periodRange(period: PeriodCode, { asOf, inception }: PeriodOptio
     clampedToInception: clamped,
   });
 }
+
+/**
+ * One spelling for a reporting period, so a forecast for "FY27" or "2027" meets
+ * the results of "FY2027": "FY 2026" becomes "FY2026", "1H FY26" "H1FY2026".
+ */
+export function normalisePeriod(label: string): string {
+  return label
+    .toUpperCase()
+    .replace(/\s+/g, "")
+    .replace(/^([12])H/, "H$1")
+    .replace(/^(\d{4})$/, "FY$1")
+    .replace(/FY(\d{2})$/, "FY20$1");
+}
