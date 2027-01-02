@@ -1432,3 +1432,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Ask for ratings in a reminder (one more chore). Count alerts nobody rated as useful (flatters Orion).
 - **Trade-offs:** Someone in a hurry may press without thinking; the rating can be changed.
 - **Date:** 2027-01-02. **Status:** Decided (free and easy to undo).
+
+## D-206 Every pick passes the same checks
+- **Decision:** A company below the quality cut-off with a high opportunity score (a special situation) must also have an accepted case against, no broken kill criterion and no policy breach before it can be one of Orion's picks. Without them it is "not now", and the reason is named. Screens say "cheap, but not a top business: keep it small" in place of "special situation".
+- **Why:** The checks covered buy candidates only, while every pick so far has been a special situation. The weaker businesses were the ones let through unchecked. The old label said nothing about why the company was different or what to do about it.
+- **Alternatives:** Stop special situations from being picks (D-052's record would then hold nothing).
+- **Trade-offs:** A cheap company waits until its case against is written and accepted. No pick of 2 January 2027 changes: all have one.
+- **Date:** 2027-01-02. **Status:** Decided (tightens D-041's rules; free and easy to undo).

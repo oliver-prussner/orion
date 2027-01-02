@@ -220,6 +220,11 @@ describe("opportunityVerdict", () => {
 
   it("calls a low-quality, high-opportunity company a special situation", () => {
     expect(opportunityVerdict(opp("0.15"), quality(2.5), gates).action).toBe("special_situation");
+    // It has to pass the same checks as a buy candidate (D-206).
+    for (const [gate, why] of [[{ hasBearCase: false }, "no accepted case against"], [{ killCriterionBroken: true }, "a kill criterion is broken"], [{ policyBreach: true }, "buying would break a policy limit"]] as const) {
+      const v = opportunityVerdict(opp("0.15"), quality(2.5), { ...gates, ...gate });
+      expect([v.action, v.reasons]).toEqual(["not_now", [`Not a buy candidate yet: ${why}.`]]);
+    }
   });
 
   it("holds back a pick whose valuation is older than the news, and says why (D-115)", () => {
