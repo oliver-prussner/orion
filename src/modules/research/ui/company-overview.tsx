@@ -17,7 +17,7 @@ import type { getDb } from "@/core/db/server";
 import { addDays, groupDigits, plainDate, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
-import type { TimelineKind } from "@/core/research/timeline";
+import { HAPPENED } from "@/core/research/timeline";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { runValuation } from "@/core/valuation/inputs";
 import { companyHref } from "@/lib/company-links";
@@ -35,7 +35,6 @@ const NEWS_SHOWN = 4;
 const LONG_NAME = 20;
 /** Exchanges the "What if I buy this?" page takes. */
 const BUYABLE: readonly string[] = ["ASX", "NASDAQ", "NYSE"];
-const NEWS_KINDS: ReadonlySet<TimelineKind> = new Set(["event", "price", "insider_trade", "promise"]);
 
 async function recentCloses(db: Db, securityId: string, today: PlainDate) {
   const closes = await pricesRepository(db).closesBetween([securityId], addDays(today, -PRICE_DAYS), today);
@@ -132,7 +131,7 @@ export async function CompanyOverview({
     loadProposedScores(db, userId, securityId, today),
   ]);
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
-  const news = timeline.items.filter((i) => NEWS_KINDS.has(i.kind) && !i.routine);
+  const news = timeline.items.filter((i) => (HAPPENED.has(i.kind) || i.kind === "mention") && !i.routine);
   const scores = [
     ["Quality", quality[0], proposed.runs.quality],
     ["Opportunity", opportunity[0], proposed.runs.opportunity],

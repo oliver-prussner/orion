@@ -85,8 +85,16 @@ describe("buildTimeline", () => {
     expect(fresh.map((i) => i.id)).toEqual(["score:q1", "event:e1"]);
     expect(newSince(items, null)).toHaveLength(items.length);
     const s = sinceSummary(fresh, 1);
-    expect([s.total, s.highlights.map((h) => h.id), labelCounts(s.byLabel)]).toEqual([2, ["event:e1"], "1 fact, 1 estimate"]);
+    expect([s.total, s.happened, s.highlights.map((h) => h.id), labelCounts(s.byLabel)]).toEqual([2, 1, ["event:e1"], "1 fact, 1 estimate"]);
+    // What happened comes before Orion's own, newer score even when it is not marked important.
+    expect(sinceSummary(fresh.map((i) => ({ ...i, important: false })), 1).highlights.map((h) => h.id)).toEqual(["event:e1"]);
     expect(labelCounts({ fact: 2, guidance: 1, estimate: 0, speculation: 3 })).toBe("2 facts, 1 guidance item, 3 speculative items");
+  });
+
+  it("puts a stranger's filing that names the company after what happened to it", () => {
+    const fresh = buildTimeline([event("m", { source: "sec-mentions", title: "Example Inc. names ABC in a US filing" }), event("n", { title: "Made-up news", occurredOn: "2026-10-01" as OrionEvent["occurredOn"] })], empty, [S]).map((i) => ({ ...i, important: false }));
+    const s = sinceSummary(fresh);
+    expect([s.total, s.happened, s.highlights.map((h) => h.id)]).toEqual([2, 1, ["event:n", "event:m"]]);
   });
 
   it("keeps one score a day and sets paperwork apart", () => {

@@ -41,7 +41,13 @@ export function labelOfCategory(category: string): KnowledgeLabel {
   }
 }
 
-export type TimelineKind = "price" | "event" | "insider_trade" | "score" | "valuation" | "thesis" | "indicator" | "claim" | "promise" | "research";
+export type TimelineKind = "price" | "event" | "mention" | "insider_trade" | "score" | "valuation" | "thesis" | "indicator" | "claim" | "promise" | "research";
+
+/** What happened to the company, as against a stranger's filing that names it and Orion's own scores, valuations, theses and reports about it. */
+export const HAPPENED: ReadonlySet<TimelineKind> = new Set(["event", "price", "insider_trade", "promise"]);
+
+/** The order of "since you last looked" among items that are equally important. */
+const rank = (kind: TimelineKind) => (HAPPENED.has(kind) ? 0 : kind === "mention" ? 1 : 2);
 
 export interface TimelineItem {
   readonly id: string;
@@ -84,7 +90,7 @@ function eventTitle(e: OrionEvent): string {
 }
 
 function eventItem(e: OrionEvent, securityId: string): TimelineItem {
-  const kind = e.kind === "insider_trade" ? "insider_trade" : "event";
+  const kind = e.kind === "insider_trade" ? "insider_trade" : e.source === "sec-mentions" ? "mention" : "event";
   // A shared link is someone's view; a company's own guidance is guidance; everything else filed or announced is a fact as reported.
   const label: KnowledgeLabel = e.kind === "shared_link" ? "speculation" : e.category === "guidance" ? "guidance" : "fact";
   return {
@@ -322,8 +328,10 @@ export function newSince(items: readonly TimelineItem[], seenAt: Date | null): T
 
 export interface SinceSummary {
   readonly total: number;
+  /** How many of them happened to the company; the rest is who named it in a filing and Orion's own work on it. */
+  readonly happened: number;
   readonly byLabel: Readonly<Record<KnowledgeLabel, number>>;
-  /** Important items first, then the newest, at most `limit`. */
+  /** Important items first, then what happened to the company, then who named it in a filing, then Orion's own work; the newest first in each, at most `limit`. */
   readonly highlights: readonly TimelineItem[];
 }
 
@@ -332,8 +340,8 @@ export function sinceSummary(fresh: readonly TimelineItem[], limit = 3): SinceSu
   const items = fresh.filter((i) => !i.routine);
   const byLabel: Record<KnowledgeLabel, number> = { fact: 0, guidance: 0, estimate: 0, speculation: 0 };
   for (const i of items) byLabel[i.label] += 1;
-  const highlights = [...items].sort((a, b) => Number(b.important) - Number(a.important)).slice(0, limit);
-  return { total: items.length, byLabel, highlights };
+  const highlights = [...items].sort((a, b) => Number(b.important) - Number(a.important) || rank(a.kind) - rank(b.kind)).slice(0, limit);
+  return { total: items.length, happened: items.filter((i) => HAPPENED.has(i.kind)).length, byLabel, highlights };
 }
 
 /** "3 facts, 1 estimate" for the counts that are not zero. */
