@@ -5,7 +5,7 @@ import { fetchSecReportHistory, ProviderError, type SecReportHistory } from "@/c
 import { listingKey, type FirstLook } from "@/core/research/first-looks";
 import { lookAgainDate } from "@/core/research/look-again-date";
 import { orionTicker } from "@/core/research/universe";
-import { DEFAULT_YEAR_END, expectedCompanyDates, type CalendarEntry } from "./calendar";
+import { DEFAULT_YEAR_END, expectedCompanyDates, isMiner, type CalendarEntry } from "./calendar";
 import { loadCalendar } from "./load";
 
 /**
@@ -106,7 +106,7 @@ export async function loadLookDates(db: Database, userId: string, today: PlainDa
       reportedSince = [...new Set(history.reports.filter((r) => look.lookedOn && r.date > look.lookedOn).map((r) => r.date))].sort();
     } else if (history) gap = history;
     else if (look.exchangeCode === "ASX" && !ids.has(key)) {
-      dates = expectedCompanyDates({ securityId: key, ticker: look.ticker, market: "ASX", yearEnd: { ...DEFAULT_YEAR_END.ASX, assumed: true }, quarterlyReporter: false, past: [], pillars: [] }, today, to);
+      dates = expectedCompanyDates({ securityId: key, ticker: look.ticker, market: "ASX", yearEnd: { ...DEFAULT_YEAR_END.ASX, assumed: true }, quarterlyReporter: isMiner(look.companyName ?? "", null) ? "mining" : false, past: [], pillars: [] }, today, to);
     } else if (look.exchangeCode in SEC_EXCHANGE) gap = "SEC's company list has no company with this ticker on this exchange.";
     else if (look.exchangeCode !== "ASX") gap = "Orion has no source of results dates for this exchange. Look on the company's investor page.";
     dates = [...dates].sort((a, b) => a.eventDate.localeCompare(b.eventDate));

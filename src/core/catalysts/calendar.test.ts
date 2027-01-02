@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, type PlainDate } from "@/core/finance";
 import type { ThesisPillar } from "@/core/theses/structure";
-import { buildCalendar, expectedCompanyDates, marketDates, pastReportOf, watchFor, type CompanyInput } from "./calendar";
+import { buildCalendar, expectedCompanyDates, isMiner, marketDates, pastReportOf, watchFor, type CompanyInput } from "./calendar";
 
 const d = (s: string) => plainDate(s);
 const KEY = "00000000-0000-4000-8000-000000000001";
@@ -49,6 +49,15 @@ describe("expectedCompanyDates", () => {
     expect(got).toHaveLength(1);
     expect(got[0]).toMatchObject({ kind: "results", eventDate: "2027-08-31" });
     expect(got[0]!.sourceDescription).toContain("this one has not been seen yet");
+  });
+
+  it("expects a mining company's quarterly activities report whether or not one was seen", () => {
+    const got = expectedCompanyDates(asx({ quarterlyReporter: "mining", past: [{ kind: "quarterly_report", date: d("2027-01-28") }] }), d("2027-01-29"), d("2027-05-31")).filter((e) => e.kind === "quarterly_report");
+    expect(got.map((e) => [e.eventDate, e.title])).toEqual([["2027-04-30", "Quarterly activities report, period ended 31 March 2027 (expected)"]]);
+    expect(isMiner("Made-up Resources Ltd", "Materials")).toBe(true);
+    expect(isMiner("Made-up Gold Ltd", null)).toBe(true);
+    expect(isMiner("Made-up Gas Networks", "Utilities")).toBe(false);
+    expect(isMiner("Made-up Packaging Ltd", "Materials")).toBe(false);
   });
 
   it("adds quarterly cash flow reports for quarterly reporters, a month after each quarter", () => {
@@ -153,6 +162,7 @@ describe("pastReportOf", () => {
     [{ kind: "filing", title: "8-K", details: { form: "8-K" } }, null],
     [{ kind: "announcement", title: "Appendix 4E and Annual Report", details: {} }, "results"],
     [{ kind: "announcement", title: "Half-Year Results Presentation", details: {} }, "half_year_results"],
+    [{ kind: "announcement", title: "December 2026 Quarterly Report", details: {} }, "quarterly_report"],
     [{ kind: "announcement", title: "Quarterly Activities Report and Appendix 5B", details: {} }, "quarterly_report"],
     [{ kind: "announcement", title: "Results of AGM", details: {} }, "agm"],
     [{ kind: "announcement", title: "Notice of Annual General Meeting", details: {} }, null],
