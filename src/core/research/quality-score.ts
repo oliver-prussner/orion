@@ -17,6 +17,7 @@ import {
   type StatementInput,
   type SubFactorInput,
 } from "@/core/finance";
+import { PROMISES_KEPT } from "@/core/research/promise-metric";
 import { QUALITY_TEMPLATES, GIVEN_WHEN_UNREPORTED, STATEMENT_METRICS } from "@/core/research/score-templates";
 import { statementMetricInputs } from "@/core/research/statement-metrics";
 
@@ -86,6 +87,8 @@ export interface QualityScoreInput {
   readonly statements: readonly (StatementInput & { provider: string; retrievedAt: Date })[];
   readonly judgements: Readonly<Record<string, Judgement>>;
   readonly metrics: Readonly<Record<string, ManualMetric>>;
+  /** What the record of management's promises gives (D-209); left out while it is too short. */
+  readonly promises?: SubFactorInput;
   readonly today: PlainDate;
 }
 
@@ -105,7 +108,7 @@ export class QualityScoreError extends Error {
 
 const isRubricScore = (n: number): n is RubricScore => (RUBRIC_SCORES as readonly number[]).includes(n);
 
-export function buildQualityScore({ template, statements, judgements, metrics, today }: QualityScoreInput): QualityScore {
+export function buildQualityScore({ template, statements, judgements, metrics, promises, today }: QualityScoreInput): QualityScore {
   const inputs: Record<string, SubFactorInput> = {};
   let gaps: Record<string, string> = {};
 
@@ -116,8 +119,9 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
     for (const [k, v] of Object.entries(computed.inputs)) if (keys.has(k)) inputs[k] = v;
     gaps = Object.fromEntries(Object.entries(computed.gaps).filter(([k]) => k === "all" || keys.has(k)));
   }
-  // The stored accounts win over a figure given for when they lack it, since they may have arrived after the draft.
-  const given = Object.fromEntries(Object.entries(metrics).filter(([k]) => !(GIVEN_WHEN_UNREPORTED.has(k) && k in inputs)));
+  if (promises && keys.has(PROMISES_KEPT)) inputs[PROMISES_KEPT] = promises;
+  // The stored accounts and records win over a figure given for when they lack it, since they may have arrived after the draft.
+  const given = Object.fromEntries(Object.entries(metrics).filter(([k]) => !((GIVEN_WHEN_UNREPORTED.has(k) || k === PROMISES_KEPT) && k in inputs)));
   addFormInputs(template, inputs, judgements, given, today, "comes from the stored statements");
   return { result: computeScore(template, inputs, today), inputs, gaps };
 }

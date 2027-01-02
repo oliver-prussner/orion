@@ -1,3 +1,4 @@
+import { loadPromisesKept, PROMISES_KEPT } from "./promise-metric";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { financialStatementsRepository, type StoredFinancialStatement } from "@/core/db/repositories/financial-statements";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
@@ -44,9 +45,11 @@ export async function loadCompanyEvidence(db: PortfolioDatabase, userId: string,
   const drafts = { quality: draftOf("quality"), opportunity: draftOf("opportunity") };
   // A waiting proposal decides the template, since saving it makes that the current score.
   const template = scoreTemplate("quality", drafts.quality?.templateId ?? quality?.templateId ?? "");
+  const promises = (await loadPromisesKept(db, userId, [securityId], today)).get(securityId);
+  const withPromises = (m: ReturnType<typeof statementMetricInputs>) => (promises ? { ...m, inputs: { ...m.inputs, [PROMISES_KEPT]: promises } } : m);
   return {
     securityId,
-    quality: template && scoreEvidence({ template, run: quality, draft: drafts.quality, waiting, searched: { factors: looked.quality, today }, measured: statementMetricInputs(await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }), today), ...(waiting.has("accounts") ? { accepted: statementMetricInputs(statements, today) } : {}) }),
+    quality: template && scoreEvidence({ template, run: quality, draft: drafts.quality, waiting, searched: { factors: looked.quality, today }, measured: withPromises(statementMetricInputs(await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }), today)), ...(waiting.has("accounts") ? { accepted: withPromises(statementMetricInputs(statements, today)) } : {}) }),
     opportunity:
       opportunity || drafts.opportunity
         ? scoreEvidence({ template: OPPORTUNITY_CURRENT, run: opportunity, draft: drafts.opportunity, waiting, searched: { factors: looked.opportunity, today }, measured: (await loadOpportunityFacts(db, userId, securityId, today)).facts, ...(waiting.size > 0 ? { accepted: (await proposedOpportunity(db, userId, { securityId, statements, quality: null }, today)).facts } : {}) })

@@ -1,3 +1,4 @@
+import { loadPromisesKept } from "./promise-metric";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
@@ -119,11 +120,12 @@ export async function loadProposedScoresOf(db: PortfolioDatabase, userId: string
     const own = drafts.filter((d) => d.securityId === securityId);
     return own.length > 0 ? [{ securityId, qualityDraft: own.find((d) => d.kind === "quality"), opportunityDraft: own.find((d) => d.kind === "opportunity") }] : [];
   });
-  const accounts = await statementsWithDraftsOf(db, userId, wanted.map((w) => w.securityId));
+  const ids = wanted.map((w) => w.securityId);
+  const [accounts, promises] = await Promise.all([statementsWithDraftsOf(db, userId, ids), loadPromisesKept(db, userId, ids, today)]);
   const scored = wanted.map(({ securityId, qualityDraft, opportunityDraft }) => {
     const statements = accounts.get(securityId)?.statements ?? [];
     const template = QUALITY_TEMPLATES.find((t) => t.id === qualityDraft?.templateId);
-    const quality = qualityDraft && template ? attempt(() => buildQualityScore({ template, statements, judgements: qualityDraft.judgements, metrics: qualityDraft.metrics, today })) : null;
+    const quality = qualityDraft && template ? attempt(() => buildQualityScore({ template, statements, judgements: qualityDraft.judgements, metrics: qualityDraft.metrics, promises: promises.get(securityId), today })) : null;
     return { securityId, statements, opportunityDraft, scoredQuality: quality, quality: quality?.result ?? null };
   });
   const readings = await proposedOpportunities(db, userId, scored.filter((s) => s.opportunityDraft), today, known);
