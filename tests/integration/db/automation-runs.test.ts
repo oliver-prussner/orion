@@ -296,7 +296,7 @@ describe("running automations", () => {
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
   });
 
-  it("raises risk signals once each: results within 7 days, a rising short position and insider selling (issue #251)", async () => {
+  it("raises risk signals once each: results coming up, a rising short position and insider selling (issue #251)", async () => {
     await catalystsRepository(db, ALICE).add({ securityId: aaa, kind: "results", eventDate: plainDate("2026-05-08"), confirmed: true, title: "Half-year results", sourceDescription: "Company calendar" });
     await sharedEventsRepository(db).record("asic-short-selling", [
       {
@@ -333,10 +333,10 @@ describe("running automations", () => {
     const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id);
     expect(raised.map((x) => x.title).sort()).toEqual(["AAA: insiders sold about US$1,500,000 on market", "AAA: results on 2026-05-08", "BBB: short position up to 6.10%"]);
     expect(raised.find((x) => x.title.startsWith("BBB"))).toMatchObject({ materiality: "material", level: "review_today" });
-    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results within 7 days 1, 3 new alerts.");
+    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results coming up 1, 3 new alerts.");
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-05-05") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
-    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results within 7 days 1, 0 new alerts.");
+    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results coming up 1, 0 new alerts.");
   });
 
   it("alerts once to a share count that moved, late as the file is (D-183)", async () => {

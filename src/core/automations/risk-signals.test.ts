@@ -74,6 +74,12 @@ describe("riskSignals", () => {
     const r = (catalystId: string, eventDate: string) => ({ catalystId, securityId: "s1", eventDate: plainDate(eventDate), confirmed: true, source: "Company calendar" });
     const out = riskSignals({ ...base, results: [r("c0", "2027-02-09"), r("c1", "2027-02-10"), r("c2", "2027-02-17"), r("c3", "2027-02-18")] });
     expect(out.map((a) => a.key)).toEqual(["results:c1:2027-02-10", "results:c2:2027-02-17"]);
+    expect(out[0]!.title).toBe("AAA: results on 2027-02-10");
+    // A date Orion worked out is told once however it moves, and a bare deadline three weeks ahead.
+    const expected = (id: string, eventDate: string, atDeadline: boolean) => ({ ...r(id, eventDate), confirmed: false, expected: true, atDeadline });
+    const worked = riskSignals({ ...base, results: [expected("e1", "2027-02-12", false), { ...expected("e2", "2027-03-03", true), what: "quarterly report", watch: ["Cash: over a year of it"] }, expected("e3", "2027-03-04", true)] });
+    expect(worked.map((a) => [a.key, a.title])).toEqual([["results:e1", "AAA: results expected around 2027-02-12"], ["results:e2", "AAA: quarterly report due by 2027-03-03"]]);
+    expect(worked[1]!.reason).toBe("Quarterly report due by 2027-03-03. Most companies report earlier. Write down what you expect before that day. Your reasons to check: Cash: over a year of it. Source: Company calendar.");
   });
 
   it("flags on-market insider selling of US$1m or more, leaving out planned sales", () => {

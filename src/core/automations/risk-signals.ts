@@ -10,7 +10,7 @@ import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-
 /**
  * Risk signals before the price moves (issue #251, review I7): research due
  * for review, research claims resting on sources over a year old, a position over the policy's single-company limit after a price
- * move, a short position rising, and results within seven days. Pure: the run
+ * move, a short position rising, and results coming up. Pure: the run
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
@@ -22,7 +22,7 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   policy_breach: "Over the policy limit",
   shorts_rising: "Short position rising",
   insider_selling: "Insider selling",
-  results_soon: "Results within 7 days",
+  results_soon: "Results coming up",
   filing_red_flag: "Filing red flag",
   quiet_release: "News released at a quiet time",
   linked_news: "News at a linked company",
@@ -33,6 +33,8 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
 };
 
 export const RESULTS_SOON_DAYS = 7;
+/** When only the last day allowed is known, the report can come weeks before it, so it is told of earlier. */
+export const RESULTS_DEADLINE_DAYS = 21;
 /** A sourced claim whose source is older than this many days counts as aged (a year of results and announcements has passed). */
 export const CLAIMS_MAX_AGE_DAYS = 365;
 export const SHORTS_LOOKBACK_DAYS = 7;
@@ -77,8 +79,22 @@ export interface RiskSignalInputs {
   newPicks?: readonly NewPick[];
   /** Material announcements and filings of the last SHORTS_LOOKBACK_DAYS at companies the user owns or watches (D-189). Ones with a red flag have that alert instead. */
   bigNews?: readonly BigNews[];
-  /** Results dates in the calendar from today. */
-  results: readonly { catalystId: string; securityId: string; eventDate: PlainDate; confirmed: boolean; source: string }[];
+  /** Reporting dates in the calendar from today: typed in, announced or expected. */
+  results: readonly {
+    catalystId: string;
+    securityId: string;
+    eventDate: PlainDate;
+    confirmed: boolean;
+    source: string;
+    /** "quarterly report" when it is one; left out for results. */
+    what?: string;
+    /** The date is only the last day the rules allow. */
+    atDeadline?: boolean;
+    /** Worked out by Orion: the date can move, and is told once all the same. */
+    expected?: boolean;
+    /** What the report tests in the user's own reasons. */
+    watch?: readonly string[];
+  }[];
 }
 
 export interface BigNews {
@@ -343,14 +359,17 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
   }
 
   for (const r of input.results) {
-    if (compareDates(r.eventDate, input.today) < 0 || compareDates(r.eventDate, addDays(input.today, RESULTS_SOON_DAYS)) > 0) continue;
+    if (compareDates(r.eventDate, input.today) < 0 || compareDates(r.eventDate, addDays(input.today, r.atDeadline ? RESULTS_DEADLINE_DAYS : RESULTS_SOON_DAYS)) > 0) continue;
+    const what = r.what ?? "results";
+    const when = r.confirmed ? `on ${r.eventDate}` : r.atDeadline ? `due by ${r.eventDate}` : `expected around ${r.eventDate}`;
+    const sentence = `${what.charAt(0).toUpperCase()}${what.slice(1)} ${r.confirmed ? `confirmed for ${r.eventDate}` : when}.`;
     out.push({
       signal: "results_soon",
-      key: `results:${r.catalystId}:${r.eventDate}`,
+      key: r.expected ? `results:${r.catalystId}` : `results:${r.catalystId}:${r.eventDate}`,
       securityId: r.securityId,
       materiality: "notable",
-      title: `${t(r.securityId)}: results on ${r.eventDate}`,
-      reason: `Results ${r.confirmed ? "confirmed" : "expected"} on ${r.eventDate}. Write down what you expect before they come out. Source: ${r.source}.`,
+      title: `${t(r.securityId)}: ${what} ${when}`,
+      reason: `${sentence}${r.atDeadline ? " Most companies report earlier." : ""} Write down what you expect before that day.${r.watch && r.watch.length > 0 ? ` Your reasons to check: ${r.watch.join("; ")}.` : ""} Source: ${r.source.replace(/\.$/, "")}.`.slice(0, 2000),
       figures: { signal: "results_soon", catalystId: r.catalystId, eventDate: r.eventDate },
       evidence: [{ source: r.source }],
     });

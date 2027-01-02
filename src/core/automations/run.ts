@@ -1,6 +1,5 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert, RunFinish } from "@/core/db/repositories/automations";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
-import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
 import { readableTitle, withoutRepeats } from "@/core/events/routine";
 import { eventOrigin, typedIn, type EventsRepository, type OrionEvent } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
@@ -34,7 +33,7 @@ import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
-import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, BIG_NEWS_CATCH_UP_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHARE_COUNT_LOOKBACK_DAYS, SHORTS_LOOKBACK_DAYS, type BigNews, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
+import { CLAIMS_MAX_AGE_DAYS, RESULTS_DEADLINE_DAYS, BIG_NEWS_CATCH_UP_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHARE_COUNT_LOOKBACK_DAYS, SHORTS_LOOKBACK_DAYS, type BigNews, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
 import { filingRedFlag, flaggedFilings, isNewToOrion } from "./filing-flags";
 
 /**
@@ -62,8 +61,6 @@ export interface AutomationRunDeps {
   readonly buyBelowValue: (securityId: string, runDate: PlainDate) => Promise<IntrinsicValue | null>;
   /** Data for the daily portfolio summary. */
   readonly portfolio: PortfolioSummaryDeps;
-  /** Dates ollie typed in, for the risk signal "results within 7 days". */
-  readonly catalysts: Pick<CatalystsRepository, "between">;
   /** The catalyst calendar (typed-in, expected and market dates, issue #115), for reminders. Without ids: everything ollie follows plus market dates. */
   readonly calendar: (today: PlainDate, to: PlainDate, securityIds?: readonly string[]) => Promise<CalendarEntry[]>;
   /** Events the user can see (typed entries and public sources), for event alerts. */
@@ -477,9 +474,12 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
   return { results, alerts, summary: `Checked ${plural(ids.length, "security", "securities")}, ${plural(count, "bias flag")}.` };
 }
 
+/** Calendar dates on which a company reports figures. */
+const REPORTING_KINDS: ReadonlySet<CalendarEntry["kind"]> = new Set(["results", "half_year_results", "quarterly_report", "annual_filing", "quarterly_filing"]);
+
 /**
  * Risk signals (issue #251): research review due, aged research claims, over the policy limit,
- * short position rising, insider selling, results within seven days. Each signal raises one
+ * short position rising, insider selling, results coming up. Each signal raises one
  * alert (its dedupe key names the version, policy version, event or date).
  */
 async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
@@ -490,7 +490,7 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     deps.agedClaims(addDays(runDate, -CLAIMS_MAX_AGE_DAYS), ids),
     deps.bias.context(runDate),
     deps.events.between(addDays(runDate, -SIGNAL_THRESHOLDS.redFlagCatchUpDays), runDate, ids),
-    deps.catalysts.between(runDate, addDays(runDate, RESULTS_SOON_DAYS), ids),
+    deps.calendar(runDate, addDays(runDate, RESULTS_DEADLINE_DAYS), ids),
   ]);
   const weekFrom = addDays(runDate, -SHORTS_LOOKBACK_DAYS);
   const events = recentEvents.filter((e) => compareDates(e.occurredOn, weekFrom) >= 0);
@@ -536,8 +536,18 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
       }));
     });
   const results = catalysts
-    .filter((c) => c.kind === "results")
-    .map((c) => ({ catalystId: c.id, securityId: c.securityId, eventDate: c.eventDate, confirmed: c.confirmed, source: c.sourceDescription }));
+    .filter((c): c is CalendarEntry & { securityId: string } => c.securityId !== null && REPORTING_KINDS.has(c.kind))
+    .map((c) => ({
+      catalystId: c.id,
+      securityId: c.securityId,
+      eventDate: c.eventDate,
+      confirmed: c.confirmed,
+      source: c.sourceDescription,
+      ...(c.kind === "quarterly_report" ? { what: "quarterly report" } : {}),
+      atDeadline: c.atDeadline === true,
+      expected: c.id.startsWith("expected:"),
+      watch: c.watch,
+    }));
   const concentration = context ? { ...context, weights: new Map([...context.weights].filter(([id]) => scoped(id))) } : null;
   // A red flag Orion only received this week is as new to ollie as one filed this week; a quiet release time weeks ago is not.
   const late = recentEvents.filter((e) => !events.includes(e) && isNewToOrion(e, runDate, SHORTS_LOOKBACK_DAYS));
