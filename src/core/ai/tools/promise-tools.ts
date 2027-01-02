@@ -98,7 +98,7 @@ function judged(p: { kind: "guidance" | "milestone"; target: PromiseTarget | nul
     if (o.actual === undefined || o.result) return { problem: "a guided number needs `actual`, and Orion gives the result" };
     if (o.publishedOn < p.dueBy) return { problem: "the period has not ended, so its number is not final" };
     const actual = toDecimal(o.actual);
-    if (!numberInQuote(o.quote, actual)) return { problem: `the outcome's quote does not hold ${o.actual}` };
+    if (!numberInQuote(o.quote, actual, p.target.unit)) return { problem: `the outcome's quote does not hold ${o.actual}` };
     return { result: judgeGuidance(p.target, actual)!, actual };
   }
   if (!o.result || o.actual !== undefined) return { problem: "a promise without a guided number needs `result`, not `actual`" };
@@ -225,6 +225,6 @@ function targetProblem(target: PromiseTarget | null, quote: string): string | nu
   const end = target.better === "higher" ? target.low : target.high;
   if (!end) return target.better === "higher" ? "a number where higher is better needs `low`" : "a number where lower is better needs `high`";
   if (target.low && target.high && target.low.greaterThan(target.high)) return "low is above high";
-  const absent = [target.low, target.high].filter((d): d is Decimal => d !== null && !numberInQuote(quote, d));
+  const absent = [target.low, target.high].filter((d): d is Decimal => d !== null && !numberInQuote(quote, d, target.unit));
   return absent.length > 0 ? `the quote does not hold ${absent.map(text).join(" or ")}` : null;
 }

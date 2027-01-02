@@ -20,7 +20,24 @@ export async function quotesNotFound(url: string, quotes: readonly string[], opt
   }
 }
 
-/** Whether the number is printed in the quote, whatever its commas and sign. */
-export function numberInQuote(quote: string, value: Decimal): boolean {
-  return (quote.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).some((n) => toDecimal(n).equals(value.abs()));
+const SCALES: Record<string, number> = { billion: 1e9, bn: 1e9, b: 1e9, million: 1e6, mn: 1e6, m: 1e6 };
+const scaleWord = "(billion|bn|b|million|mn|m)(?![a-z])";
+
+/**
+ * Whether the number is printed in the quote, whatever its commas and sign.
+ * With a unit in millions or billions, a number printed with the other word
+ * counts too: "$1.39 billion" holds 1390 when the unit is "US$ million". In a
+ * range, "1.39 to 1.44 billion", the word belongs to both ends.
+ */
+export function numberInQuote(quote: string, value: Decimal, unit = ""): boolean {
+  const text = quote.replace(/(\d),(?=\d{3})/g, "$1").toLowerCase();
+  const wanted = new RegExp(`(?<![a-z])${scaleWord}`).exec(unit.toLowerCase())?.[1];
+  const found = [...text.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)(?:\\s*${scaleWord})?(?=(\\s*(?:-|–|—|to|and)\\s*(?:a\\$|us\\$|\\$)?\\s*\\d+(?:\\.\\d+)?\\s*${scaleWord})?)`, "g"))];
+  return found.some(([, number, own, , ofRange]) => {
+    const printed = toDecimal(number!);
+    const scaled = (scale: string) => wanted !== undefined && printed.times(SCALES[scale]!).equals(value.abs().times(SCALES[wanted]!));
+    // "$1.39 billion" is not 1.39 million.
+    if (own && wanted) return scaled(own);
+    return printed.equals(value.abs()) || (ofRange !== undefined && scaled(ofRange));
+  });
 }
