@@ -70,7 +70,7 @@ const snapshot = (r: typeof cashFlowReports.$inferSelect) => ({
 /** Quarterly cash flow reports (issue #198): entered with their source, deleted to correct; every change audited. */
 export function cashFlowReportsRepository(db: Database, userId: string) {
   return {
-    async add(input: CashFlowReportInput): Promise<CashFlowReport> {
+    async add(input: CashFlowReportInput, actor: "user" | "automation" = "user"): Promise<CashFlowReport> {
       const sourceDescription = input.sourceDescription.trim();
       if (!sourceDescription) throw new CashFlowReportError("Say where the figures come from.");
       if (input.sourceUrl && !input.sourceUrl.startsWith("https://")) throw new CashFlowReportError("The link must start with https://.");
@@ -98,12 +98,11 @@ export function cashFlowReportsRepository(db: Database, userId: string) {
             sourceUrl: input.sourceUrl,
           })
           .returning();
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "cash_flow_reports", entityId: row!.id, after: snapshot(row!) });
+        await tx.insert(auditLog).values({ userId, actor, action: "create", entityType: "cash_flow_reports", entityId: row!.id, after: snapshot(row!) });
         return toReport(row!);
       });
     },
 
-    /** A security's reports, latest quarter first. */
     /** Which of these securities have any saved quarterly report (they report quarterly). */
     async securitiesWithReports(securityIds: readonly string[]): Promise<Set<string>> {
       if (securityIds.length === 0) return new Set();
@@ -114,6 +113,7 @@ export function cashFlowReportsRepository(db: Database, userId: string) {
       return new Set(rows.map((r) => r.securityId));
     },
 
+    /** A security's reports, latest quarter first. */
     async list(securityId: string): Promise<CashFlowReport[]> {
       const rows = await db
         .select()

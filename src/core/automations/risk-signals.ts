@@ -14,7 +14,7 @@ import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "warning_signal" | "new_pick" | "share_count" | "big_news";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "warning_signal" | "new_pick" | "share_count" | "big_news" | "cash_low";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
@@ -30,6 +30,7 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   new_pick: "Became one of Orion's picks",
   share_count: "Share count moved",
   big_news: "Big news",
+  cash_low: "Cash running low",
 };
 
 export const RESULTS_SOON_DAYS = 7;
@@ -79,6 +80,8 @@ export interface RiskSignalInputs {
   newPicks?: readonly NewPick[];
   /** Material announcements and filings of the last SHORTS_LOOKBACK_DAYS at companies the user owns or watches (D-189). Ones with a red flag have that alert instead. */
   bigNews?: readonly BigNews[];
+  /** Quarterly cash reports Orion has read at companies with under LOW_CASH_QUARTERS of cash left (D-191). */
+  lowCash?: readonly { readonly eventId: string; readonly securityId: string; readonly title: string; readonly quarterEnded: string; readonly occurredOn: PlainDate; readonly material: boolean; readonly source: string; readonly url: string | null }[];
   /** Reporting dates in the calendar from today: typed in, announced or expected. */
   results: readonly {
     catalystId: string;
@@ -327,6 +330,19 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       reason: `Announced ${n.occurredOn}. ${NEWS_ADVICE[n.category] ?? "It is marked as important. Read it to see whether it changes why you follow the company."} Source: ${n.source}.`,
       figures: { signal: "big_news", eventId: n.eventId, kind: n.kind, category: n.category, occurredOn: n.occurredOn },
       evidence: [{ source: n.source, url: n.url }],
+    });
+  }
+
+  for (const c of input.lowCash ?? []) {
+    out.push({
+      signal: "cash_low",
+      key: `cash:${c.eventId}`,
+      securityId: c.securityId,
+      materiality: c.material ? "material" : "notable",
+      title: `${t(c.securityId)}: ${c.title.charAt(0).toLowerCase()}${c.title.slice(1)}`.slice(0, 200),
+      reason: `From its report for the quarter ended ${c.quarterEnded}, released ${c.occurredOn}. A company that runs low usually sells new shares, often below the market price, which leaves each holder with a smaller part. Read what it says about its next funding. Source: ${c.source}.`,
+      figures: { signal: "cash_low", eventId: c.eventId },
+      evidence: [{ source: c.source, url: c.url }],
     });
   }
 

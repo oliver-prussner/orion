@@ -3,6 +3,9 @@ import { z } from "zod";
 /** Event source of the readings: the notice's text from FinancialFilings, read by Orion. Personal use only (D-053). */
 export const ASX_NOTICES_SOURCE = "asx-notices";
 
+/** Event source of the quarterly cash flow reports Orion has read (D-191). Personal use only (D-053). */
+export const ASX_CASH_SOURCE = "asx-cash-flow";
+
 const Percent = z.string().regex(/^\d{1,3}(\.\d+)?$/);
 const Unread = z.object({ status: z.literal("unreadable"), reason: z.string() });
 

@@ -27,6 +27,10 @@ export interface ListOptions {
   /** Released at or after this time. */
   readonly releasedFrom: Date;
   readonly pageSize?: number;
+  /** Only this company, by the provider's id. */
+  readonly companyId?: number;
+  /** Words in the title. */
+  readonly search?: string;
   /** Cursor from the previous page's `next`; omit for the first page. */
   readonly cursor?: string;
 }
@@ -87,6 +91,8 @@ export function listUrl(o: ListOptions): string {
   q.set("cursor", o.cursor ?? "");
   if (o.countries?.length) q.set("countries", o.countries.join(","));
   if (o.onWatchlist !== undefined) q.set("on_watchlist", String(o.onWatchlist));
+  if (o.companyId !== undefined) q.set("company", String(o.companyId));
+  if (o.search) q.set("search", o.search);
   return `${FINANCIAL_FILINGS_BASE_URL}/filings/?${q.toString()}`;
 }
 
@@ -135,10 +141,13 @@ export async function creditsRemaining(apiKey: string, fetchImpl: FetchLike = fe
 /** Enough for the form itself; the annexures of a bank's notice run to hundreds of pages. */
 const MARKDOWN_WINDOW = 40_000;
 
+/** A quarterly cash flow report follows an activities report with its drilling tables. */
+export const WHOLE_REPORT_WINDOW = 400_000;
+
 /** The start of one filing as text (6 credits, whatever the length). */
-export async function filingMarkdown(apiKey: string, filingId: string, fetchImpl: FetchLike = fetch): Promise<{ markdown: string; credits: CreditStatus }> {
+export async function filingMarkdown(apiKey: string, filingId: string, fetchImpl: FetchLike = fetch, window = MARKDOWN_WINDOW): Promise<{ markdown: string; credits: CreditStatus }> {
   if (!/^\d{1,15}$/.test(filingId)) throw new ProviderError(P, "unsupported", "filing id not in the expected form");
-  const { raw, credits } = await getText(apiKey, `${FINANCIAL_FILINGS_BASE_URL}/filings/${filingId}/markdown/?limit=${MARKDOWN_WINDOW}`, "filing text", fetchImpl, "text/markdown");
+  const { raw, credits } = await getText(apiKey, `${FINANCIAL_FILINGS_BASE_URL}/filings/${filingId}/markdown/?limit=${window}`, "filing text", fetchImpl, "text/markdown");
   return { markdown: raw, credits };
 }
 

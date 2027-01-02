@@ -36,13 +36,13 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
         waiting
           ? "A newer quarterly report is ready to read"
           : !view
-            ? "Nothing entered yet"
+            ? "No quarterly cash report yet"
             : view.runway.quarters === null
               ? "Not burning cash"
               : `Cash for ${view.runway.quarters.toFixed(1)} more quarters`
       }
     >
-      <p className="text-sm text-muted">For explorers and early-stage companies: enter each quarter&apos;s Appendix 4C or 5B to see how long the cash lasts and what the next raise could cost holders.</p>
+      <p className="text-sm text-muted">How long the cash lasts, and what the next raise could cost holders, for explorers and early-stage companies. Orion reads the quarterly cash reports (Appendix 4C or 5B) of ASX companies you follow. You can also add one yourself.</p>
       {waiting && (
         <p role="note" className="rounded border border-border px-3 py-2 text-sm">
           A newer quarterly report arrived on {fullDate(waiting.occurredOn)}:{" "}

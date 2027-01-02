@@ -352,6 +352,18 @@ describe("running automations", () => {
     expect(await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-08-14") })).toMatchObject({ alertsRaised: 0 });
   });
 
+  it("warns once when a quarterly cash report shows little cash left, and not when there is plenty (D-191)", async () => {
+    const event = (externalId: string, title: string, materiality: "info" | "notable" | "material", securityId: string) => ({ externalId, kind: "public_record" as const, category: "periodic_report" as const, occurredOn: plainDate("2026-07-29"), publishedAt: null, title, materiality, url: null, details: { record: "cash_runway", quarterEnded: "2026-06-30" }, securityIds: [securityId] });
+    await sharedEventsRepository(db).record("asx-cash-flow", [event("c1", "Cash for about 1.8 more quarters at last quarter's spending", "material", bbb), event("c2", "Cash for about 9.1 more quarters at last quarter's spending", "info", aaa)]);
+    const a = await repo().create({ name: "Low cash", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "info" });
+    await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-07-30") });
+    const raised = () => repo().listAlerts().then((all) => all.filter((x) => x.automationId === a.id && x.title.includes("cash for")));
+    expect(await raised()).toMatchObject([{ title: "BBB: cash for about 1.8 more quarters at last quarter's spending", level: "review_today", materiality: "material" }]);
+    expect((await raised())[0]!.reason).toContain("quarter ended 2026-06-30");
+    await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-07-31") });
+    expect(await raised()).toHaveLength(1);
+  });
+
   it("tells a follower about material news at a linked company, once", async () => {
     // Made-up: Alpha (watched) supplies Gamma, which Alice does not follow.
     const ccc = (
