@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2027-01-02
+- 2027-01-02 The portfolio review says when Claude has already drafted the reasons for owning a company, so the next step is one press rather than writing them.
 - 2027-01-02 A company whose governance is judged to have serious red flags (0 of 10) can no longer become one of Orion's picks or a buy candidate, whatever its scores (D-186). Its scores do not change; the verdict gives the reason, and "becomes a pick at" says no price would do.
 - 2027-01-02 A company that is owned but was never researched is named in the weekly briefing and the portfolio review (D-185). Orion read thousands of companies nobody owned and did not notice that gap.
 - 2027-01-02 "Your rules" shows what it takes to get back within a limit that is broken (D-184): shares to sell with the capital gain, why keeping the money as cash takes more, or new money to add elsewhere. `limitRoutes` in `src/core/finance/limit-routes.ts`; `get_portfolio_review` gives the same under `limits.waysBack`.
